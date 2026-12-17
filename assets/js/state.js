@@ -1,0 +1,463 @@
+"use strict";
+/* assets/js/state.js — 任務二十三純搬家拆分（原 index.html 單檔逐字搬移，零數值/邏輯修改）
+   職責：全域狀態 G/makeHero/heroStats/裝備購買合成/技能點/gainXp/setLevel/setupWorld/spawnWave（純宣告） */
+function itemById(id) { return ITEMS.filter(function (it) { return it.id === id; })[0]; }
+function hasItem(h, id) { return h && h.items && h.items.indexOf(id) >= 0; }
+/* 任務十九：散件抵扣與合成價格計算。散件 cost=price、需空位；
+   大裝掃 recipe 找未標記的持有散件索引（雙同散件依實際持有數抵扣），
+   deduct=匹配散件價和、cost=max(0, price-deduct)；
+   canFit=(len-consume+1)<=6，滿 6 格持對應散件仍可直接合成。 */
+function getItemPurchaseInfo(h, item) {
+  if (!h || !item) return { cost: 0, origPrice: 0, deduct: 0, consumeIdx: [], canFit: false, canBuy: false };
+  if (item.tier !== 2 || !item.recipe)
+    return { cost: item.price, origPrice: item.price, deduct: 0, consumeIdx: [],
+             canFit: h.items.length < MAX_ITEMS,
+             canBuy: h.items.length < MAX_ITEMS && h.gold >= item.price };
+  var used = {}, consumeIdx = [], deduct = 0;
+  item.recipe.forEach(function (cid) {
+    for (var i = 0; i < h.items.length; i++) {
+      if (!used[i] && h.items[i] === cid) {
+        used[i] = true; consumeIdx.push(i);
+        var comp = itemById(cid);
+        deduct += comp ? comp.price : 0;
+        break;
+      }
+    }
+  });
+  var cost = Math.max(0, item.price - deduct);
+  var canFit = (h.items.length - consumeIdx.length + 1) <= MAX_ITEMS;
+  return { cost: cost, origPrice: item.price, deduct: deduct, consumeIdx: consumeIdx,
+           canFit: canFit, canBuy: canFit && h.gold >= cost };
+}
+/* 任務十九：裝備屬性歸零重套 h.items（散件被合成消耗後無殘留），
+   HP/MP 以比例維持並夾制（refreshHero keepRatio），合成不滿血變殘血。 */
+function recalcHeroItems(h) {
+  if (!h) return;
+  h.bonusAd = 0; h.bonusAp = 0; h.bonusAtkSpd = 0; h.bonusSpeed = 0; h.bonusSpeedFlat = 0;
+  h.bonusHp = 0; h.bonusMp = 0; h.bonusCdr = 0; h.lifesteal = 0; h.spellVamp = 0;
+  h.armorPen = 0; h.magicPen = 0; h.healPower = 0; h.bonusCrit = 0;
+  h.bonusArmor = 0; h.bonusMr = 0; h.bonusRegen = 0; h.bonusMpRegen = 0; h.bonusRange = 0;
+  h.items.forEach(function (id) { var it = itemById(id); if (it) it.apply(h); });
+  refreshHero(h, true);
+}
+/* 任務十九：實際購買（玩家 buyItem 與 AI aiBuy 共用）。大裝不可重複持有；
+   散件可重複買（雙長劍合成需要）。扣折抵後 cost、由大到小 splice 消耗
+   散件、推入新裝、recalcHeroItems。回傳 info，失敗回 null。 */
+function purchaseItem(h, item) {
+  if (!h || !item) return null;
+  if (item.tier === 2 && h.items.indexOf(item.id) >= 0) return null;
+  var info = getItemPurchaseInfo(h, item);
+  if (!info.canBuy) return null;
+  h.gold -= info.cost;
+  info.consumeIdx.slice().sort(function (a, b) { return b - a; })
+    .forEach(function (idx) { h.items.splice(idx, 1); });
+  h.items.push(item.id);
+  recalcHeroItems(h);
+  return info;
+}
+function recommendedItems(h) {
+  if (!h) return [];
+  var order = (REC_ORDER[h.archetype] || REC_ORDER.ranged).slice();
+  // 依對手類型動態調整：對法師推魔防、對物理推物防、對坦克推穿透/重傷
+  var foe = null;
+  if (typeof G !== "undefined" && G && G.heroes)
+    foe = G.heroes.filter(function (o) { return o !== h; })[0];
+  if (foe) {
+    var counter = null;
+    if (foe.archetype === "mage") counter = "cloak";
+    else if (foe.archetype === "tank")
+      counter = h.archetype === "mage" ? "voidstaff" : "reaper";
+    else counter = "armor";
+    if (counter && h.items.indexOf(counter) < 0) {
+      order = order.filter(function (id) { return id !== counter; });
+      order.splice(Math.min(1, order.length), 0, counter);   // 插在第 2 位，快速推薦看得到
+    }
+  }
+  // 任務十九：依 REC_ORDER 找下一件未擁有的目標大裝（6 大裝滿了就隱藏）。
+  // 滿 6 格時只選持有對應散件（可合成進展）的目標，避免克制插入的目標
+  // 與持有散件不符造成推薦/AI 死鎖（第 6 大裝滿格合成不卡格）。
+  var target = null;
+  for (var i = 0; i < order.length; i++) {
+    if (h.items.indexOf(order[i]) >= 0) continue;
+    var cand = itemById(order[i]);
+    if (h.items.length >= MAX_ITEMS &&
+        getItemPurchaseInfo(h, cand).consumeIdx.length === 0) continue;
+    target = cand; break;
+  }
+  if (!target) return [];
+  // 買得起大裝（含散件折抵、滿格合成）優先推大裝
+  if (getItemPurchaseInfo(h, target).canBuy) return [target];
+  // 否則推目標大裝尚未擁有的散件中買得起且有空位者，最多 2 件（去重）；
+  // 0 件回空陣列，快速推薦整區隱藏（任務十二鐵律）
+  if (h.items.length >= MAX_ITEMS) return [];
+  var owned = {};
+  h.items.forEach(function (id) { owned[id] = (owned[id] || 0) + 1; });
+  var missing = [];
+  target.recipe.forEach(function (cid) {
+    if (owned[cid] > 0) owned[cid]--;
+    else if (missing.indexOf(cid) < 0) missing.push(cid);
+  });
+  return missing.map(itemById)
+    .filter(function (it) { return it && h.gold >= it.price; })
+    .slice(0, 2);
+}
+
+/* ===== 任務二十 LoL 式技能點 =====
+   開局 1 點、每升 1 級 +1，Lv18 合計 18 點 = Q/W/E 各 5 + R 3。
+   小技能隔級上限 cap=min(5,ceil(level/2))（1等1級/3等2級/5等3級/7等4級/9等滿）；
+   大招門檻 6/11/16、上限 3。未學（rank 0）由 castSkill/startAim/
+   kongStartCharge/updateAI 入口統一阻擋。死亡不重置（makeHero 才重置）。 */
+function skillRankOf(h, key) { return (h && h.skillRanks && h.skillRanks[key]) || 0; }
+function canLevelSkill(h, key) {
+  if (!h || !h.skillRanks || (h.skillPoints || 0) <= 0) return false;
+  var cur = h.skillRanks[key] || 0;
+  if (key === "r") {
+    var rCap = h.level >= 16 ? 3 : (h.level >= 11 ? 2 : (h.level >= 6 ? 1 : 0));
+    return cur < rCap;
+  }
+  return cur < Math.min(5, Math.ceil(h.level / 2));
+}
+function levelUpSkill(h, key) {
+  if (!canLevelSkill(h, key)) return false;
+  h.skillRanks[key] = (h.skillRanks[key] || 0) + 1;
+  h.skillPoints -= 1;
+  if (h.isPlayer) {
+    beep(990, 0.12, "triangle", 0.07, 1320);
+    addParticles(h.x, h.y - 12, 16, "#ffd166", 170, 0.45, 4);
+    feed(skillDef(h, key).name + " 升到 " + h.skillRanks[key] + " 級" +
+      (h.skillPoints > 0 ? "（剩 " + h.skillPoints + " 技能點）" : ""));
+    updateSkillRankUI();
+  }
+  return true;
+}
+/* 技能等級成長：傷害/護盾/附傷倍率 QWE 0.76->1.20、R 0.85->1.20；
+   基礎冷卻 QWE 每級 -5%（滿 -20%）、R 每級 -12%（滿 -24%），
+   CDR 與訓練 cdMul 皆基於 skillBaseCd 再乘。 */
+function skillRankMul(h, key) {
+  var rank = Math.max(1, skillRankOf(h, key));
+  return key === "r" ? 0.85 + (rank - 1) * 0.175 : 0.76 + (rank - 1) * 0.11;
+}
+function skillBaseCd(def, rank, key) {
+  var r = Math.max(1, rank || 1);
+  return def.cd * (1 - (r - 1) * (key === "r" ? 0.12 : 0.05));
+}
+/* ---------- 訓練場設定（只影響訓練場，不污染一般對戰） ---------- */
+var trainSettings = {
+  cdMul: 1,            // 0 = 無冷卻 / 0.5 / 1
+  invincible: false, infMana: false,
+  aiMode: "normal",    // normal | dummy | off
+  minions: true, towerDmg: true, buildingInvincible: false, showDmg: true
+};
+function trainOn(key) { return !!(G && G.training && G.train && G.train[key]); }
+
+/* ---------- 遊戲狀態 ---------- */
+var G = null;
+function newGameState(diffKey, heroId) {
+  return {
+    mode: "menu",            // menu | playing | paused | shop | train | info | ended
+    training: false, train: null,
+    diff: DIFFS[diffKey] || DIFFS.normal,
+    diffKey: diffKey || "normal",
+    heroId: ARCHETYPES[heroId] ? heroId : "ranged",
+    time: 0,
+    waveTimer: 2.2, waveCount: 0,
+    heroes: [], minions: [], structures: [], projectiles: [], pickups: [],   // 任務二十六：碧姬大桃子拾取物
+    particles: [], texts: [], aoes: [], fountainBeams: [], fountainTimer: 0.25,
+    kills: { blue: 0, red: 0 },
+    firstBlood: false,
+    cam: { x: FOUNTAIN_POS.blue.x, y: FOUNTAIN_POS.blue.y, shake: 0 },   // setupWorld 會再對齊玩家
+    winner: null
+  };
+}
+
+function makeHero(team, archetype, x, y, isPlayer) {
+  var arch = ARCHETYPES[archetype];
+  return {
+    kind: "hero", team: team, archetype: archetype,
+    name: team === "blue" ? arch.blueName : arch.redName, isPlayer: !!isPlayer,
+    x: x, y: y, r: 24, facing: team === "blue" ? LANE.angle : LANE.angle + Math.PI,   // 任務十四：出生朝向沿兵線主軸
+    level: 1, xp: 0, xpNext: xpToNext(1), gold: 500,
+    skillPoints: 1, skillRanks: { q: 0, w: 0, e: 0, r: 0 },   // 任務二十：開局 1 點三選一，死亡不重置
+    fountainHealCutUntil: 0,   // 任務二十：泉水雷射禁療到期時間
+    // 任務二十四三鍵：utilCds 開局重置、死亡不重置（updateHeroCommon 照常遞減）；
+    // recall 吟唱狀態與 recovery 持續回血狀態死亡/復活清除
+    utilCds: { heal: 0, flicker: 0 }, utilCdTotals: { heal: RECOVERY_CD, flicker: FLICKER_CD },
+    recallActive: false, recallTimer: 0, recallDur: RECALL_DUR,
+    recoveryUntil: 0, recoveryRate: 0, recoveryFxAt: 0,
+    hp: 1, mp: 1, maxHp: 1, maxMp: 1,
+    bonusAd: 0, bonusAp: 0, bonusAtkSpd: 0, bonusSpeed: 0, bonusSpeedFlat: 0, bonusHp: 0, bonusMp: 0,
+    bonusCdr: 0, lifesteal: 0, spellVamp: 0, armorPen: 0, magicPen: 0, healPower: 0,
+    bonusCrit: 0, bonusArmor: 0, bonusMr: 0, bonusRegen: 0, bonusMpRegen: 0, bonusRange: 0,
+    items: [], shield: 0, shieldUntil: 0,
+    cds: { q: 0, w: 0, e: 0, r: 0 }, atkCd: 0, atkAnim: 0, atkAnimAngle: 0,
+    slowUntil: 0, slowFactor: 0, stunUntil: 0, healCutUntil: 0,
+    blueBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99, lowShieldUntil: 0,
+    dashTime: 0, dashVx: 0, dashVy: 0, empowered: false, dashHitDone: false, trainHpBonus: 0,
+    speedBuffUntil: 0, speedBuffFactor: 0,   // 任務七：刺客幽影步短暫加速計時器（遊俠翻滾加速共用）
+    // 任務九 BUFF/標記計時器（makeHero 初始化清零、復活時亦清零，避免狀態殘留）
+    rapidUntil: 0,        // 遊俠 Q 疾射連弩：攻速隨 Q 等級 +15%~+39%、普攻附傷
+    overloadUntil: 0,     // 遊俠 R 狂熱齊射：攻速+50%、射程+35、普攻1.20x
+    rollShotUntil: 0,     // 遊俠 E 翻滾後 2.5s 內下次普攻附帶移速
+    armorBreakUntil: 0, armorBreakBy: null,   // 遊俠 W 破甲標記（掛在目標身上）
+    comboBoostUntil: 0,   // 劍士 E 連段強化：下一次 Q/普攻 +20%（3s，用後消耗）
+    swordMarkUntil: 0,    // 劍士破甲/緩速標記（掛在目標身上，E/W 命中）
+    dashHitSet: [],       // 劍士 E / 森喜鋼 W 路徑命中去重
+    // 任務十一被動計時器/層數（makeHero 初始化、死亡/復活 resetPassiveState 重置；
+    // 刺客暗影獵殺與猩猩鋼鐵蠻力為即時計算，無欄位）
+    rangedStacks: 0, rangedStackUntil: 0,   // 遊俠疾風連射：專注層數/到期
+    meleePassiveUntil: 0,                   // 劍士連斬劍意：技能後強化普攻窗口
+    magePassiveCdUntil: 0,                  // 法師秘法共鳴：觸發冷卻
+    tankPassiveCdUntil: 0,                  // 坦克堅毅護壁：觸發冷卻
+    // 任務十森喜鋼專用狀態（開局/復活/死亡重置歸零）
+    kongChargingQ: false, kongChargeTime: 0, kongHoldTime: 0, kongMaxCharge: 1.4,
+    kongChargedAtkReady: false, kongChargeRatio: 0,
+    kongSuperArmorUntil: 0, kongWindup: null, kongLaunch: null, kongFullNotified: false,
+    // 任務二十六碧姬公主：被動冷卻（死亡重置）、W 衝刺、R 吟唱；任務二十七移除強化普攻欄位；
+    // 睡眠/中毒/奇諾比奧盾為全單位通用狀態（小兵/野怪亦有同欄位）
+    peachPassiveCd: 0, peachDash: null, peachChannelR: null,
+    sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
+    toadShieldUntil: 0, toadOwner: null, toadDps: 0,
+    alive: true, respawn: 0, flash: 0,
+    kills: 0, deaths: 0, goldEarned: 0, dmgDealt: 0, streak: 0,
+    ai: { think: 0, state: "push", tx: x, ty: y, strafeDir: 1, strafeT: 0, buyIdx: 0,
+          lastX: x, lastY: y, stuckT: 0, unstuckUntil: 0, unstuckDirY: 1,
+          edgeStuckT: 0, edgeRetreatUntil: 0, kongReleaseAt: 0 },   // 任務九塔邊緣偵測；任務十 AI 森喜鋼 Q 短蓄力放開時間
+    walkPhase: 0, moving: false
+  };
+}
+function heroStats(h) {
+  var arch = ARCHETYPES[h.archetype];
+  var d = h.isPlayer ? { hpMul: 1, adMul: 1, skillMul: 1 } : G.diff;
+  var hasBuff = typeof G !== "undefined" && G && G.time < h.blueBuffUntil;
+  // 任務二十：成長步長 lvStep=(level-1)*0.72（Lv1 不變、Lv18 共 12.24 步，
+  // 比舊 Lv12 的 11 步高約 11%，保留任務十九裝備差距不被基礎屬性蓋過）
+  var lvStep = (h.level - 1) * 0.72;
+  return {
+    maxHp: Math.round((arch.hp + arch.hpGrowth * lvStep + h.bonusHp) * d.hpMul) + (h.trainHpBonus || 0),
+    maxMp: arch.mp + arch.mpGrowth * lvStep + h.bonusMp,
+    ad: (arch.ad + arch.adGrowth * lvStep + h.bonusAd) * d.adMul,
+    ap: (arch.ap + arch.apGrowth * lvStep + h.bonusAp) * d.skillMul,
+    // 任務九：遊俠 Q/R 攻速與 R 射程加成統一在此讀取（basicAttack/AI/HUD 同步）
+    atkSpd: arch.atkSpd * (1 + h.bonusAtkSpd) *
+      // 任務二十四：遊俠 Q 攻速改隨 Q 等級 0.15+(rank-1)*0.06（Q1 +15% -> Q5 +39%，原固定 +35%）
+      ((typeof G !== "undefined" && G && G.time < (h.rapidUntil || 0))
+        ? 1 + 0.15 + (Math.max(1, skillRankOf(h, "q")) - 1) * 0.06 : 1) *
+      ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 1.5 : 1) *
+      // 任務十一遊俠被動疾風連射；任務二十四每層 +5% -> +4%（最高 5 層 +20%，到期自動失效）
+      ((h.archetype === "ranged" && typeof G !== "undefined" && G &&
+        G.time < (h.rangedStackUntil || 0)) ? 1 + 0.04 * Math.min(5, h.rangedStacks || 0) : 1),
+    // 任務十二：猩猩 Q 蓄力可慢移——蓄力中最終移速 x0.30（解除完全移動鎖）
+    // 任務十九：散件/鞋子移速為固定值 bonusSpeedFlat（+22/+45），與百分比加成相加
+    speed: (arch.speed * (1 + h.bonusSpeed +
+      ((typeof G !== "undefined" && G && G.time < (h.speedBuffUntil || 0)) ? (h.speedBuffFactor || 0) : 0)) +
+      (h.bonusSpeedFlat || 0)) *
+      ((h.archetype === "kong" && h.kongChargingQ) ? 0.30 : 1),
+    range: arch.range + h.bonusRange +
+      ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 35 : 0),
+    armor: Math.min(0.55, arch.armor + h.bonusArmor),
+    mr: Math.min(0.55, (arch.mr || 0) + h.bonusMr),
+    armorPen: Math.min(0.45, h.armorPen),
+    magicPen: Math.min(0.45, h.magicPen),
+    crit: Math.min(0.75, h.bonusCrit),
+    skillMul: d.skillMul,
+    cdr: Math.min(0.5, h.bonusCdr + (hasBuff ? 0.15 : 0))
+  };
+}
+function refreshHero(h, keepRatio) {
+  var s = heroStats(h);
+  var hpRatio = h.maxHp > 1 ? h.hp / h.maxHp : 1;
+  var mpRatio = h.maxMp > 1 ? h.mp / h.maxMp : 1;
+  h.maxHp = s.maxHp; h.maxMp = s.maxMp;
+  if (keepRatio) { h.hp = Math.min(h.maxHp, Math.max(1, hpRatio * h.maxHp)); h.mp = mpRatio * h.maxMp; }
+  else { h.hp = Math.min(h.hp, h.maxHp); h.mp = Math.min(h.mp, h.maxMp); }
+}
+function basicDamageOf(h) {
+  var s = heroStats(h);
+  // 法師/碧姬普攻是法術彈，吃法術強度；其他角色吃攻擊力
+  return (h.archetype === "mage" || h.archetype === "peach") ? 30 + 0.62 * s.ap : s.ad;
+}
+function enemyUnitsOf(team) {
+  var list = G.minions.concat(G.heroes);
+  if (G.monster) list.push(G.monster);
+  return list.filter(function (u) { return u.alive && u.team !== team; });
+}
+/* 任務十森喜鋼霸體：Q 蓄力 / E 前搖 / R 吟唱飛行期間免疫定身與暈眩，
+   緩速減半（規格「緩速減半或免疫」取減半，保留一點牽制）。全遊戲定身/緩速
+   皆經 applyStun/applySlow 套用（無直接寫 stunUntil 處），在此集中攔截。 */
+function hasSuperArmor(u) { return !!(u && u.kind === "hero" && G.time < (u.kongSuperArmorUntil || 0)); }
+/* 任務十一被動狀態重置：開局由 makeHero 初始化，死亡（killUnit）與復活
+   （updateHeroCommon）呼叫此函式清層數/窗口/冷卻，避免跨死亡殘留。 */
+function resetPassiveState(h) {
+  if (!h) return;
+  h.rangedStacks = 0; h.rangedStackUntil = 0;
+  h.meleePassiveUntil = 0;
+  h.magePassiveCdUntil = 0;
+  h.tankPassiveCdUntil = 0;
+  h.peachPassiveCd = 0;   // 任務二十六/二十七：死亡/復活重置碧姬被動冷卻
+}
+function makeStructure(team, kind, s, order) {   // 任務十四：以沿線距離 s 生成（d=0）
+  // 任務二十一血量上調：外塔 1850->2683、內塔 2000->2900（+45%）、
+  // 主堡 2050->3075（+50%）；塔傷與小兵受塔傷不變
+  var hp = kind === "nexus" ? 3075 : (order === 0 ? 2683 : 2900);
+  var p = lanePoint(s, 0);
+  return {
+    kind: kind, team: team, x: p.x, y: p.y, order: order,
+    r: kind === "nexus" ? 52 : 40, hp: hp, maxHp: hp, alive: true,
+    atkCd: 0, aggroHero: null, aggroUntil: 0, flash: 0,
+    stackTarget: null, stackCount: 0, stackLast: -99, currentTarget: null,
+    name: kind === "nexus" ? "主堡" : (order === 0 ? "外塔" : "內塔")
+  };
+}
+function makeMonster() {
+  var mp = lanePoint(LANE.midS, -410);   // 任務二十七外推：中線 d=-410 左上方野區 ≈ (1328,428)，離兵線再遠 138
+  return {
+    kind: "monster", team: "neutral", name: "藍紋魔像",
+    x: mp.x, y: mp.y, homeX: mp.x, homeY: mp.y, r: 31,
+    hp: 1500, maxHp: 1500, ad: 40, alive: true, atkCd: 0, flash: 0,
+    facing: LANE.angle + Math.PI / 2, aggro: null, respawnAt: 0, respawns: 0,   // 面向兵線
+    walkPhase: 0, moving: false, slowUntil: 0, slowFactor: 0, stunUntil: 0,
+    shield: 0, shieldUntil: 0, sleepUntil: 0,   // 任務二十六：睡眠/中毒/奇諾比奧盾通用欄位
+    poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
+    toadShieldUntil: 0, toadOwner: null, toadDps: 0,
+    speedBuffUntil: 0, speedBuffFactor: 0
+  };
+}
+function setupWorld(diffKey, heroId, aiHeroId) {
+  G = newGameState(diffKey, heroId);
+  var playerArch = G.heroId;
+  var others = Object.keys(ARCHETYPES).filter(function (id) { return id !== playerArch; });
+  // 任務十一自選對手：指定角色直接生成（允許鏡像）；"random"/未指定維持從玩家以外隨機
+  var aiArch = (aiHeroId && aiHeroId !== "random" && ARCHETYPES[aiHeroId])
+    ? aiHeroId : others[Math.floor(Math.random() * others.length)];
+  G.aiHeroId = aiArch;
+  G.monster = makeMonster();
+  // 任務十二泉水/主堡分離：出生在各自泉水中心（藍 200,1400 / 紅 2800,200）
+  var player = makeHero("blue", playerArch, FOUNTAIN_POS.blue.x, FOUNTAIN_POS.blue.y, true);
+  var ai = makeHero("red", aiArch, FOUNTAIN_POS.red.x, FOUNTAIN_POS.red.y, false);
+  G.heroes = [player, ai];
+  G.player = player; G.aiHero = ai;
+  // 沿線 s 生成（d=0）：藍主堡 s220、紅主堡 s=len-220、泉水/出兵/藍 buff 不變。
+  // 任務二十一塔距同步射程 310：藍內塔 635->605、藍外塔 1050->990、
+  // 紅外塔 len-990、紅內塔 len-605（外塔間距 883.6，扣雙塔射程 620
+  // 後中路安全對線區 263.6；內塔距主堡 385、外塔距內塔 385）
+  G.structures = [
+    makeStructure("blue", "nexus", 220, 2),
+    makeStructure("blue", "tower", 605, 1),
+    makeStructure("blue", "tower", 990, 0),
+    makeStructure("red", "tower", LANE.len - 990, 0),
+    makeStructure("red", "tower", LANE.len - 605, 1),
+    makeStructure("red", "nexus", LANE.len - 220, 2)
+  ];
+  G.heroes.forEach(function (h) { refreshHero(h, false); h.hp = h.maxHp; h.mp = h.maxMp; });
+  aiSpendSkillPoints(ai);   // 任務二十：AI 開局自動點第一招（玩家保留 1 點自選）
+  G.cam.x = player.x; G.cam.y = player.y;
+}
+function nexusOf(team) { return G.structures.filter(function (s) { return s.team === team && s.kind === "nexus"; })[0]; }
+function towersOf(team) { return G.structures.filter(function (s) { return s.team === team && s.kind === "tower" && s.alive; }); }
+function structureInvulnerable(s) {
+  if (!s.alive) return true;
+  if (trainOn("buildingInvincible")) return true;
+  if (s.kind === "nexus") return towersOf(s.team).length > 0;
+  if (s.order === 1) return towersOf(s.team).some(function (t) { return t.order === 0; });
+  return false;
+}
+function frontStructure(team) {
+  // 該隊最靠前線（最先被打）的存活建築
+  var alive = G.structures.filter(function (s) { return s.team === team && s.alive; });
+  alive.sort(function (a, b) { return a.order - b.order; });
+  return alive[0] || null;
+}
+
+/* ---------- 傷害 / 經驗 / 金錢 ---------- */
+function gainGold(h, amt, showAt) {
+  h.gold += amt; h.goldEarned += amt;
+  if (h.isPlayer && showAt) addText(showAt.x, showAt.y, "+" + amt + " 🪙", "#ffd97a");
+}
+function gainXp(h, amt) {
+  if (h.level >= MAX_LEVEL) return;
+  h.xp += amt;
+  while (h.xp >= h.xpNext && h.level < MAX_LEVEL) {
+    h.xp -= h.xpNext; h.level++;
+    h.xpNext = xpToNext(h.level);
+    h.skillPoints = (h.skillPoints || 0) + 1;   // 任務二十：每升 1 級 +1 技能點
+    refreshHero(h, true);
+    h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.18);
+    h.mp = Math.min(h.maxMp, h.mp + h.maxMp * 0.25);
+    addText(h.x, h.y, "升級！Lv." + h.level, "#c084fc", true);
+    addParticles(h.x, h.y, 26, "#c084fc", 150, 0.7, 4);
+    if (h.isPlayer) {
+      sfx("level");
+      feed("你升到 " + h.level + " 級，獲得 1 技能點（點技能左上金色 + 升級）");
+      updateSkillRankUI();
+    } else {
+      aiSpendSkillPoints(h);   // AI 升級立即自動點技（6/11/16 優先大招）
+      if (h.level % 3 === 0) feed("敵方英雄升到 " + h.level + " 級");
+    }
+  }
+  if (h.level >= MAX_LEVEL) h.xp = 0;
+}
+/* ---------- 小兵 ---------- */
+function spawnWave() {
+  G.waveCount++;
+  var scale = 1 + G.time / 60 * 0.06;            // 隨時間變強，保證能結束
+  var extra = Math.min(2, Math.floor(G.waveCount / 4));
+  ["blue", "red"].forEach(function (team) {
+    var nexus = nexusOf(team);
+    var pushSign = teamPushSign(team);   // 任務十四：沿 s 軸推向敵方（藍 +1 / 紅 -1）
+    var comp = ["melee", "melee", "melee", "caster", "caster"];
+    for (var i = 0; i < extra; i++) comp.push("melee");
+    // 拆掉對方內塔後，該隊獲得攻城兵
+    var foeInner = G.structures.filter(function (s) {
+      return s.team !== team && s.kind === "tower" && s.order === 1;
+    })[0];
+    if (foeInner && !foeInner.alive) comp.push("siege");
+    // 主堡前方出兵（s 座標）：藍 lanePoint(275,laneOff)、紅 lanePoint(len-275,laneOff)
+    // （不經過泉水；隊形錯位沿 s 軸 pushSign*(i%3)*34）
+    var spawnS = team === "blue" ? 275 : LANE.len - 275;
+    comp.forEach(function (type, i) {
+      var laneOff = [-52, -26, 0, 26, 52, -38, 38, 0][i % 8];
+      // 任務十七小兵 AD 砍半（10/12/21 不變）；任務十九金錢 45/34/110 不變。
+      // 任務二十一 HP 小幅回調：melee 360->420、caster 250->290、siege 980->1120。
+      // 經驗重校：基準 melee 52 / caster 44（2+2 隻假設）依實際隻數
+      // 3 近戰+2 遠程等比調整為 42 / 37，單波 200 XP（規格 185–210，
+      // 原 34/30 單波 162），> 升 2 等 150，清第一波必升 2；siege 125（原 70）
+      // 隨時間 x(1+min(10,分鐘)*0.06) 成長（下方 xpScale，10 分鐘封頂 x1.6）
+      var base = type === "melee" ? { hp: 420, ad: 10, range: 42, r: 17, speed: 92, gold: 45, xp: 42 }
+               : type === "caster" ? { hp: 290, ad: 12, range: 155, r: 15, speed: 92, gold: 34, xp: 37 }
+               : { hp: 1120, ad: 21, range: 52, r: 26, speed: 78, gold: 110, xp: 125 };
+      var sp = lanePoint(spawnS + pushSign * (i % 3) * 34, laneOff);
+      G.minions.push({
+        kind: "minion", type: type, team: team,
+        x: sp.x, y: sp.y,
+        laneOff: laneOff, r: base.r,
+        hp: base.hp * scale, maxHp: base.hp * scale,
+        ad: base.ad * scale, range: base.range, speed: base.speed,
+        goldValue: base.gold,
+        xpValue: Math.round(base.xp * (1 + Math.min(10, G.time / 60) * 0.06)),
+        atkCd: Math.random() * 0.4, alive: true, flash: 0,
+        facing: team === "blue" ? LANE.angle : LANE.angle + Math.PI,
+        aggroTarget: null, aggroUntil: 0, walkPhase: Math.random() * 6,
+        slowUntil: 0, slowFactor: 0, stunUntil: 0, shield: 0, shieldUntil: 0,
+        sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
+        toadShieldUntil: 0, toadOwner: null, toadDps: 0,
+        speedBuffUntil: 0, speedBuffFactor: 0   // 任務二十六：碧姬 Q 加速/E 護盾/睡眠/中毒
+      });
+    });
+  });
+  if (G.waveCount === 1) feed("小兵出發，沿線推進！");
+}
+/* ---------- 訓練場面板 ---------- */
+function setLevel(h, lv) {
+  // 任務二十：上限 18；技能點總量=等級（已花點數扣除），降到已花點數
+  // 以下時重置技能等級（回到 1 級 = 全重置、1 點重選）。AI 立即自動點技。
+  h.level = clamp(lv, 1, MAX_LEVEL);
+  h.xp = 0;
+  h.xpNext = xpToNext(h.level);
+  var spent = ["q", "w", "e", "r"].reduce(function (a, k) { return a + skillRankOf(h, k); }, 0);
+  if (spent > h.level) { h.skillRanks = { q: 0, w: 0, e: 0, r: 0 }; spent = 0; }
+  h.skillPoints = h.level - spent;
+  refreshHero(h, false);
+  h.hp = h.maxHp; h.mp = h.maxMp;
+  if (!h.isPlayer) aiSpendSkillPoints(h);
+  else updateSkillRankUI();
+}

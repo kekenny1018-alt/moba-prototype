@@ -1,0 +1,1817 @@
+"use strict";
+/* assets/js/ui.js — 任務二十三純搬家拆分（原 index.html 單檔逐字搬移，零數值/邏輯修改）
+   職責：DOM 快取/選角/商店/設定/比分/訓練/HUD/輸入搖桿瞄準菱形+/快捷鍵/音效/startGame/toMenu/loop；所有啟動收斂於本檔末端 */
+var cv = document.getElementById("cv");
+var ctx = cv.getContext("2d");
+var mm = document.getElementById("minimap");
+var mmx = mm.getContext("2d");
+var DPR = 1, VW = 0, VH = 0;
+var LOW_FX = false;   // 手機旋轉舞台低特效模式（resize 時依 isRotated() 設定）
+
+var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+var audioCtx = null, soundOn = true;
+function beep(freq, dur, type, vol, slideTo) {
+  if (!soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + dur);
+    g.gain.setValueAtTime(vol || 0.06, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch (e) { /* 音效失敗不影響遊戲 */ }
+}
+function sfx(name) {
+  if (name === "cast") beep(620, 0.14, "triangle", 0.05, 980);
+  else if (name === "dash") beep(300, 0.18, "sine", 0.05, 720);
+  else if (name === "boom") { beep(140, 0.4, "sawtooth", 0.09, 50); beep(70, 0.5, "sine", 0.12, 38); }
+  else if (name === "level") { beep(660, 0.12, "triangle", 0.07); setTimeout(function () { beep(990, 0.18, "triangle", 0.07); }, 90); }
+  else if (name === "buy") beep(1180, 0.16, "triangle", 0.07, 1560);
+  else if (name === "death") beep(420, 0.45, "triangle", 0.08, 110);
+  else if (name === "tower") { beep(180, 0.6, "sawtooth", 0.1, 45); }
+  else if (name === "win") [523, 659, 784, 1046].forEach(function (f, i) { setTimeout(function () { beep(f, 0.32, "triangle", 0.09); }, i * 150); });
+  else if (name === "lose") [392, 330, 262, 196].forEach(function (f, i) { setTimeout(function () { beep(f, 0.36, "triangle", 0.09); }, i * 170); });
+}
+
+/* ---------- DOM / HUD ---------- */
+function $(id) { return document.getElementById(id); }
+var announceTimer = null, toastTimer = null;
+function announce(main, sub) {
+  var el = $("announce");
+  el.innerHTML = main + (sub ? '<span class="sub">' + sub + "</span>" : "");
+  el.classList.add("show");
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(function () { el.classList.remove("show"); }, 2300);
+}
+function toast(msg) {
+  var el = $("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.classList.remove("show"); }, 1600);
+}
+function feed(msg) {
+  var box = $("feed");
+  var div = document.createElement("div");
+  div.className = "feedItem"; div.textContent = msg;
+  box.appendChild(div);
+  while (box.children.length > 4) box.removeChild(box.firstChild);
+  setTimeout(function () { div.style.opacity = "0"; }, 3800);
+  setTimeout(function () { if (div.parentNode) div.parentNode.removeChild(div); }, 4500);
+}
+/* Gemini 任務六：擊殺播報佇列控制器（DOM 快取，不在 updateHUD 內操作；
+   佇列上限 3，依序播放，僅 transform+opacity 動畫） */
+var KB_DOM = null;
+var KB_QUEUE = [];
+var KB_TIMER = 0;
+var KB_HIDE_TIMER = 0;
+function initKillBanner() {
+  KB_DOM = {
+    el: document.getElementById("killBanner"),
+    badge: document.getElementById("kbBadge"),
+    title: document.getElementById("kbTitle"),
+    sub: document.getElementById("kbSub")
+  };
+}
+function enqueueKillBanner(badge, title, sub, tone, durMs) {
+  if (!KB_DOM || !KB_DOM.el) return;
+  if (KB_QUEUE.length >= 3) KB_QUEUE.shift();
+  KB_QUEUE.push({ badge: badge, title: title, sub: sub, tone: tone || "blue", dur: durMs || 2400 });
+  if (!KB_TIMER) playNextKillBanner();
+}
+function playNextKillBanner() {
+  if (!KB_DOM || !KB_DOM.el) return;
+  if (KB_QUEUE.length === 0) { KB_TIMER = 0; return; }
+  var item = KB_QUEUE.shift();
+  KB_DOM.badge.textContent = item.badge;
+  KB_DOM.title.textContent = item.title;
+  KB_DOM.sub.textContent = item.sub;
+  KB_DOM.el.className = "kb-wrap tone-" + item.tone + " show";
+  clearTimeout(KB_HIDE_TIMER);
+  KB_HIDE_TIMER = setTimeout(function () {
+    if (KB_DOM && KB_DOM.el) KB_DOM.el.classList.remove("show");
+  }, item.dur);
+  KB_TIMER = setTimeout(function () {
+    KB_TIMER = 0;
+    playNextKillBanner();
+  }, item.dur + 260);
+}
+function resetKillBanner() {
+  KB_QUEUE.length = 0;
+  clearTimeout(KB_TIMER);
+  clearTimeout(KB_HIDE_TIMER);
+  KB_TIMER = 0;
+  if (KB_DOM && KB_DOM.el) KB_DOM.el.className = "kb-wrap";
+}
+function skillFail(key, msg) {
+  toast(msg);
+  var btn = document.querySelector('.skillBtn[data-skill="' + key + '"]');
+  if (btn) { btn.classList.remove("flash"); void btn.offsetWidth; btn.classList.add("flash"); }
+}
+/* 技能按鈕與 cdMask/cdText 初始化時快取，updateHUD 不再每幀 querySelector */
+var skillBtnCache = {};
+["q", "w", "e", "r"].forEach(function (k) {
+  var btn = document.querySelector('.skillBtn[data-skill="' + k + '"]');
+  var dots = btn.querySelector(".skill-rank-dots");
+  var dotEls = [];
+  for (var i = 0, n = k === "r" ? 3 : 5; i < n; i++) {
+    var dot = document.createElement("i");
+    dots.appendChild(dot); dotEls.push(dot);
+  }
+  skillBtnCache[k] = { btn: btn, cdMask: btn.querySelector(".cdMask"),
+                       cdText: btn.querySelector(".cdText"),
+                       tag: btn.querySelector(".sk-tag"),
+                       lock: btn.querySelector(".skill-lock"),
+                       dots: dotEls,
+                       up: document.querySelector('.skill-up-hex[data-up="' + k + '"]') };
+});
+/* 任務二十技能點 UI：鎖定態（🔒 / R 未滿 6 等顯示 Lv6）、等級圓點；
+   任務二十二外弧菱形 +：僅 mode=playing 且 canLevelSkill 的該顆顯示
+   （其餘 .hidden），點完升級立即隱藏。簽章含 mode，updateHUD 每幀零重複寫入。 */
+var skillRankSig = "";
+function updateSkillRankUI() {
+  if (!G || !G.player || !skillBtnCache.q) return;
+  var p = G.player;
+  var sig = G.mode + "|" + p.archetype + "|" + p.level + "|" + (p.skillPoints || 0) + "|" +
+    ["q", "w", "e", "r"].map(function (k) { return skillRankOf(p, k); }).join(",");
+  if (sig === skillRankSig) return;
+  skillRankSig = sig;
+  ["q", "w", "e", "r"].forEach(function (k) {
+    var cache = skillBtnCache[k], rank = skillRankOf(p, k);
+    cache.btn.classList.toggle("skill-locked", rank <= 0);
+    cache.lock.textContent = rank > 0 ? "" :
+      (k === "r" && p.level < 6 ? "🔒 Lv6" : "🔒");
+    cache.dots.forEach(function (dot, i) {
+      dot.classList.toggle("on", i < rank);
+    });
+    var showUp = G.mode === "playing" && canLevelSkill(p, k);
+    if (cache.up) cache.up.classList.toggle("hidden", !showUp);
+  });
+}
+document.querySelectorAll(".skill-up-hex").forEach(function (btn) {
+  // 任務二十二：pointerdown 立即升級（手機零延遲），600ms 內 click 不重複觸發
+  // （鍵盤 Enter/Space 只發 click 時仍可升級）；三事件皆攔截不誤觸技能/搖桿
+  var lastPointerUp = 0;
+  btn.addEventListener("pointerdown", function (e) {
+    e.stopPropagation(); e.preventDefault();
+    lastPointerUp = Date.now();
+    if (G && G.player) levelUpSkill(G.player, btn.getAttribute("data-up"));
+  });
+  btn.addEventListener("touchstart", function (e) {
+    e.stopPropagation(); e.preventDefault();
+  }, { passive: false });
+  btn.addEventListener("click", function (e) {
+    e.stopPropagation(); e.preventDefault();
+    if (Date.now() - lastPointerUp < 600) return;
+    if (G && G.player) levelUpSkill(G.player, btn.getAttribute("data-up"));
+  });
+});
+/* ===== 任務十六迷你比分＋任務十七戰況資訊彈窗 =====
+   即時血魔由角色頭頂 Canvas 血魔條承載；精確數值/等級/出裝點比分看。
+   髒檢查：比分僅 kills 或整秒時間變動才寫 DOM。
+   任務十七：點比分跳出全螢幕遮罩彈窗（同 shop/pause）並暫停 G.mode="info"，
+   開啟當下 renderMatchInfoModal 渲染一次，收合零 DOM 寫入；
+   ✕ 或點遮罩背景關閉恢復 playing，新局/回選單自動關閉。
+   商店金錢標籤與藍 buff 圖示亦髒檢查。 */
+var scoreSig = "";
+var goldPrev = -1;
+var matchInfoOpen = false;
+function updateScoreChip() {
+  var sig = G.kills.blue + ":" + G.kills.red + "|" + Math.floor(G.time);
+  if (sig === scoreSig) return;
+  scoreSig = sig;
+  $("scoreBlue").textContent = G.kills.blue;
+  $("scoreRed").textContent = G.kills.red;
+  $("gameTime").textContent = fmtTime(G.time);
+}
+function matchRowHtml(h, label, cls, isPlayer) {
+  var arch = ARCHETYPES[h.archetype];
+  var st = heroStats(h);
+  var xpTxt = isPlayer
+    ? " · XP " + (h.level >= MAX_LEVEL ? 100 : Math.min(100, Math.round(h.xp / Math.max(1, h.xpNext) * 100))) + "%"
+    : "";
+  var slots = "", i, it;
+  for (i = 0; i < 6; i++) {
+    it = h.items[i] ? itemById(h.items[i]) : null;
+    // 任務十七：6 格顯示圖示＋完整名＋shortTag，空欄淡色
+    slots += it
+      ? '<div class="mi-slot filled" title="' + it.name + '"><span class="mi-ic">' + it.icon +
+        '</span><span class="mi-full">' + it.name + '</span><span class="mi-tag">' +
+        (it.shortTag || "") + "</span></div>"
+      : '<div class="mi-slot empty"><span class="mi-ic">·</span>' +
+        '<span class="mi-full">空欄</span><span class="mi-tag">&nbsp;</span></div>';
+  }
+  return '<div class="mi-row ' + cls + '">' +
+    '<div class="mi-head"><span class="mi-name">' + arch.icon + " " + h.name + "</span>" +
+    '<span class="mi-lv">Lv.' + h.level + "</span>" +
+    '<span class="mi-kd">' + h.kills + "/" + h.deaths + " K/D</span></div>" +
+    '<div class="mi-meta">' + label + " · HP " + Math.max(0, Math.ceil(h.hp)) + "/" + Math.round(st.maxHp) +
+    " · MP " + Math.max(0, Math.ceil(h.mp)) + "/" + Math.round(st.maxMp) + xpTxt +
+    (h.alive ? "" : " · 復活中") + "</div>" +
+    '<div class="mi-items">' + slots + "</div></div>";
+}
+function renderMatchInfoModal() {
+  if (!G || !G.player || !G.aiHero) return;
+  $("matchInfoBody").innerHTML =
+    matchRowHtml(G.player, "藍方我方", "blue", true) +
+    matchRowHtml(G.aiHero, "紅方對手", "red", false);
+}
+function openMatchInfo() {
+  if (matchInfoOpen || !G || G.mode !== "playing") return;
+  endAim(false);   // 蓄力中開啟視同放開（進冷卻），避免暫停期間狀態懸空
+  input.atkHeld = false;
+  resetFloatingJoy();
+  matchInfoOpen = true;
+  G.mode = "info";   // 暫停場上邏輯與計時（主迴圈僅 playing 更新）
+  renderMatchInfoModal();   // 開啟渲染一次，之後零 DOM 寫入
+  $("matchInfoOverlay").classList.add("show");
+  var chip = $("scoreChip");
+  chip.classList.add("open");
+  chip.setAttribute("aria-expanded", "true");
+}
+function closeMatchInfo() {
+  if (!matchInfoOpen) return;   // 已關閉不寫 DOM（新局/回選單自動關閉用）
+  matchInfoOpen = false;
+  $("matchInfoOverlay").classList.remove("show");
+  var chip = $("scoreChip");
+  chip.classList.remove("open");
+  chip.setAttribute("aria-expanded", "false");
+  if (G && G.mode === "info") G.mode = "playing";   // 新局/回選單時 mode 已切換，不覆寫
+}
+function toggleMatchInfo() {
+  if (matchInfoOpen) closeMatchInfo();
+  else openMatchInfo();
+}
+(function initScoreChip() {
+  var chip = $("scoreChip"), overlay = $("matchInfoOverlay");
+  if (!chip || !overlay) return;
+  // 攔截 pointer/touch 避免誤觸跟手搖桿；點比分開彈窗（暫停）
+  chip.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+  chip.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+  chip.addEventListener("click", function (e) { e.stopPropagation(); toggleMatchInfo(); });
+  // 點遮罩背景（非面板）關閉；面板內點擊不關（✕ 由 modal-close-btn 統一綁定）
+  overlay.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (e.target === overlay) closeMatchInfo();
+  });
+})();
+/* 任務十八：訓練常駐按鈕顯示條件——僅訓練模式戰鬥中（暫停/彈窗開啟時
+   由 overlay z30 覆蓋，同其他 HUD）；一般模式/主選單/結算隱藏。髒檢查零重複寫入。 */
+var trainQuickPrev = null;
+function updateTrainQuickBtn() {
+  var show = !!(G && G.training && G.mode !== "menu" && G.mode !== "ended");
+  if (show === trainQuickPrev) return;
+  trainQuickPrev = show;
+  $("trainQuickBtn").classList.toggle("hidden", !show);
+}
+(function initTrainQuickBtn() {
+  var btn = $("trainQuickBtn");
+  if (!btn) return;
+  // 攔截 pointer/touch 避免誤觸跟手搖桿；點擊先釋放瞄準/搖桿再開訓練面板
+  btn.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+  btn.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+  btn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!G || !G.training || G.mode !== "playing") return;
+    endAim(false);
+    resetFloatingJoy();
+    openTrain();
+  });
+})();
+/* 任務二十四底部三鍵：pointerdown 立即觸發（stop/prevent 防誤觸搖桿/普攻），
+   click 僅供鍵盤 Enter/Space（600ms 內不重複）；冷卻遮罩/秒數與吟唱高亮
+   走簽章髒檢查（整秒變化才寫 DOM）。桌面鍵 H/G/V 避開 B 商店/F=W 技能/D 右移。 */
+var utilBtnCache = {};
+["recall", "heal", "flicker"].forEach(function (k) {
+  var btn = document.querySelector('.util-btn[data-util="' + k + '"]');
+  if (btn) utilBtnCache[k] = { btn: btn, mask: btn.querySelector(".util-cd-mask"),
+                               text: btn.querySelector(".util-cd-text") };
+});
+function playerUtil(kind) {
+  if (!G || G.mode !== "playing" || !G.player) return false;
+  var p = G.player;
+  if (!p.alive) { toast("復活後才能使用"); return false; }
+  if (kind === "recall") {
+    if (p.recallActive) return false;
+    // 任務二十六：泉水內也可回城，不再阻擋
+    if (isStunned(p) || isSleeping(p) || kongLocked(p) || p.kongChargingQ || p.peachChannelR) {
+      toast("目前無法回城"); return false;
+    }
+    return castRecall(p);
+  }
+  if (kind === "heal") {
+    if (p.utilCds && p.utilCds.heal > 0) {
+      toast("恢復冷卻中（" + Math.ceil(p.utilCds.heal) + " 秒）"); return false;
+    }
+    return castRecovery(p);
+  }
+  if (kind === "flicker") {
+    if (p.utilCds && p.utilCds.flicker > 0) {
+      toast("瞬移冷卻中（" + Math.ceil(p.utilCds.flicker) + " 秒）"); return false;
+    }
+    if (isStunned(p) || isSleeping(p) || isKongFlying(p)) { toast("目前無法瞬移"); return false; }
+    return castFlicker(p);
+  }
+  return false;
+}
+/* 任務二十五：回城/恢復 pointerdown 即時觸發不變；瞬移改瞄準流程——
+   按下檢查存活/冷卻/暈眩/猩猩飛行後進 aiming.key="flicker"（startAim），
+   拖曳方向瞄準（距離固定 96）、放開瞬移、拖回中心放開取消不扣冷卻、
+   輕點朝搖桿/鍵盤方向（靜止 facing）。桌面 V 與鍵盤 click 維持即時。
+   pointerup 更新 lastPointerUtil，防長拖後 click 重複觸發即時瞬移。 */
+document.querySelectorAll(".util-btn").forEach(function (btn) {
+  var lastPointerUtil = 0;
+  var kind = btn.getAttribute("data-util");
+  btn.addEventListener("pointerdown", function (e) {
+    e.stopPropagation(); e.preventDefault();
+    lastPointerUtil = Date.now();
+    if (e.pointerType === "touch") input.mouseActive = false;
+    if (kind === "flicker") {
+      try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+      startAim("flicker", e.pointerType, e.pointerId, btn, e.clientX, e.clientY);
+    } else playerUtil(kind);
+  });
+  btn.addEventListener("pointermove", function (e) {
+    if (kind === "flicker" && aiming && aiming.key === "flicker" &&
+        aiming.pointerId === e.pointerId) {
+      e.preventDefault();
+      updateAimDrag(e.clientX, e.clientY);
+    }
+  });
+  btn.addEventListener("pointerup", function (e) {
+    if (kind === "flicker" && aiming && aiming.key === "flicker" &&
+        aiming.pointerId === e.pointerId) {
+      e.preventDefault();
+      lastPointerUtil = Date.now();
+      updateAimDrag(e.clientX, e.clientY);
+      endAim(true);
+    }
+  });
+  btn.addEventListener("pointercancel", function (e) {
+    if (kind === "flicker" && aiming && aiming.key === "flicker" &&
+        aiming.pointerId === e.pointerId) {
+      lastPointerUtil = Date.now();
+      endAim(false);
+    }
+  });
+  btn.addEventListener("touchstart", function (e) {
+    e.stopPropagation(); e.preventDefault();
+  }, { passive: false });
+  btn.addEventListener("click", function (e) {
+    e.stopPropagation(); e.preventDefault();
+    if (Date.now() - lastPointerUtil < 600) return;
+    playerUtil(kind);
+  });
+});
+var utilSig = "";
+function updateUtilBar() {
+  if (!G || !G.player || !utilBtnCache.recall) return;
+  var p = G.player;
+  var healCd = p.utilCds ? p.utilCds.heal : 0;
+  var flickCd = p.utilCds ? p.utilCds.flicker : 0;
+  var sig = G.mode + "|" + (p.alive ? 1 : 0) + "|" + Math.ceil(healCd) + "|" +
+    Math.ceil(flickCd) + "|" + (p.recallActive ? 1 : 0) + "|" +
+    (G.time < (p.recoveryUntil || 0) ? 1 : 0);
+  if (sig === utilSig) return;
+  utilSig = sig;
+  var healTotal = (p.utilCdTotals && p.utilCdTotals.heal) || RECOVERY_CD;
+  var flickTotal = (p.utilCdTotals && p.utilCdTotals.flicker) || FLICKER_CD;
+  utilBtnCache.heal.mask.style.height =
+    (healCd > 0 ? clamp(Math.ceil(healCd) / healTotal * 100, 0, 100) : 0) + "%";
+  utilBtnCache.heal.text.textContent = healCd > 0 ? Math.ceil(healCd) : "";
+  utilBtnCache.flicker.mask.style.height =
+    (flickCd > 0 ? clamp(Math.ceil(flickCd) / flickTotal * 100, 0, 100) : 0) + "%";
+  utilBtnCache.flicker.text.textContent = flickCd > 0 ? Math.ceil(flickCd) : "";
+  utilBtnCache.recall.btn.classList.toggle("util-active", !!p.recallActive);
+  utilBtnCache.heal.btn.classList.toggle("util-active", G.time < (p.recoveryUntil || 0));
+  ["recall", "heal", "flicker"].forEach(function (k) {
+    utilBtnCache[k].btn.classList.toggle("util-dead", !p.alive);
+  });
+}
+/* 任務二十五三鍵上方狀態圖示列：只上高價值限時狀態（最多 5 顆、重要度排序）。
+   Buff：藍 buff🔵藍框/恢復💚綠/霸體🛡️金（猩猩蓄力/大招 kongSuperArmorUntil）/
+   加速⚡青（speedBuffUntil-G.time>0.2）/遊俠核心🏹金（rapidUntil 與
+   overloadUntil 合併取較長）；Debuff：暈眩💫紅/緩速❄️紫紅/重傷🩸暗紅
+   （healCutUntil）/破甲🎯紅（armorBreakUntil）。
+   不上：回城（按鈕高亮+法陣）、護盾（血條覆蓋段）、猩猩強化普攻（無時限）、
+   劍士標記（swordMarkUntil 瞬態）、被塔鎖定（頭頂警告）、泉水禁療（0.6s）。
+   秒數整數 ceil、簽章髒檢查變動才重繪、無狀態隱藏；死亡不顯示。 */
+var statusSig = "";
+function updateStatusBar() {
+  var bar = $("statusBar");
+  if (!bar || !G || !G.player) return;
+  var p = G.player, now = G.time, list = [];
+  if (p.alive && G.mode === "playing") {
+    function add(pri, id, icon, cls, label, until) {
+      var rem = until - now;
+      if (rem > 0) list.push({ pri: pri, id: id, icon: icon, cls: cls,
+                                label: label, sec: Math.ceil(rem) });
+    }
+    add(1, "stun", "💫", "st-red", "暈眩", p.stunUntil || 0);
+    add(1, "sleep", "😴", "st-sleep", "睡眠", p.sleepUntil || 0);   // 任務二十六
+    add(2, "poison", "☠️", "st-poison", "中毒", p.poisonUntil || 0);
+    add(2, "blue", "🔵", "st-blue", "藍 buff", p.blueBuffUntil || 0);
+    add(3, "rec", "💚", "st-green", "恢復中", p.recoveryUntil || 0);
+    add(4, "super", "🛡️", "st-gold", "霸體", p.kongSuperArmorUntil || 0);
+    add(5, "break", "🎯", "st-red", "破甲", p.armorBreakUntil || 0);
+    add(6, "healcut", "🩸", "st-darkred", "重傷", p.healCutUntil || 0);
+    add(7, "slow", "❄️", "st-magenta", "緩速", p.slowUntil || 0);
+    add(8, "core", "🏹", "st-gold", "遊俠核心強化",
+        Math.max(p.rapidUntil || 0, p.overloadUntil || 0));
+    if ((p.speedBuffUntil || 0) - now > 0.2)
+      add(9, "speed", "⚡", "st-cyan", "加速", p.speedBuffUntil || 0);
+    list.sort(function (a, b) { return a.pri - b.pri; });
+    list = list.slice(0, 5);
+  }
+  var sig = list.map(function (it) { return it.id + ":" + it.sec; }).join("|");
+  if (sig === statusSig) return;
+  statusSig = sig;
+  if (!list.length) { bar.style.display = "none"; bar.innerHTML = ""; return; }
+  bar.innerHTML = list.map(function (it) {
+    return '<span class="status-cell ' + it.cls + '" data-status="' + it.id +
+      '" title="' + it.label + ' ' + it.sec + ' 秒" aria-label="' + it.label +
+      '，剩餘 ' + it.sec + ' 秒"><span class="st-icon">' + it.icon +
+      '</span><span class="st-sec">' + it.sec + "</span></span>";
+  }).join("");
+  bar.style.display = "flex";
+}
+function updateHUD() {
+  if (!G || !G.player) return;
+  var p = G.player;
+  updateScoreChip();
+  updateTrainQuickBtn();
+  updateUtilBar();   // 任務二十四：三鍵冷卻/吟唱（簽章髒檢查）
+  updateStatusBar();   // 任務二十五：三鍵上方狀態圖示列（簽章髒檢查）
+  var gVal = Math.floor(p.gold);
+  if (gVal !== goldPrev) { goldPrev = gVal; $("shopGoldVal").textContent = gVal; }
+  ["q", "w", "e", "r"].forEach(function (k) {
+    var cache = skillBtnCache[k];
+    var def = skillDef(p, k);
+    var cd = p.cds[k], total = skillBaseCd(def, skillRankOf(p, k), k) * (1 - heroStats(p).cdr);
+    cache.cdMask.style.height = (cd > 0 ? clamp(cd / total * 100, 0, 100) : 0) + "%";
+    cache.cdText.textContent = cd > 0 ? Math.ceil(cd) : "";
+    cache.btn.classList.toggle("noMana", p.mp < def.mana);
+  });
+  updateSkillRankUI();   // 任務二十：鎖定/圓點/+ 鈕（簽章髒檢查）
+  // 普攻不顯示冷卻，只顯示按住狀態
+  $("btnAtk").classList.toggle("held", !!input.atkHeld && G.mode === "playing");
+  renderQuickRec();
+  var db = $("deathBanner");
+  if (!p.alive && G.mode === "playing") {
+    db.style.display = "block";
+    $("deathText").textContent = "復活倒數 " + Math.ceil(Math.max(0, p.respawn)) + " 秒";
+  } else db.style.display = "none";
+  // 任務十七：戰況資訊彈窗開啟時渲染一次，updateHUD 不再寫入（收合零 DOM）
+}
+
+/* ---------- 快速推薦購買 ---------- */
+var lastRecSig = "";
+function renderQuickRec(force) {
+  if (!G || !G.player) return;
+  var p = G.player;
+  // 任務十九：recommendedItems 推買得起的大裝（折抵價）或其散件（最多 2 件）；
+  // 滿 6 格持散件仍可能推合成，故不再以格數直接擋下
+  var recs = recommendedItems(p);
+  // dirty check：簽名含推薦 id＋折抵後價格，金錢跨過門檻/持有散件改變時才重寫 DOM
+  var sig = p.archetype + "|" + recs.map(function (it) {
+    return it.id + ":" + getItemPurchaseInfo(p, it).cost;
+  }).join(",") + "|" + p.items.length;
+  if (!force && sig === lastRecSig) return;
+  lastRecSig = sig;
+  var list = $("recList");
+  list.innerHTML = "";
+  // 0 件買得起（或裝備已滿）整區隱藏；1 件只顯示 1 顆，不顯示買不起的灰暗按鈕
+  $("quickRec").style.display = recs.length ? "" : "none";
+  if (!recs.length) return;
+  recs.forEach(function (item) {
+    var btn = document.createElement("button");
+    btn.className = "recBtn";
+    btn.setAttribute("data-rec", item.id);
+    btn.innerHTML = '<span class="ric">' + item.icon + '</span><span class="rtx">' +
+      '<span class="rline"><span class="rnm">' + item.name + '</span>' +
+      '<span class="rpr">🪙' + getItemPurchaseInfo(p, item).cost + '</span></span>' +
+      '<span class="rtag">' + (item.shortTag || "") + "</span></span>";
+    btn.addEventListener("click", function () { buyQuick(item.id, btn); });
+    list.appendChild(btn);
+  });
+}
+function buyQuick(id, btn) {
+  if (!G || G.mode !== "playing") return;
+  var item = itemById(id);
+  var cost = getItemPurchaseInfo(G.player, item).cost;   // 任務十九：折抵後價格
+  if (G.player.gold < cost) {
+    toast("金錢不足：還差 " + Math.ceil(cost - G.player.gold) + " 金錢");
+    if (btn) { btn.classList.remove("flash"); void btn.offsetWidth; btn.classList.add("flash"); }
+    beep(220, 0.16, "square", 0.05, 160);
+    return;
+  }
+  // 任務二十五：購買成功不跳中央文字/浮字（金錢與裝備格刷新已足夠），僅保留粒子
+  if (buyItem(id, true))
+    addParticles(G.player.x, G.player.y - 16, 22, "#ffd97a", 170, 0.6, 5);
+}
+
+/* ---------- 輸入 ---------- */
+var input = {
+  keys: {}, joyX: 0, joyY: 0, joyActive: false,
+  mouseX: 0, mouseY: 0, mouseActive: false, atkHeld: false,
+  moveAngle: 0, moving: false
+};
+function viewScale() { return clamp(Math.min(VW, VH) / 520, 0.58, 1.08); }
+function mouseWorld() {
+  var s = viewScale();
+  return { x: G.cam.x + (input.mouseX - VW / 2) / s, y: G.cam.y + (input.mouseY - VH / 2) / s };
+}
+function playerAim() {
+  if (input.mouseActive) {
+    var mw = mouseWorld(), p = G.player;
+    return { angle: Math.atan2(mw.y - p.y, mw.x - p.x), x: mw.x, y: mw.y };
+  }
+  return smartAim(G.player);
+}
+function defaultAim(key) {
+  var p = G.player;
+  // 任務二十五瞬移輕點方向：搖桿/鍵盤移動向量優先，靜止取 facing（同 castFlicker）
+  if (key === "flicker") {
+    var vx = input.joyX || 0, vy = input.joyY || 0;
+    if (input.keys) {
+      if (input.keys["KeyA"] || input.keys["ArrowLeft"]) vx -= 1;
+      if (input.keys["KeyD"] || input.keys["ArrowRight"]) vx += 1;
+      if (input.keys["KeyW"] || input.keys["ArrowUp"]) vy -= 1;
+      if (input.keys["KeyS"] || input.keys["ArrowDown"]) vy += 1;
+    }
+    var fang = Math.sqrt(vx * vx + vy * vy) > 0.16 ? Math.atan2(vy, vx) : p.facing;
+    return { angle: fang, x: p.x + Math.cos(fang) * FLICKER_DIST,
+             y: p.y + Math.sin(fang) * FLICKER_DIST };
+  }
+  // 任務十：森喜鋼 R 輕點直接空降敵方英雄位置（任務十一 castRange 2600），拖曳可改全場落點
+  if (key === "r" && p.archetype === "kong" && !input.mouseActive) {
+    var foe = G.heroes.filter(function (o) { return o.alive && o.team !== p.team; })[0];
+    if (foe) return { angle: Math.atan2(foe.y - p.y, foe.x - p.x), x: foe.x, y: foe.y };
+  }
+  // 任務十三：森喜鋼 E 輕點自動朝 200 內最近敵英雄/敵人（任務二十四搜尋 280->200，拖曳改方向、拖回中心取消）
+  if (key === "e" && p.archetype === "kong" && !input.mouseActive) return kongEAim(p);
+  if (key === "e" && input.moving)
+    return { angle: input.moveAngle, x: p.x + Math.cos(input.moveAngle) * 260,
+             y: p.y + Math.sin(input.moveAngle) * 260 };
+  if (input.mouseActive) return playerAim();
+  return smartAim(p);
+}
+function playerCast(key) {
+  if (G.mode !== "playing" || !G.player.alive) return;
+  castSkill(G.player, key, defaultAim(key));
+}
+
+/* ---------- 技能瞄準（按住顯示指示器、拖曳瞄準、放開施放） ---------- */
+var aiming = null;
+function isRotated() { return window.innerHeight > window.innerWidth; }
+/* 直向視窗時舞台旋轉 -90 度：把螢幕座標換算成舞台（橫向）座標，
+   搖桿/瞄準的相對位移才會正確。旋轉 -90 度時螢幕位移 (dx,dy)
+   對應舞台位移 (-dy, dx)。 */
+function toStagePoint(x, y) {
+  if (!isRotated()) return { x: x, y: y };
+  var dx = x - window.innerWidth / 2, dy = y - window.innerHeight / 2;
+  return { x: VW / 2 - dy, y: VH / 2 + dx };
+}
+function aimFromDrag(dx, dy) {
+  var p = G.player;
+  var angle = Math.atan2(dy, dx);
+  // 任務二十五瞬移拖曳：只取方向、距離固定 96（不因拖短只瞬一小段）
+  if (aiming && aiming.key === "flicker")
+    return { angle: angle, x: p.x + Math.cos(angle) * FLICKER_DIST,
+             y: p.y + Math.sin(angle) * FLICKER_DIST };
+  var drag = Math.sqrt(dx * dx + dy * dy);
+  var def = aiming ? skillDef(p, aiming.key) : null;
+  if (def && def.castRange && def.castRange > 520) {
+    // 任務十一全場支援瞄準（猩猩 R castRange 2600）：拖曳比例映射——
+    // 拖曳 14~170px 線性映射至 120~castRange，單指拖到技能鈕外圍即可拉到全場任意點，
+    // 落點夾制 WORLD 邊界；瞄準中 updateCamera 平移至落點預覽（輕點仍空降敵英雄）
+    var ratio = clamp((drag - 14) / (170 - 14), 0, 1);
+    var reachFar = 120 + ratio * (def.castRange - 120);
+    return { angle: angle,
+             x: clamp(p.x + Math.cos(angle) * reachFar, 46, WORLD.w - 46),
+             y: clamp(p.y + Math.sin(angle) * reachFar, 60, WORLD.h - 60) };
+  }
+  var reach = Math.min(520, Math.max(120, drag * 2.6));
+  return { angle: angle, x: p.x + Math.cos(angle) * reach, y: p.y + Math.sin(angle) * reach };
+}
+function startAim(key, source, pointerId, btn, cx, cy) {
+  if (!G || G.mode !== "playing" || !G.player.alive) return false;
+  // 任務二十五瞬移瞄準入口：存活（上方）/冷卻/暈眩/猩猩飛行檢查，不走技能點/魔力
+  if (key === "flicker") {
+    var fp = G.player;
+    if (fp.utilCds && fp.utilCds.flicker > 0) {
+      toast("瞬移冷卻中（" + Math.ceil(fp.utilCds.flicker) + " 秒）"); return false;
+    }
+    if (isStunned(fp) || isSleeping(fp) || isKongFlying(fp)) { toast("目前無法瞬移"); return false; }
+    if (aiming) endAim(false);
+    var frect = btn ? btn.getBoundingClientRect() : null;
+    var fcenter = frect
+      ? toStagePoint(frect.left + frect.width / 2, frect.top + frect.height / 2)
+      : toStagePoint(cx, cy);
+    aiming = { key: "flicker", source: source, pointerId: pointerId, btn: btn,
+               cx: fcenter.x, cy: fcenter.y, kongCharge: false,
+               maxDrag: 0, cancel: false, aim: defaultAim("flicker") };
+    if (btn) btn.classList.add("aiming");
+    return true;
+  }
+  // 任務二十：未學技能不可瞄準/蓄力（按鈕鎖定態，點按給提示）
+  if (skillRankOf(G.player, key) <= 0) {
+    skillFail(key, key === "r" && G.player.level < 6
+      ? "大招需 Lv6 才能學" : "尚未學會，先點金色 + 升級");
+    return false;
+  }
+  if (isSleeping(G.player)) { skillFail(key, "睡眠中，無法施放"); return false; }
+  if (G.player.peachChannelR) { skillFail(key, "吟唱中"); return false; }
+  if (aiming) endAim(false);
+  // 任務十：森喜鋼 Q 按下即開始蓄力（任務十七：只扣魔力、放開才進冷卻），
+  // aiming 僅追蹤放開時機；拖回中心不取消（魔力已扣，放開一律轉強化普攻）
+  var kongCharge = (key === "q" && G.player.archetype === "kong");
+  if (kongCharge && !kongStartCharge(G.player)) return false;
+  var def = skillDef(G.player, key);
+  if (!kongCharge && G.player.cds[key] > 0) { skillFail(key, def.name + " 冷卻中"); return false; }
+  if (!kongCharge && G.player.mp < def.mana) { skillFail(key, "魔力不足"); return false; }
+  var rect = btn ? btn.getBoundingClientRect() : null;
+  var center = rect
+    ? toStagePoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+    : toStagePoint(cx, cy);
+  aiming = {
+    key: key, source: source, pointerId: pointerId, btn: btn,
+    cx: center.x, cy: center.y, kongCharge: kongCharge,
+    maxDrag: 0, cancel: false, aim: defaultAim(key)
+  };
+  if (btn) btn.classList.add("aiming");
+  return true;
+}
+function updateAimDrag(cx, cy) {
+  if (!aiming) return;
+  var sp = toStagePoint(cx, cy);
+  var dx = sp.x - aiming.cx, dy = sp.y - aiming.cy;
+  var drag = Math.sqrt(dx * dx + dy * dy);
+  aiming.maxDrag = Math.max(aiming.maxDrag, drag);
+  aiming.cancel = !aiming.kongCharge && aiming.maxDrag > 38 && drag < 20;   // 任務十：蓄力 Q 不可拖回取消
+  if (drag >= 14) aiming.aim = aimFromDrag(dx, dy);
+  else if (!aiming.cancel) aiming.aim = defaultAim(aiming.key);
+  if (aiming.btn && aiming.domCancel !== aiming.cancel) {
+    aiming.domCancel = aiming.cancel;
+    aiming.btn.classList.toggle("aiming", !aiming.cancel);
+    aiming.btn.classList.toggle("aimCancel", !!aiming.cancel);
+  }
+}
+function endAim(castIt) {
+  if (!aiming) return false;
+  var a = aiming;
+  aiming = null;
+  if (a.btn) a.btn.classList.remove("aiming", "aimCancel");
+  // 任務十：森喜鋼 Q 放開（或中斷/失焦）一律結束蓄力轉強化普攻保留
+  if (a.kongCharge) return kongReleaseCharge(G.player);
+  // 任務二十五瞬移放開：拖曳方向/輕點預設方向瞬移；拖回取消不扣冷卻
+  if (a.key === "flicker") {
+    if (castIt && !a.cancel && G.mode === "playing" && G.player.alive)
+      return castFlicker(G.player, a.aim.angle);
+    if (castIt && a.cancel) toast("已取消施放");
+    return false;
+  }
+  if (castIt && !a.cancel && G.mode === "playing" && G.player.alive)
+    return castSkill(G.player, a.key, a.aim);
+  if (castIt && a.cancel) toast("已取消施放");
+  return false;
+}
+
+var joyEl = $("joy"), joyKnob = $("joyKnob"), joyPointerId = null;
+var joyRectCache = null;   // pointerdown / resize 時快取，pointermove 不再 getBoundingClientRect
+function joySet(dx, dy) {
+  var max = Math.max(30, joyEl.clientWidth / 2 - 16), d = Math.sqrt(dx * dx + dy * dy);
+  if (d > max) { dx = dx / d * max; dy = dy / d * max; d = max; }
+  joyKnob.style.transform = "translate(calc(-50% + " + dx + "px), calc(-50% + " + dy + "px))";
+  if (d < 7) { input.joyX = 0; input.joyY = 0; }
+  else { input.joyX = dx / max; input.joyY = dy / max; }
+}
+function joyFromEvent(e) {
+  if (!joyRectCache) joyRectCache = joyEl.getBoundingClientRect();
+  var r = joyRectCache;
+  var center = toStagePoint(r.left + r.width / 2, r.top + r.height / 2);
+  var sp = toStagePoint(e.clientX, e.clientY);
+  joySet(sp.x - center.x, sp.y - center.y);
+}
+joyEl.addEventListener("pointerdown", function (e) {
+  if (JOY_MODE !== "fixed") return;   // 跟手模式由舞台層接管，舊搖桿不重複觸發
+  e.preventDefault();
+  joyRectCache = joyEl.getBoundingClientRect();
+  joyPointerId = e.pointerId;
+  try { joyEl.setPointerCapture(e.pointerId); } catch (err) {}
+  input.joyActive = true; input.mouseActive = false;
+  joyFromEvent(e);
+});
+joyEl.addEventListener("pointermove", function (e) {
+  if (JOY_MODE !== "fixed" || e.pointerId !== joyPointerId) return;
+  e.preventDefault();
+  joyFromEvent(e);
+});
+function joyEnd(e) {
+  if (e.pointerId !== joyPointerId) return;
+  joyPointerId = null; input.joyActive = false;
+  joySet(0, 0);
+}
+joyEl.addEventListener("pointerup", joyEnd);
+joyEl.addEventListener("pointercancel", joyEnd);
+
+/* ===== Gemini 任務三：跟手搖桿 + 旋轉舞台慣性捲動 =====
+   整合適配（對照實際程式碼）：
+   - 搖桿底座 id 為 #joy（非 #joyBase），輸入欄位為 input.joyX/joyY
+     （非 input.jx/jy），搖桿頭 transform 需保留 translate(-50%,-50%)
+     置中，故向量計算直接重用既有 joySet()（死區 7px、最大半徑
+     joyEl.clientWidth/2-16：手機旋轉 52px、平板 58px），固定/跟手
+     兩模式手感一致；Gemini 的 JOY_MAX_R/JOY_DEADZONE 常數不另設。
+   - 既有輸入全為 Pointer Events（技能/普攻以 pointerId 追蹤多點），
+     跟手搖桿改用 pointerdown/move/up + pointerId 追蹤（僅 touch/pen），
+     與右手普攻/瞄準互不干擾；座標仍全面經 toStagePoint()，
+     move 內不呼叫 getBoundingClientRect()。
+   - 底座中心夾制在安全邊距內顯示，但向量原點用實際觸碰點，
+     避免貼邊按下時出現反向假輸入。 */
+var JOY_MODE = "floating";   // "floating" | "fixed"，預設跟手
+var joyTouchId = null;
+var joyOrigin = { x: 0, y: 0 };
+var stageEl = document.getElementById("stage");
+
+function isBlockedForFloatingJoy(target) {
+  var el = target;
+  while (el && el !== document.body && el.id !== "stage") {
+    var tag = el.tagName;
+    if (tag === "BUTTON" || tag === "INPUT" || tag === "SELECT" || tag === "A") return true;
+    var id = el.id || "";
+    var cls = typeof el.className === "string" ? el.className : "";
+    if (id === "scoreChip" || id === "matchInfoOverlay" || id === "statusBar" ||
+        id === "topBtns" || id === "quickRec" || id === "minimapWrap" ||
+        id === "shopBtn" || id === "settingsBtn" || id === "skills" || id === "joy" ||
+        id === "trainQuickBtn" || id === "utilBar" ||
+        cls.indexOf("panel") !== -1 || cls.indexOf("overlay") !== -1 ||
+        cls.indexOf("recBtn") !== -1 || cls.indexOf("skillBtn") !== -1 ||
+        cls.indexOf("train-quick-btn") !== -1 || cls.indexOf("skill-up-hex") !== -1 ||
+        cls.indexOf("util-btn") !== -1 ||
+        cls.indexOf("iconBtn") !== -1) {
+      return true;
+    }
+    el = el.parentNode;
+  }
+  return false;
+}
+
+function resetFloatingJoy() {
+  joyTouchId = null;
+  input.joyActive = false;
+  joySet(0, 0);
+  if (JOY_MODE === "floating" && joyEl) {
+    joyEl.classList.remove("floating-active");
+    joyEl.classList.add("floating-idle");
+  }
+}
+
+function setJoystickMode(mode) {
+  JOY_MODE = (mode === "fixed") ? "fixed" : "floating";
+  joyTouchId = null;
+  joyPointerId = null;
+  input.joyActive = false;
+  joySet(0, 0);
+  if (JOY_MODE === "fixed") {
+    joyEl.classList.remove("floating-idle");
+    joyEl.classList.remove("floating-active");
+    joyEl.style.left = "";
+    joyEl.style.top = "";
+    joyEl.style.bottom = "";
+    joyRectCache = joyEl.getBoundingClientRect();
+  } else {
+    joyEl.classList.remove("floating-active");
+    joyEl.classList.add("floating-idle");
+  }
+  var labels = document.querySelectorAll(".joy-mode-label");
+  for (var i = 0; i < labels.length; i++) {
+    labels[i].textContent = (JOY_MODE === "floating") ? "跟手" : "固定";
+  }
+}
+
+function updateJoyVectorFromStagePoint(pt) {
+  joySet(pt.x - joyOrigin.x, pt.y - joyOrigin.y);
+}
+
+function initFloatingJoystickEvents(stage) {
+  stage.addEventListener("pointerdown", function (e) {
+    if (JOY_MODE !== "floating") return;
+    if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+    if (!G || G.mode !== "playing") return;
+    if (joyTouchId !== null) return;   // 左手已在控搖桿，右手去按技能/普攻
+    if (isBlockedForFloatingJoy(e.target)) return;
+    var pt = toStagePoint(e.clientX, e.clientY);
+    if (pt.x > VW * 0.48) return;      // 僅限左半邊空白區域觸發
+    joyTouchId = e.pointerId;
+    joyOrigin.x = pt.x;
+    joyOrigin.y = pt.y;
+    var pad = 64;
+    var bx = Math.max(pad, Math.min(VW * 0.48, pt.x));
+    var by = Math.max(pad, Math.min(VH - pad, pt.y));
+    var halfW = (joyEl.offsetWidth || 120) * 0.5;
+    var halfH = (joyEl.offsetHeight || 120) * 0.5;
+    joyEl.style.left = Math.round(bx - halfW) + "px";
+    joyEl.style.top = Math.round(by - halfH) + "px";
+    joyEl.style.bottom = "auto";
+    joyEl.classList.remove("floating-idle");
+    joyEl.classList.add("floating-active");
+    input.joyActive = true;
+    input.mouseActive = false;
+    updateJoyVectorFromStagePoint(pt);
+  }, { passive: true });
+
+  stage.addEventListener("pointermove", function (e) {
+    if (JOY_MODE !== "floating" || joyTouchId === null) return;
+    if (e.pointerId !== joyTouchId) return;
+    updateJoyVectorFromStagePoint(toStagePoint(e.clientX, e.clientY));
+  }, { passive: true });
+
+  function onJoyEnd(e) {
+    if (joyTouchId === null || e.pointerId !== joyTouchId) return;
+    resetFloatingJoy();
+  }
+  stage.addEventListener("pointerup", onJoyEnd, { passive: true });
+  stage.addEventListener("pointercancel", onJoyEnd, { passive: true });
+}
+
+/* 旋轉舞台專用慣性捲動：rotate(-90deg) 下原生 overflow-y 與物理
+   螢幕軸向錯位，改以 toStagePoint() 的舞台 Y 位移驅動 scrollTop；
+   非旋轉（平板橫向）完全不介入，維持原生捲動。
+   適配：實際捲動容器為選單/結算整片 .panel 與任務十七彈窗的 .panel-body
+   （shop/pause/matchInfo/train，head 固定 ✕ 不捲），無 .shop-list/.train-body；
+   拖曳後 click 抑制改用時間窗並在下一次 touchstart 清除，避免誤吃下一次正常點按。 */
+function enableRotatedScroll(el) {
+  if (!el || el._rotScrollBound) return;
+  el._rotScrollBound = true;
+
+  var activeId = null;
+  var startY = 0;
+  var lastY = 0;
+  var lastT = 0;
+  var velY = 0;   // px per ms
+  var dragged = false;
+  var rafId = 0;
+  var suppressClickUntil = 0;
+
+  function stopInertia() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    velY = 0;
+  }
+
+  function runInertia() {
+    if (Math.abs(velY) < 0.04) {
+      rafId = 0;
+      return;
+    }
+    var prev = el.scrollTop;
+    el.scrollTop -= velY * 16;
+    velY *= 0.92;   // 慣性阻尼
+    if (el.scrollTop === prev) {
+      velY = 0;
+      rafId = 0;
+      return;
+    }
+    rafId = requestAnimationFrame(runInertia);
+  }
+
+  el.addEventListener("touchstart", function (e) {
+    if (!isRotated()) return;
+    if (e.touches.length !== 1) return;
+    stopInertia();
+    suppressClickUntil = 0;   // 上一次拖曳的 click 已在本次觸碰前處理完
+    var t = e.touches[0];
+    var pt = toStagePoint(t.clientX, t.clientY);
+    activeId = t.identifier;
+    startY = pt.y;
+    lastY = pt.y;
+    lastT = Date.now();
+    velY = 0;
+    dragged = false;
+    e.stopPropagation();   // 阻止冒泡到遊戲搖桿/技能
+  }, { passive: true });
+
+  el.addEventListener("touchmove", function (e) {
+    if (!isRotated() || activeId === null) return;
+    var t = null;
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === activeId) { t = e.changedTouches[i]; break; }
+    }
+    if (!t) return;
+    var pt = toStagePoint(t.clientX, t.clientY);
+    var dy = pt.y - lastY;
+    var totalMove = Math.abs(pt.y - startY);
+    if (!dragged && totalMove > 6) dragged = true;
+    if (dragged) {
+      // 手指在旋轉畫面往上滑 -> pt.y 變小 (dy < 0) -> scrollTop 增加
+      el.scrollTop -= dy;
+      var now = Date.now();
+      var dt = Math.max(1, now - lastT);
+      velY = velY * 0.4 + (dy / dt) * 0.6;
+      lastT = now;
+      e.preventDefault();   // 防止整個舞台被拖動
+    }
+    lastY = pt.y;
+    e.stopPropagation();
+  }, { passive: false });
+
+  function onEnd(e) {
+    if (activeId === null) return;
+    var matched = false;
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === activeId) { matched = true; break; }
+    }
+    if (!matched) return;
+    activeId = null;
+    if (dragged) {
+      suppressClickUntil = Date.now() + 400;
+      if (Math.abs(velY) > 0.08) rafId = requestAnimationFrame(runInertia);
+    }
+    dragged = false;
+    e.stopPropagation();
+  }
+
+  el.addEventListener("touchend", onEnd, { passive: true });
+  el.addEventListener("touchcancel", onEnd, { passive: true });
+
+  // 剛完成拖曳時攔截隨後可能誤觸的 click，正常點按完全放行
+  el.addEventListener("click", function (e) {
+    if (Date.now() < suppressClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickUntil = 0;
+    }
+  }, true);
+}
+
+function initRotatedScrollPanels() {
+  var selectors = [".panel:not(.modalPanel)", ".panel-body", ".heroGrid", ".heroDetail"];   // 選角雙欄＋彈窗 body 各自捲動
+  for (var i = 0; i < selectors.length; i++) {
+    var nodes = document.querySelectorAll(selectors[i]);
+    for (var j = 0; j < nodes.length; j++) enableRotatedScroll(nodes[j]);
+  }
+  // 面板外層遮罩不讓觸控透穿到背後的跟手搖桿/普攻
+  var overlays = document.querySelectorAll(".overlay");
+  for (var k = 0; k < overlays.length; k++) {
+    overlays[k].addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+    overlays[k].addEventListener("touchmove", function (e) { e.stopPropagation(); }, { passive: true });
+    overlays[k].addEventListener("pointerdown", function (e) { e.stopPropagation(); }, { passive: true });
+  }
+}
+
+document.querySelectorAll(".joyModeBtn").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    setJoystickMode(JOY_MODE === "floating" ? "fixed" : "floating");
+    beep(880, 0.08, "triangle", 0.04);
+  });
+});
+initFloatingJoystickEvents(stageEl);
+initRotatedScrollPanels();
+setJoystickMode("floating");
+
+var atkPointerId = null;
+document.querySelectorAll(".skillBtn").forEach(function (btn) {
+  btn.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    if (e.pointerType === "touch") input.mouseActive = false;
+    try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+    if (btn.id === "btnAtk") {
+      atkPointerId = e.pointerId;
+      input.atkHeld = true;
+      if (G.mode === "playing" && G.player.alive)
+        basicAttack(G.player, input.mouseActive ? playerAim().angle : null);
+    } else {
+      startAim(btn.getAttribute("data-skill"), e.pointerType, e.pointerId, btn, e.clientX, e.clientY);
+    }
+  });
+  btn.addEventListener("pointermove", function (e) {
+    if (aiming && aiming.pointerId === e.pointerId) {
+      e.preventDefault();
+      updateAimDrag(e.clientX, e.clientY);
+    }
+  });
+  btn.addEventListener("pointerup", function (e) {
+    e.preventDefault();
+    if (btn.id === "btnAtk") {
+      if (e.pointerId === atkPointerId) { atkPointerId = null; input.atkHeld = false; }
+    } else if (aiming && aiming.pointerId === e.pointerId) {
+      updateAimDrag(e.clientX, e.clientY);
+      endAim(true);
+    }
+  });
+  btn.addEventListener("pointercancel", function (e) {
+    if (btn.id === "btnAtk") {
+      if (e.pointerId === atkPointerId) { atkPointerId = null; input.atkHeld = false; }
+    } else if (aiming && aiming.pointerId === e.pointerId) endAim(false);
+  });
+});
+
+cv.addEventListener("pointermove", function (e) {
+  if (e.pointerType !== "mouse") return;
+  var sp = toStagePoint(e.clientX, e.clientY);
+  input.mouseX = sp.x; input.mouseY = sp.y; input.mouseActive = true;
+});
+cv.addEventListener("pointerdown", function (e) {
+  if (e.pointerType !== "mouse" || e.button !== 0) return;
+  var sp = toStagePoint(e.clientX, e.clientY);
+  input.mouseX = sp.x; input.mouseY = sp.y; input.mouseActive = true;
+  input.atkHeld = true;
+  if (G.mode === "playing" && G.player.alive) basicAttack(G.player, playerAim().angle);
+});
+window.addEventListener("pointerup", function (e) {
+  if (e.pointerType === "mouse" && !input.keys["Space"]) input.atkHeld = false;
+});
+document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+window.addEventListener("keydown", function (e) {
+  if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].indexOf(e.code) >= 0) e.preventDefault();
+  if (e.repeat) { input.keys[e.code] = true; return; }
+  input.keys[e.code] = true;
+  if (G.mode === "menu" && (e.code === "Enter" || e.code === "Space")) { startGame(selectedDiff, selectedHero); return; }
+  if (e.code === "KeyM") { toggleSound(); return; }
+  if (G.mode === "playing") {
+    var skillKey = { KeyQ: "q", Digit1: "q", KeyF: "w", Digit2: "w",
+                     KeyE: "e", Digit3: "e", KeyR: "r", Digit4: "r" }[e.code];
+    // 任務二十：Alt+Q/W/E/R 直接點技（不進瞄準）
+    if (e.altKey && skillKey) {
+      e.preventDefault();
+      levelUpSkill(G.player, skillKey);
+      return;
+    }
+    if (skillKey) {
+      var sbtn = document.querySelector('.skillBtn[data-skill="' + skillKey + '"]');
+      startAim(skillKey, "key", null, sbtn, input.mouseX, input.mouseY);
+    }
+    else if (e.code === "Space") input.atkHeld = true;
+    // 任務二十四三鍵鍵盤：H 回城 / G 恢復 / V 瞬移（B 商店、F=W 技能、D 右移皆已佔用）
+    else if (e.code === "KeyH") playerUtil("recall");
+    else if (e.code === "KeyG") playerUtil("heal");
+    else if (e.code === "KeyV") playerUtil("flicker");
+    else if (e.code === "KeyB") openShop();
+    else if (e.code === "KeyT" && G.training) openTrain();
+    else if (e.code === "KeyP" || e.code === "Escape") openPause("pause");
+  } else if (G.mode === "train") {
+    if (e.code === "KeyT" || e.code === "Escape") closeTrain();
+  } else if (G.mode === "paused") {
+    if (e.code === "KeyP" || e.code === "Escape") closePause();
+  } else if (G.mode === "shop") {
+    if (e.code === "KeyB" || e.code === "Escape") closeShop();
+  } else if (G.mode === "info") {
+    if (e.code === "Escape") closeMatchInfo();
+  } else if (G.mode === "ended" && e.code === "Enter") {
+    restartGame();
+  }
+});
+window.addEventListener("keyup", function (e) {
+  input.keys[e.code] = false;
+  if (e.code === "Space") input.atkHeld = false;
+  var skillKey = { KeyQ: "q", Digit1: "q", KeyF: "w", Digit2: "w",
+                   KeyE: "e", Digit3: "e", KeyR: "r", Digit4: "r" }[e.code];
+  if (skillKey && aiming && aiming.source === "key" && aiming.key === skillKey) endAim(true);
+});
+window.addEventListener("blur", function () {
+  input.keys = {}; input.atkHeld = false; endAim(false); resetFloatingJoy();
+});
+document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+document.addEventListener("visibilitychange", function () {
+  if (document.hidden && G && G.mode === "playing") openPause("pause");
+});
+
+/* ---------- 流程控制 ---------- */
+var selectedDiff = "normal";
+var selectedHero = "ranged";
+var selectedAiHeroId = "random";   // 任務十一自選對手："random"（預設，玩家以外隨機）或 archetype id（允許鏡像）
+var selectedMode = "normal";   // normal | training
+var menuTab = "mine";          // mine（我方角色）| foe（對手角色）
+function shortHeroName(arch) { return arch.blueName.slice(2); }   // 蒼藍森喜鋼 -> 森喜鋼
+function updateVsSummary() {
+  var mine = ARCHETYPES[selectedHero];
+  var foeTxt = selectedAiHeroId === "random" ? "🎲 隨機"
+    : ARCHETYPES[selectedAiHeroId].icon + " " + shortHeroName(ARCHETYPES[selectedAiHeroId]);
+  $("vsSummary").textContent = "我方：" + mine.icon + " " + shortHeroName(mine) + " VS 對手：" + foeTxt;
+}
+/* 任務十一角色詳情：基礎數值摘要 + 被動（圖示/名稱/說明）+ Q/W/E/R（圖示/名稱/冷卻/魔耗/說明）。
+   id="random" 時顯示隨機對手說明。renderSkillList 保留為相容別名（既有呼叫點不變）。 */
+function renderHeroDetail(id) {
+  var box = $("heroDetail");
+  if (!box) return;
+  if (id === "random" || !ARCHETYPES[id]) {
+    box.innerHTML = '<div class="dTitle">🎲 隨機對手</div>' +
+      '<div class="dStats">預設選項</div>' +
+      '<div class="passiveCard">開局時 AI 從<b>玩家以外的角色</b>隨機挑選一隻。' +
+      '切換到指定角色（含與你相同的鏡像對戰）後，摘要列會即時更新。</div>';
+    return;
+  }
+  var arch = ARCHETYPES[id];
+  var stats = "生命 " + arch.hp + " · 魔力 " + arch.mp +
+    " · 攻擊 " + arch.ad + (arch.ap > 0 ? " · 法強 " + arch.ap : "") +
+    " · 射程 " + arch.range + " · 移速 " + arch.speed +
+    " · 物防 " + Math.round(arch.armor * 100) + "% · 魔防 " + Math.round((arch.mr || 0) * 100) + "%";
+  var pas = arch.passive || { name: "", icon: "", desc: "" };
+  box.innerHTML =
+    '<div class="dTitle">' + arch.icon + " " + arch.blueName +
+      '<span class="dRole">' + arch.role + "</span></div>" +
+    '<div class="dStats">' + stats + "</div>" +
+    '<div class="passiveCard"><b>' + pas.icon + " 被動 · " + pas.name + "</b><br>" + pas.desc + "</div>" +
+    '<div class="skillList">' + ["q", "w", "e", "r"].map(function (k) {
+      var d = arch.skills[k];
+      return '<div class="skillCard"><b>' + d.icon + " " + k.toUpperCase() + " " + d.name +
+        "</b>（魔 " + d.mana + " · 冷卻 " + d.cd + " 秒）<br>" + d.desc + "</div>";
+    }).join("") + "</div>";
+}
+function renderSkillList(archId) { renderHeroDetail(archId); }
+/* 任務十一緊湊角色格：JS 讀 Object.keys(ARCHETYPES) 動態渲染（icon+名字+職業），
+   對手分頁最前加 🎲 隨機；容器自動換行可捲動，未來新增角色自動排布。 */
+function makeHeroCell(id) {
+  var btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "heroCell";
+  btn.setAttribute("data-hero", id);
+  var sel = menuTab === "mine" ? selectedHero === id : selectedAiHeroId === id;
+  if (sel) btn.classList.add("sel");
+  if (id === "random") {
+    btn.innerHTML = '<span class="hic">🎲</span><span class="hnm">隨機</span>' +
+      '<span class="hrole">預設 · 隨機</span>';
+  } else {
+    var arch = ARCHETYPES[id];
+    btn.innerHTML = '<span class="hic">' + arch.icon + '</span><span class="hnm">' +
+      shortHeroName(arch) + '</span><span class="hrole">' + arch.role + "</span>";
+  }
+  btn.addEventListener("click", function () { pickHeroCell(id); });
+  return btn;
+}
+function renderHeroGrid() {
+  var grid = $("heroGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  if (menuTab === "foe") grid.appendChild(makeHeroCell("random"));
+  Object.keys(ARCHETYPES).forEach(function (id) { grid.appendChild(makeHeroCell(id)); });
+  updateVsSummary();
+}
+function pickHeroCell(id) {
+  if (menuTab === "mine") {
+    selectedHero = id;
+    updateSkillButtons(selectedHero);
+  } else {
+    selectedAiHeroId = id;
+  }
+  if (G && G.mode === "menu") {
+    setupWorld(selectedDiff, selectedHero, selectedAiHeroId);
+    G.mode = "menu"; lastRecSig = ""; updateHUD();
+  }
+  renderHeroGrid();
+  renderHeroDetail(id);
+}
+function updateSkillButtons(archId) {
+  var arch = ARCHETYPES[archId];
+  var tags = SKILL_TAGS[archId] || {};
+  ["q", "w", "e", "r"].forEach(function (k) {
+    var btn = document.querySelector('.skillBtn[data-skill="' + k + '"]');
+    var d = arch.skills[k];
+    btn.querySelector(".icon").textContent = d.icon;
+    btn.querySelector(".cost").textContent = "魔 " + d.mana;
+    if (skillBtnCache[k] && skillBtnCache[k].tag) {
+      skillBtnCache[k].tag.textContent = tags[k] || "";
+    }
+    btn.setAttribute("aria-label", k.toUpperCase() + " 技能 " + d.name + "（按住拖曳瞄準）");
+    var hex = document.querySelector('.skill-up-hex[data-up="' + k + '"]');
+    if (hex) hex.setAttribute("aria-label", "升級 " + k.toUpperCase() + " 技能 " + d.name);
+  });
+  $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "🔮", tank: "🛡️", assassin: "🥷", kong: "🦍", peach: "👑" }[archId] || "⚔️";
+}
+document.querySelectorAll(".heroTab").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    menuTab = btn.getAttribute("data-tab");
+    document.querySelectorAll(".heroTab").forEach(function (b) {
+      b.classList.toggle("sel", b === btn);
+    });
+    renderHeroGrid();
+    renderHeroDetail(menuTab === "foe" ? selectedAiHeroId : selectedHero);
+  });
+});
+document.querySelectorAll("#diffRow .diffBtn").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    document.querySelectorAll("#diffRow .diffBtn").forEach(function (b) { b.classList.remove("sel"); });
+    btn.classList.add("sel");
+    selectedDiff = btn.getAttribute("data-diff");
+  });
+});
+document.querySelectorAll("#modeRow .diffBtn").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    document.querySelectorAll("#modeRow .diffBtn").forEach(function (b) { b.classList.remove("sel"); });
+    btn.classList.add("sel");
+    selectedMode = btn.getAttribute("data-mode");
+    $("btnStart").textContent = selectedMode === "training" ? "🎯 進入訓練場" : "開始戰鬥";
+  });
+});
+function hideOverlays() {
+  ["menuOverlay", "pauseOverlay", "shopOverlay", "endOverlay", "trainOverlay", "matchInfoOverlay"].forEach(function (id) {
+    $(id).classList.remove("show");
+  });
+}
+function startGame(diffKey, heroId, aiHeroId, modeKey) {
+  // 任務十一：未明示對手時用選角畫面的 selectedAiHeroId（一般/訓練/重開皆適用，
+  // "random" 每局重抽、指定角色含鏡像固定生成）
+  setupWorld(diffKey || selectedDiff, heroId || selectedHero, aiHeroId || selectedAiHeroId);
+  selectedHero = G.heroId;
+  G.training = (modeKey || selectedMode) === "training";
+  G.train = G.training ? trainSettings : null;
+  G.mode = "playing";
+  hideOverlays();
+  closeMatchInfo();   // 任務十七：新局自動關閉戰況彈窗
+  endAim(false);
+  input.atkHeld = false;
+  resetFloatingJoy();
+  $("feed").innerHTML = "";
+  resetKillBanner();
+  scoreSig = ""; goldPrev = -1; statusSig = "";   // 任務十六/二十五：比分/金錢/狀態列髒檢查重置
+  skillRankSig = "";   // 任務二十：技能點 UI 簽章重置
+  lastRecSig = "";
+  updateSkillButtons(G.heroId);
+  announce(G.training ? "🎯 訓練場" : "⚔️ 戰鬥開始",
+    G.training ? "點小地圖下方「🛠️ 訓練」可調冷卻/無敵/金錢/等級/AI，死亡 1.5 秒復活"
+               : G.player.name + " vs " + G.aiHero.name + "，摧毀敵方主堡！");
+  feed("難度：" + G.diff.label + " · 你是" + G.player.name + "，AI 是" + G.aiHero.name +
+    "（" + ARCHETYPES[G.aiHero.archetype].role + "）");
+  feed("🪙 左上推薦裝備點了直接買，或開商店挑裝備（上限 6 件）");
+  feed("✨ 開局有 1 技能點：點技能左上金色 + 學第一招，大招 Lv6 解鎖");
+  feed("🔵 河道左上方有藍 buff 野怪；⚠️ 塔連續打你會越打越痛");
+  beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
+  updateHUD();
+}
+function restartGame() {
+  startGame(G ? G.diffKey : selectedDiff, G ? G.heroId : selectedHero, null,
+    G && G.training ? "training" : "normal");
+}
+function toMenu() {
+  setupWorld(selectedDiff, selectedHero, selectedAiHeroId);
+  G.mode = "menu";
+  G.training = false; G.train = null;
+  closeMatchInfo();   // 任務十七：回選單自動關閉戰況彈窗
+  resetKillBanner();
+  endAim(false);
+  input.atkHeld = false;
+  resetFloatingJoy();
+  hideOverlays();
+  lastRecSig = "";
+  updateSkillButtons(selectedHero);
+  renderHeroGrid();
+  renderHeroDetail(menuTab === "foe" ? selectedAiHeroId : selectedHero);
+  $("menuOverlay").classList.add("show");
+  scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = "";
+  updateHUD();
+}
+function openPause(kind) {
+  if (G.mode !== "playing") return;
+  endAim(false);
+  input.atkHeld = false;
+  resetFloatingJoy();   // 任務十六：點 ⚙️ 先釋放跟手搖桿再暫停開設定面板
+  G.mode = "paused";
+  // 訓練設定僅訓練模式顯示；操作說明每次開啟先收合，面板維持緊湊
+  $("btnTrainSettings").style.display = G.training ? "" : "none";
+  $("pauseHelp").style.display = "none";
+  $("btnHelpToggle").setAttribute("aria-expanded", "false");
+  $("btnHelpToggle").textContent = "📖 操作說明（點按展開）";
+  syncSoundLabel();
+  if (kind === "restart") {
+    $("pauseTitle").textContent = "重新開始？";
+    $("pauseText").textContent = "目前這局的進度將會放棄，重新開始一局。";
+    $("btnResume").textContent = "取消，繼續遊戲";
+    $("btnRestart").textContent = "確認重新開始";
+  } else {
+    $("pauseTitle").textContent = "⚙️ 設定";
+    $("pauseText").textContent = "戰鬥暫停中，喝口水再上。";
+    $("btnResume").textContent = "繼續遊戲";
+    $("btnRestart").textContent = "重新開始";
+  }
+  $("pauseOverlay").classList.add("show");
+}
+function closePause() {
+  if (G.mode !== "paused") return;
+  G.mode = "playing";
+  $("pauseOverlay").classList.remove("show");
+}
+function endGame(winner) {
+  if (G.mode === "ended" || G.training) return;
+  G.mode = "ended"; G.winner = winner;
+  resetFloatingJoy();
+  var win = winner === "blue";
+  announce(win ? "🏆 勝利！" : "💀 敗北", win ? "敵方主堡已被摧毀" : "我方主堡已被摧毀");
+  sfx(win ? "win" : "lose");
+  if (!reducedMotion) G.cam.shake = 14;
+  setTimeout(function () {
+    if (G.mode !== "ended") return;
+    $("endTitle").textContent = win ? "🏆 勝利！" : "💀 敗北";
+    $("endTitle").style.color = win ? "#ffd97a" : "#ff8fa0";
+    $("endText").textContent = (win ? "敵方主堡已被摧毀，漂亮的一局！" : "我方主堡已被摧毀，再挑戰一次吧。") +
+      "（難度：" + G.diff.label + "）";
+    $("endTime").textContent = fmtTime(G.time);
+    $("endKills").textContent = G.player.kills;
+    $("endDeaths").textContent = G.player.deaths;
+    $("endLevel").textContent = G.player.level;
+    $("endOverlay").classList.add("show");
+  }, 1200);
+}
+$("btnStart").addEventListener("click", function () { startGame(selectedDiff, selectedHero); });
+$("settingsBtn").addEventListener("click", function () {
+  if (G.mode === "playing") openPause("pause");
+  else if (G.mode === "paused") closePause();
+});
+$("btnResume").addEventListener("click", closePause);
+$("btnRestart").addEventListener("click", restartGame);
+$("btnToMenu").addEventListener("click", toMenu);
+$("btnAgain").addEventListener("click", restartGame);
+$("btnEndMenu").addEventListener("click", toMenu);
+function syncSoundLabel() {
+  var el = $("soundStateLabel");
+  if (el) el.textContent = soundOn ? "開" : "關";
+  var btn = $("btnSoundToggle");
+  if (btn) btn.firstChild.textContent = (soundOn ? "🔊" : "🔇") + " 音效：";
+}
+function toggleSound() {
+  soundOn = !soundOn;
+  syncSoundLabel();
+  if (soundOn) beep(784, 0.12, "triangle", 0.06);
+}
+$("btnSoundToggle").addEventListener("click", toggleSound);
+$("btnHelpToggle").addEventListener("click", function () {
+  var help = $("pauseHelp");
+  var open = help.style.display === "none";
+  help.style.display = open ? "" : "none";
+  this.setAttribute("aria-expanded", open ? "true" : "false");
+  this.textContent = open ? "📖 操作說明（點按收合）" : "📖 操作說明（點按展開）";
+});
+$("btnTrainSettings").addEventListener("click", function () {
+  if (!G.training) return;
+  if (G.mode === "paused") {   // 從設定面板切到訓練面板
+    $("pauseOverlay").classList.remove("show");
+    G.mode = "playing";
+    openTrain();
+  } else if (G.mode === "playing") openTrain();
+});
+
+/* ---------- 商店 ---------- */
+var shopTab = "全部";
+function renderShop(msg) {
+  var p = G.player;
+  $("shopGoldLine").textContent = "🪙 目前金錢：" + Math.floor(p.gold);
+  $("shopSlots").textContent = "裝備欄 " + p.items.length + " / " + MAX_ITEMS +
+    (p.items.length >= MAX_ITEMS ? "（已滿）" : "") +
+    " · 你是" + ARCHETYPES[p.archetype].role +
+    " · 對手是" + ARCHETYPES[G.aiHero.archetype].role;
+  $("shopMsg").textContent = msg || "";
+  var tabs = $("shopTabs");
+  tabs.innerHTML = "";
+  ITEM_CATS.forEach(function (cat) {
+    var tb = document.createElement("button");
+    tb.className = "shopTab" + (shopTab === cat ? " sel" : "");
+    tb.textContent = cat;
+    tb.setAttribute("data-cat", cat);
+    tb.addEventListener("click", function () { shopTab = cat; renderShop(""); });
+    tabs.appendChild(tb);
+  });
+  $("shopGrid").innerHTML = "";
+  ITEMS.filter(function (item) { return shopTab === "全部" || item.cat === shopTab; })
+  .forEach(function (item) {
+    var info = getItemPurchaseInfo(p, item);
+    var ownedBig = item.tier === 2 && p.items.indexOf(item.id) >= 0;
+    var ownedCount = p.items.filter(function (id) { return id === item.id; }).length;
+    var btn = document.createElement("button");
+    btn.className = "shopItem" + (ownedBig ? " owned" : (!info.canBuy ? " cant" : ""));
+    btn.setAttribute("data-item", item.id);
+    var priceHtml;
+    if (ownedBig) priceHtml = "✅ 已擁有";
+    else if (!info.canFit) priceHtml = "裝備欄已滿";
+    else if (info.deduct > 0)
+      priceHtml = "<s>🪙 " + info.origPrice + "</s>🪙 " + info.cost + "（散件折抵 -" + info.deduct + "）";
+    else priceHtml = "🪙 " + info.cost;
+    if (item.tier === 1 && ownedCount > 0) priceHtml += " · 已持有 x" + ownedCount;
+    // 任務十九：大裝卡顯示合成配方列，已擁有散件綠勾亮框（依持有數逐格標記），
+    // 未擁有散件標籤點按直接買散件（stopPropagation 不觸發卡片合成）
+    var recipeHtml = "";
+    if (item.tier === 2 && item.recipe) {
+      var matched = {};
+      info.consumeIdx.forEach(function (idx) { matched[p.items[idx]] = (matched[p.items[idx]] || 0) + 1; });
+      recipeHtml = '<div class="recipeRow">' + item.recipe.map(function (cid) {
+        var comp = itemById(cid);
+        var has = matched[cid] > 0;
+        if (has) matched[cid]--;
+        return '<span class="recipeChip' + (has ? " owned" : "") + '" data-comp="' + cid + '">' +
+          comp.icon + comp.name + (has ? " ✓" : " 🪙" + comp.price) + "</span>";
+      }).join('<span class="recipePlus">+</span>') + "</div>";
+    }
+    btn.innerHTML = '<div class="nm">' + item.icon + " " + item.name +
+      ' <span style="font-size:11px;color:#8fd2ff">' + item.cat + " · " + item.fit + "</span></div>" +
+      '<div class="ds">' + item.desc + "</div>" + recipeHtml +
+      '<div class="pr">' + priceHtml + "</div>";
+    btn.addEventListener("click", function () { buyItem(item.id); });
+    btn.querySelectorAll(".recipeChip").forEach(function (chip) {
+      chip.addEventListener("click", function (e) {
+        e.stopPropagation();
+        buyItem(chip.getAttribute("data-comp"));
+      });
+    });
+    $("shopGrid").appendChild(btn);
+  });
+}
+function buyItem(id, fromQuick) {
+  var p = G.player;
+  var item = itemById(id);
+  if (!item) return false;
+  function shopMsg(m) { if ($("shopOverlay").classList.contains("show")) renderShop(m); }
+  if (item.tier === 2 && p.items.indexOf(id) >= 0) { shopMsg("「" + item.name + "」已經買過了。"); return false; }
+  var info = getItemPurchaseInfo(p, item);
+  if (!info.canFit) {
+    shopMsg("裝備欄已滿（" + MAX_ITEMS + " / " + MAX_ITEMS + "），不能再買了。");
+    toast("裝備欄已滿");
+    return false;
+  }
+  if (p.gold < info.cost) {
+    shopMsg("金錢不足：還差 " + Math.ceil(info.cost - p.gold) + " 金錢，補刀推塔再來！");
+    if (!fromQuick) toast("金錢不足");
+    return false;
+  }
+  purchaseItem(p, item);
+  sfx("buy");
+  // 任務二十五：購買/合成成功不寫中央橫幅/浮字/feed/商店成功訊息，
+  // 保留金錢扣除、裝備格與商店/快速推薦刷新、購買音效（失敗訊息維持）
+  shopMsg("");
+  lastRecSig = "";
+  updateHUD();
+  return true;
+}
+function openShop() {
+  if (G.mode !== "playing") return;
+  endAim(false);
+  input.atkHeld = false;
+  resetFloatingJoy();
+  G.mode = "shop";
+  renderShop("");
+  $("shopOverlay").classList.add("show");
+}
+function closeShop() {
+  if (G.mode !== "shop") return;
+  G.mode = "playing";
+  $("shopOverlay").classList.remove("show");
+}
+$("shopBtn").addEventListener("click", function () {
+  if (G.mode === "playing") openShop();
+  else if (G.mode === "shop") closeShop();
+});
+$("btnCloseShop").addEventListener("click", closeShop);
+
+function clearItems(h) {
+  h.items = [];
+  recalcHeroItems(h);   // 任務十九：歸零重套（空裝備）＋比例維持 HP/MP
+  lastRecSig = "";   // 裝備清空後快速推薦下次更新（戰況彈窗開啟時即時渲染）
+}
+function setAiMode(mode) {
+  trainSettings.aiMode = mode;
+  var ai = G.aiHero;
+  if (mode === "dummy") {
+    ai.alive = true;
+    var midP2 = lanePoint(LANE.midS, 0);   // 任務十四：木樁站兵線中點
+    ai.x = midP2.x; ai.y = midP2.y; ai.facing = LANE.angle + Math.PI;
+    ai.hp = ai.maxHp; ai.mp = ai.maxMp; ai.shield = 0;
+    ai.recallActive = false; ai.recallTimer = 0; ai.recoveryUntil = 0;   // 任務二十四
+    ai.ai.state = "push";
+    addParticles(ai.x, ai.y, 30, "#fde68a", 200, 0.7, 5);
+  } else if (mode === "off") {
+    ai.alive = false; ai.hp = 0; ai.shield = 0;
+    ai.recallActive = false; ai.recallTimer = 0; ai.recoveryUntil = 0;   // 任務二十四
+  } else {
+    if (!ai.alive) {
+      var n = nexusOf("red");
+      var np = lanePoint(toLaneCoord(n.x, n.y).s - 110, 0);   // 任務十四：主堡前方 110px（沿 s）
+      ai.alive = true; ai.x = np.x; ai.y = np.y;
+      ai.hp = ai.maxHp; ai.mp = ai.maxMp;
+    }
+    ai.ai.state = "push"; ai.ai.think = 0;
+  }
+}
+function renderTrainPanel() {
+  if (!G || !G.training) return;
+  var t = trainSettings, p = G.player;
+  var ai = G.aiHero;
+  $("trainStateLine").textContent =
+    "我方：" + p.name + " Lv." + p.level + " · 技能點 " + (p.skillPoints || 0) +
+    " · 🪙 " + Math.floor(p.gold) +
+    " · 裝備 " + p.items.length + "/" + MAX_ITEMS +
+    "｜對手：" + ai.name + " Lv." + ai.level +
+    " · 🪙 " + Math.floor(ai.gold) +
+    " · 裝備 " + ai.items.length + "/" + MAX_ITEMS +
+    " · 冷卻 " + Math.round(t.cdMul * 100) + "%" +
+    (t.invincible ? " · 🛡️無敵開" : "") +
+    (t.infMana ? " · ♾️無限魔力開" : "") +
+    " · AI：" + ({ normal: "正常", dummy: "木樁", off: "關閉" })[t.aiMode];
+  var states = {
+    cd0: ["sel", t.cdMul === 0], cd50: ["sel", t.cdMul === 0.5], cd100: ["sel", t.cdMul === 1],
+    invincible: ["on", t.invincible], infMana: ["on", t.infMana],
+    aiNormal: ["sel", t.aiMode === "normal"], aiDummy: ["sel", t.aiMode === "dummy"],
+    aiOff: ["sel", t.aiMode === "off"],
+    minions: ["on", t.minions], towerDmg: ["on", t.towerDmg],
+    buildingInv: ["on", t.buildingInvincible], showDmg: ["on", t.showDmg]
+  };
+  document.querySelectorAll("[data-train]").forEach(function (btn) {
+    var st = states[btn.getAttribute("data-train")];
+    btn.classList.remove("on", "sel");
+    if (st && st[1]) btn.classList.add(st[0]);
+  });
+  updateHUD();
+}
+function trainAction(act) {
+  if (!G || !G.training) return;
+  var t = trainSettings, p = G.player, ai = G.aiHero;
+  if (act === "cd0") { t.cdMul = 0; p.cds = { q: 0, w: 0, e: 0, r: 0 }; p.utilCds = { heal: 0, flicker: 0 }; }
+  else if (act === "cd50") t.cdMul = 0.5;
+  else if (act === "cd100") t.cdMul = 1;
+  else if (act === "resetCd") { p.cds = { q: 0, w: 0, e: 0, r: 0 }; p.utilCds = { heal: 0, flicker: 0 }; }
+  else if (act === "invincible") t.invincible = !t.invincible;
+  else if (act === "infMana") { t.infMana = !t.infMana; if (t.infMana) p.mp = p.maxMp; }
+  else if (act === "refill") { p.hp = p.maxHp; p.mp = p.maxMp; }
+  else if (act === "reviveNow") { if (!p.alive) p.respawn = 0.01; }
+  else if (act === "gold2000") p.gold += 2000;
+  else if (act === "gold12000") p.gold += 12000;
+  else if (act === "clearItems") clearItems(p);
+  else if (act === "resetGold") p.gold = 500;
+  else if (act === "levelUp") setLevel(p, p.level + 1);
+  else if (act === "levelMax") setLevel(p, MAX_LEVEL);
+  else if (act === "skillFull") {
+    p.skillRanks = { q: 5, w: 5, e: 5, r: 3 }; p.skillPoints = 0;
+    updateSkillRankUI();
+  }
+  else if (act === "level1") setLevel(p, 1);
+  // 任務二十對手控制：升級同步 aiSpendSkillPoints（setLevel 內）、
+  // +12000 立即迴圈 aiBuy(force) 買齊合成 6 大裝、清空對手裝備
+  else if (act === "aiLevelUp") setLevel(ai, ai.level + 1);
+  else if (act === "aiLevelMax") setLevel(ai, MAX_LEVEL);
+  else if (act === "aiGold2000") ai.gold += 2000;
+  else if (act === "aiGold12000") {
+    ai.gold += 12000;
+    for (var bi = 0; bi < 12; bi++) {
+      var before = ai.items.join(",") + "|" + Math.floor(ai.gold);
+      aiBuy(ai, true);
+      if (ai.items.join(",") + "|" + Math.floor(ai.gold) === before) break;
+    }
+  }
+  else if (act === "aiClearItems") clearItems(ai);
+  else if (act === "aiNormal") setAiMode("normal");
+  else if (act === "aiDummy") setAiMode("dummy");
+  else if (act === "aiOff") setAiMode("off");
+  else if (act === "aiRefill") { if (ai.alive) { ai.hp = ai.maxHp; ai.mp = ai.maxMp; } }
+  else if (act === "dummyHp") {
+    ai.trainHpBonus += 2000; refreshHero(ai, false); ai.hp = ai.maxHp;
+  }
+  else if (act === "dummyHpReset") {
+    ai.trainHpBonus = 0; refreshHero(ai, false); ai.hp = Math.min(ai.hp, ai.maxHp);
+  }
+  else if (act === "respawnBuff") {
+    var mon = G.monster;
+    mon.alive = true; mon.x = mon.homeX; mon.y = mon.homeY; mon.aggro = null;
+    mon.hp = mon.maxHp; mon.respawnAt = 0;
+    addParticles(mon.x, mon.y, 40, "#60a5fa", 240, 0.8, 6);
+  }
+  else if (act === "minions") {
+    t.minions = !t.minions;
+    if (!t.minions) G.minions.forEach(function (m) { m.alive = false; });
+    else G.waveTimer = Math.min(G.waveTimer, 1);
+  }
+  else if (act === "towerDmg") t.towerDmg = !t.towerDmg;
+  else if (act === "buildingInv") t.buildingInvincible = !t.buildingInvincible;
+  else if (act === "showDmg") t.showDmg = !t.showDmg;
+  beep(880, 0.08, "triangle", 0.04);
+  renderTrainPanel();
+}
+function openTrain() {
+  if (!G || !G.training || G.mode !== "playing") return;
+  endAim(false);
+  input.atkHeld = false;
+  resetFloatingJoy();
+  G.mode = "train";
+  renderTrainPanel();
+  $("trainOverlay").classList.add("show");
+}
+function closeTrain() {
+  if (!G || G.mode !== "train") return;
+  G.mode = "playing";
+  $("trainOverlay").classList.remove("show");
+  updateHUD();
+}
+document.querySelectorAll("[data-train]").forEach(function (btn) {
+  btn.addEventListener("click", function () { trainAction(btn.getAttribute("data-train")); });
+});
+$("btnCloseTrain").addEventListener("click", closeTrain);
+$("btnTrainReset").addEventListener("click", function () { restartGame(); });
+$("btnTrainMenu").addEventListener("click", toMenu);
+/* 任務十七：四彈窗右上固定 ✕ 統一綁定（head 固定列，捲動不消失；
+   stopPropagation 防誤觸底層搖桿/技能，data-close 分派對應關閉函式） */
+document.querySelectorAll(".modal-close-btn").forEach(function (btn) {
+  btn.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+  btn.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+  btn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var t = btn.getAttribute("data-close");
+    if (t === "shop") closeShop();
+    else if (t === "pause") closePause();
+    else if (t === "train") closeTrain();
+    else if (t === "info") closeMatchInfo();
+  });
+});
+
+/* ---------- 主更新 ---------- */
+function updatePlayer(dt) {
+  var p = G.player;
+  if (!p.alive || isStunned(p) || isSleeping(p)) { input.moving = false; p.moving = false; return; }
+  if (kongLocked(p) || p.peachChannelR) { input.moving = false; p.moving = false; return; }   // 任務十二 E 前搖/R 發射器、任務二十六碧姬 R 吟唱鎖移動；Q 蓄力可慢移
+  var vx = input.joyX, vy = input.joyY;
+  if (input.keys["KeyA"] || input.keys["ArrowLeft"]) vx -= 1;
+  if (input.keys["KeyD"] || input.keys["ArrowRight"]) vx += 1;
+  if (input.keys["KeyW"] || input.keys["ArrowUp"]) vy -= 1;
+  if (input.keys["KeyS"] || input.keys["ArrowDown"]) vy += 1;
+  var len = Math.sqrt(vx * vx + vy * vy);
+  input.moving = len > 0.16;
+  if (input.moving && p.recallActive) interruptRecall(p);   // 任務二十四：主動移動中斷回城
+  if (input.moving) {
+    if (len > 1) { vx /= len; vy /= len; len = 1; }
+    input.moveAngle = Math.atan2(vy, vx);
+    var speed = heroStats(p).speed * (G.time < p.slowUntil ? 1 - p.slowFactor : 1);
+    p.x += vx * speed * dt;
+    p.y += vy * speed * dt;
+    p.walkPhase += dt * 10;
+    p.moving = true;
+    if (!input.mouseActive) p.facing = input.moveAngle;
+  } else p.moving = false;
+  if (input.mouseActive) p.facing = playerAim().angle;
+  if (input.atkHeld) basicAttack(p, input.mouseActive ? playerAim().angle : null);
+}
+function update(dt) {
+  G.time += dt;
+  if (!G.finaleAnnounced && G.time > 360) {
+    G.finaleAnnounced = true;
+    announce("🔥 決戰時刻", "小兵對建築傷害大幅提升，守好主堡！");
+    feed("決戰時刻：小兵拆塔加速");
+  }
+  G.waveTimer -= dt;
+  if (G.waveTimer <= 0) {
+    if (!G.training || G.train.minions) spawnWave();
+    G.waveTimer = G.time > 360 ? 16 : 21;
+  }
+  // 訓練場建築重生
+  if (G.training) G.structures.forEach(function (st) {
+    if (!st.alive && st.respawnAt && G.time >= st.respawnAt) {
+      st.alive = true; st.hp = st.maxHp; st.respawnAt = 0;
+      st.stackTarget = null; st.stackCount = 0; st.currentTarget = null; st.aggroHero = null;
+      addParticles(st.x, st.y - 20, 44, TEAM[st.team].main, 260, 0.9, 6);
+      feed("🎯 " + TEAM[st.team].name + "方" + st.name + "已重生");
+    }
+  });
+  updatePlayer(dt);
+  G.heroes.forEach(function (h) { updateHeroCommon(h, dt); });
+  updateAI(G.aiHero, dt);
+  G.minions.forEach(function (m) { updateMinion(m, dt); });
+  updateMonster(G.monster, dt);
+  G.structures.forEach(function (s) { updateTower(s, dt); s.flash = Math.max(0, (s.flash || 0) - dt); });
+  updateFountains(dt);   // 任務十二：泉水雷射（獨立於主堡存活）
+  separateUnits();
+  updateProjectiles(dt);
+  updateAoes(dt);
+  updatePickups(dt);   // 任務二十六：碧姬大桃子到期/拾取
+  updateFx(dt);
+  if (G.minions.length > 90) G.minions = G.minions.filter(function (m) { return m.alive; });
+}
+function updateFx(dt) {
+  for (var i = G.particles.length - 1; i >= 0; i--) {
+    var pt = G.particles[i];
+    pt.life -= dt;
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+    pt.vx *= 0.92; pt.vy = pt.vy * 0.92 + 60 * dt;
+    if (pt.life <= 0) G.particles.splice(i, 1);
+  }
+  for (var j = G.texts.length - 1; j >= 0; j--) {
+    G.texts[j].life -= dt; G.texts[j].y -= 46 * dt;
+    if (G.texts[j].life <= 0) G.texts.splice(j, 1);
+  }
+  if (G.fountainBeams) {
+    for (var bi = G.fountainBeams.length - 1; bi >= 0; bi--) {
+      G.fountainBeams[bi].t += dt;
+      if (G.fountainBeams[bi].t >= G.fountainBeams[bi].dur) G.fountainBeams.splice(bi, 1);
+    }
+  }
+  G.cam.shake = Math.max(0, G.cam.shake - dt * 26);
+}
+
+/* ---------- 主迴圈 / 初始化 ---------- */
+function resize() {
+  LOW_FX = isRotated();
+  DPR = LOW_FX ? Math.min(1.25, window.devicePixelRatio || 1)
+               : Math.min(2, window.devicePixelRatio || 1);
+  if (LOW_FX) { VW = window.innerHeight; VH = window.innerWidth; }
+  else { VW = window.innerWidth; VH = window.innerHeight; }
+  cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
+  if (joyTouchId !== null) resetFloatingJoy();   // 旋轉/尺寸變化時避免原點失效
+  joyRectCache = joyEl.getBoundingClientRect();
+}
+window.addEventListener("resize", resize);
+window.addEventListener("orientationchange", function () { setTimeout(resize, 60); });
+resize();
+
+var lastTs = performance.now();
+var frameCount = 0;
+function loop(ts) {
+  requestAnimationFrame(loop);
+  frameCount++;
+  var dt = Math.min(0.033, Math.max(0, (ts - lastTs) / 1000));
+  lastTs = ts;
+  if (!G) return;
+
+  if (aiming && aiming.source === "key") aiming.aim = defaultAim(aiming.key);
+  if (G.mode === "playing") update(dt);
+  else if (G.mode === "ended" || G.mode === "menu") updateFx(dt);
+  updateCamera(dt);
+  render(ts);
+  if (frameCount % 3 === 0) drawMinimap();
+  if (frameCount % 4 === 0) updateHUD();
+}
+initKillBanner();
+setupWorld("normal", "ranged", selectedAiHeroId);
+G.mode = "menu";
+renderHeroGrid();
+renderHeroDetail(selectedHero);
+updateSkillButtons(selectedHero);
+updateHUD();
+requestAnimationFrame(loop);
+
+/* 供自動化檢查使用的小型除錯介面 */
+window.MOBA_DEBUG = {
+  get G() { return G; },
+  get aiming() { return aiming; },
+  start: startGame, restart: restartGame, cast: playerCast,
+  castSkill: castSkill, heroStats: heroStats, basicDamageOf: basicDamageOf,
+  update: update, updateHeroCommon: updateHeroCommon, updateAI: updateAI,
+  towerStackMul: towerStackMul, updateMonster: updateMonster, updateTower: updateTower,
+  buy: buyItem, buyQuick: buyQuick, openShop: openShop, closeShop: closeShop,
+  damage: damage, spawnWave: spawnWave, basicAttack: basicAttack,
+  kongCharge: kongStartCharge, kongRelease: kongReleaseCharge,
+  kongChargeMul: kongChargeMul, renderQuickRec: renderQuickRec,
+  updateFountains: updateFountains, fountainPos: FOUNTAIN_POS,
+  fountainR: FOUNTAIN_R, fountainAtkR: FOUNTAIN_ATK_R, fountainBanR: FOUNTAIN_BAN_R,
+  nexusRange: NEXUS_RANGE, towerRange: TOWER_RANGE, structureRange: structureRange,
+  pickAttackTarget: pickAttackTarget,   // 任務二十一新增（只增不刪）：建築射程判定驗證
+  // 任務十四新增（只增不刪）：LANE 座標系工具，供斜角數學自動化驗證
+  LANE: LANE, initLane: initLane, lanePoint: lanePoint, toLaneCoord: toLaneCoord,
+  teamPushSign: teamPushSign, teamOwnSign: teamOwnSign, clampSafeS: clampSafeS,
+  startAim: startAim, updateAimDrag: updateAimDrag, endAim: endAim,
+  // 任務十六新增（只增不刪）：設定面板/比分展開/相機驗證
+  openSettings: openPause, closeSettings: closePause, updateCamera: updateCamera,
+  toggleMatchInfo: toggleMatchInfo, closeMatchInfo: closeMatchInfo,
+  get matchInfoOpen() { return matchInfoOpen; },
+  // 任務十七新增（只增不刪）：戰況彈窗/猩猩最長按住驗證
+  openMatchInfo: openMatchInfo, renderMatchInfoModal: renderMatchInfoModal,
+  kongMaxHold: KONG_MAX_HOLD,
+  // 任務十八新增（只增不刪）：敵紅我綠血條配色/訓練常駐按鈕驗證
+  hpBarColor: hpBarColor, updateTrainQuickBtn: updateTrainQuickBtn,
+  // 任務十九新增（只增不刪）：散件折抵/合成/屬性重算/AI 購買驗證
+  getItemPurchaseInfo: getItemPurchaseInfo, recalcHeroItems: recalcHeroItems,
+  purchaseItem: purchaseItem, aiBuy: aiBuy,
+  updateProjectiles: updateProjectiles, updateAoes: updateAoes,
+  recommended: function () { return recommendedItems(G.player); },
+  recommendedFor: recommendedItems,
+  trainSettings: trainSettings, trainAction: trainAction,
+  isRotated: isRotated, toStagePoint: toStagePoint,
+  openTrain: openTrain, closeTrain: closeTrain, setAiMode: setAiMode,
+  items: ITEMS, archetypes: ARCHETYPES, input: input,
+  // 任務二十新增（只增不刪）：等級/技能點/塔泉水驗證
+  maxLevel: MAX_LEVEL, xpToNext: xpToNext,
+  canLevelSkill: canLevelSkill, levelUpSkill: levelUpSkill,
+  skillRankMul: skillRankMul, skillBaseCd: skillBaseCd,
+  aiSpendSkillPoints: aiSpendSkillPoints, updateSkillRankUI: updateSkillRankUI,
+  setLevel: setLevel, gainXp: gainXp, healHero: healHero,
+  // 任務二十四新增（只增不刪）：底部三鍵/藍 buff 重生驗證
+  castRecall: castRecall, castRecovery: castRecovery, castFlicker: castFlicker,
+  // 任務二十五新增（只增不刪）：瞬移落點預覽/狀態圖示列驗證
+  computeFlickerTarget: computeFlickerTarget, updateStatusBar: updateStatusBar,
+  // 任務二十六新增（只增不刪）：碧姬公主/睡眠/中毒/桃子驗證
+  isSleeping: isSleeping, applySleep: applySleep, peachTriggerPassive: peachTriggerPassive,
+  updatePickups: updatePickups, interruptPeachChannel: interruptPeachChannel,
+  knockbackUnit: knockbackUnit, updatePoison: updatePoison,
+  interruptRecall: interruptRecall, playerUtil: playerUtil, updateUtilBar: updateUtilBar,
+  recallDur: RECALL_DUR, recoveryCd: RECOVERY_CD, flickerCd: FLICKER_CD,
+  flickerDist: FLICKER_DIST, blueBuffRespawn: BLUE_BUFF_RESPAWN,
+  get selectedAiHeroId() { return selectedAiHeroId; },
+  selectHero: function (id) {
+    selectedHero = id;
+    renderHeroGrid();
+    renderHeroDetail(id); updateSkillButtons(id);
+  },
+  selectAiHero: function (id) {
+    selectedAiHeroId = id;
+    renderHeroGrid();
+  }
+};

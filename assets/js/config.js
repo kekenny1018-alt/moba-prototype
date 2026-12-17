@@ -1,0 +1,99 @@
+"use strict";
+/* assets/js/config.js — 任務二十三純搬家拆分（原 index.html 單檔逐字搬移，零數值/邏輯修改）
+   職責：全域常數 WORLD/TOWER_RANGE/NEXUS_RANGE/FOUNTAIN/LANE/MAX_LEVEL/xpToNext/DIFFS/KONG_MAX_HOLD 與兵線幾何/亂數工具；末端 initLane(200,1400,2800,200) */
+/* ============================================================
+   單人 MOBA 原型 — 原創 2D 俯視單線推塔
+   玩家（藍） vs AI 英雄（紅）：兵線、防禦塔、主堡、技能、商店
+   ============================================================ */
+var WORLD = { w: 3000, h: 1600, laneY: 800 };   // 任務十五：左下往右上斜向地圖 3000x1600，中點 (1500,800)
+/* 任務二十等級上限 18；任務二十二後期經驗微加速（第一波 200 XP 穩升 Lv2 不變）：
+   xpToNext(lv)=150+(lv-1)*50+(lv-1)^2*2，lv>=18 回 0。
+   查表 150/202/258/318/382/450/522/598/678/762/850/942/1038/1138/1242/1350/1462；
+   累計 Lv2=150、Lv6=1310、Lv11=4320、Lv15=8288、Lv16=9530、Lv18=12342。
+   小兵/被動/擊殺經驗不變。 */
+var MAX_LEVEL = 18;
+function xpToNext(lv) {
+  if (lv >= MAX_LEVEL) return 0;
+  var k = Math.max(0, lv - 1);
+  return 150 + k * 50 + k * k * 2;
+}
+/* 任務二十一：塔射程 262->310、主堡 250->295，根治射手塔外點塔
+   （遊俠開 R 最大點塔中心距 240+40=280 < 310-15；判定見 pickAttackTarget）。
+   updateTower / drawStructure 警戒圈 / damage 無兵半徑 / getEnemyTowerThreat
+   皆讀此常數（經 structureRange），無寫死舊值。 */
+var TOWER_RANGE = 310;
+var NEXUS_RANGE = 295;
+function structureRange(st) { return st && st.kind === "nexus" ? NEXUS_RANGE : TOWER_RANGE; }
+/* 任務十二泉水/主堡分離：泉水（出生/回復/致命雷射防區）與主堡（可拆建築、會攻擊）座標分開。
+   FOUNTAIN_R 回復圈、FOUNTAIN_ATK_R 雷射射程、FOUNTAIN_BAN_R AI 絕對禁區。 */
+var FOUNTAIN_R = 105, FOUNTAIN_ATK_R = 145, FOUNTAIN_BAN_R = 215;
+var FOUNTAIN_POS = {
+  blue: { kind: "fountain", team: "blue", name: "泉水", x: 200, y: 1400 },   // 左下（initLane 同步）
+  red:  { kind: "fountain", team: "red",  name: "泉水", x: 2800, y: 200 }     // 右上（initLane 同步）
+};
+/* 任務十四 LANE 兵線主軸座標系（s/d 抽象層）＋任務十五切換斜向：
+   s = 沿兵線主軸距藍泉水的距離，d = 法線偏移（d<0 左上方野區＝藍 Buff 側，d>0 右下方）。
+   藍泉水 (200,1400) 左下 -> 紅泉水 (2800,200) 右上，len≈2863.56、angle≈-24.78°，
+   中點 (1500,800)；建築生成/出兵/小兵推進/updateAI 站位與夾制皆在 (s,d) 空間運算。 */
+var LANE = {
+  x0: 200, y0: 1400, x1: 2800, y1: 200, len: 2863.56,
+  ux: 0.90796, uy: -0.41906,   // 主軸單位向量（藍泉水 -> 紅泉水）
+  nx: 0.41906, ny: 0.90796,    // 法線單位向量（順時針 90 度）
+  angle: -0.43242, midS: 1431.78
+};
+function initLane(x0, y0, x1, y1) {
+  var dx = x1 - x0, dy = y1 - y0;
+  var len = Math.sqrt(dx * dx + dy * dy) || 1;
+  LANE.x0 = x0; LANE.y0 = y0; LANE.x1 = x1; LANE.y1 = y1;
+  LANE.len = len;
+  LANE.ux = dx / len; LANE.uy = dy / len;
+  LANE.nx = -LANE.uy; LANE.ny = LANE.ux;   // 法線順時針：(1,0)->(0,1)，d<0 恆為上方野區
+  LANE.angle = Math.atan2(dy, dx);
+  LANE.midS = len * 0.5;
+  // 雙泉水即兵線起終點（保留 FOUNTAIN_POS 物件的 kind/team/name，僅同步座標）
+  var fb = lanePoint(0, 0), fr = lanePoint(LANE.len, 0);
+  FOUNTAIN_POS.blue.x = fb.x; FOUNTAIN_POS.blue.y = fb.y;
+  FOUNTAIN_POS.red.x = fr.x; FOUNTAIN_POS.red.y = fr.y;
+}
+function lanePoint(s, d) {
+  var dd = d || 0;
+  return { x: LANE.x0 + LANE.ux * s + LANE.nx * dd,
+           y: LANE.y0 + LANE.uy * s + LANE.ny * dd };
+}
+function toLaneCoord(x, y) {
+  var dx = x - LANE.x0, dy = y - LANE.y0;
+  return { s: dx * LANE.ux + dy * LANE.uy,
+           d: dx * LANE.nx + dy * LANE.ny };
+}
+// 沿 s 軸方向：pushSign 推向敵方（藍 +1 / 紅 -1）、ownSign 撤回己方（藍 -1 / 紅 +1）
+function teamPushSign(team) { return team === "blue" ? 1 : -1; }
+function teamOwnSign(team) { return team === "blue" ? -1 : 1; }
+// 安全線夾制：目標 s 不得越過 limitS 往敵方（ownSign>0 取 max、<0 取 min）
+function clampSafeS(s, limitS, ownSign) {
+  return ownSign > 0 ? Math.max(s, limitS) : Math.min(s, limitS);
+}
+var TEAM = {
+  blue: { main: "#38bdf8", dark: "#1668b8", light: "#bfe6ff", name: "蒼藍" },
+  red:  { main: "#fb7185", dark: "#be123c", light: "#ffd3da", name: "緋紅" },
+  neutral: { main: "#60a5fa", dark: "#1d4ed8", light: "#dbeafe", name: "野怪" }
+};
+function enemyOf(t) { return t === "blue" ? "red" : "blue"; }
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function dist(a, b) { var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
+function distXY(x1, y1, x2, y2) { var dx = x1 - x2, dy = y1 - y2; return Math.sqrt(dx * dx + dy * dy); }
+function angDiff(a, b) { var d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
+function fmtTime(s) { s = Math.max(0, Math.floor(s)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); }
+var DIFFS = {
+  easy:   { label: "簡單", hpMul: 0.85, adMul: 0.8,  skillMul: 0.8,  react: 0.55, aimErr: 0.22, goldMul: 0.85 },
+  normal: { label: "普通", hpMul: 0.96, adMul: 0.9,  skillMul: 0.9,  react: 0.30, aimErr: 0.13, goldMul: 1 },
+  hard:   { label: "困難", hpMul: 1.1,  adMul: 1.05, skillMul: 1.08, react: 0.24, aimErr: 0.06, goldMul: 1.15 }
+};
+
+var KONG_MAX_HOLD = 2.4;
+/* 任務二十四：底部三鍵（回城吟唱 3.0s／恢復冷卻 45s 五秒回 10% 最大生命／
+   瞬移冷卻 75s 距離 96px；恢復/瞬移冷卻受訓練 cdMul、不受裝備 CDR）；
+   藍 buff 野怪重生 105 -> 70s（killUnit 寫 respawnAt、小地圖倒數自動同步） */
+var RECALL_DUR = 3.0, RECOVERY_CD = 45, RECOVERY_DUR = 5.0, RECOVERY_RATIO = 0.10;
+var FLICKER_CD = 75, FLICKER_DIST = 96;
+var BLUE_BUFF_RESPAWN = 70;
+initLane(200, 1400, 2800, 200);   // 任務十五：左下->右上斜向，len≈2863.56、angle≈-24.78°

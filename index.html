@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>單人 MOBA 原型</title>
+<link rel="stylesheet" href="assets/css/style.css?v=27" />
+</head>
+<body>
+<div id="stage">
+<canvas id="cv"></canvas>
+
+<!-- HUD -->
+<!-- 任務十六：左上角常駐僅 ⚙️ 設定＋商店（金錢在商店上方、快速推薦在商店下方）；
+     音效/重開/暫停/訓練設定全收進設定面板 -->
+<div class="hud" id="topBtns">
+  <button class="iconBtn" id="settingsBtn" title="設定 (P)" aria-label="設定">⚙️</button>
+  <div id="shopCol">
+    <div id="shopGoldTag">💰 <span id="shopGoldVal">500</span></div>
+    <button class="iconBtn" id="shopBtn" title="商店 (B)">🛒 商店</button>
+  </div>
+</div>
+
+<div class="hud" id="quickRec" aria-label="推薦裝備快速購買">
+  <div id="recList" style="display:flex;flex-direction:column;gap:5px"></div>
+</div>
+
+<!-- 任務十六迷你比分緊貼小地圖左側；任務十七點按跳出戰況資訊彈窗（暫停）
+     看雙方等級/KD/血魔/6 格出裝；即時血魔由角色頭頂 Canvas 條承載 -->
+<button id="scoreChip" aria-expanded="false" aria-label="比分，點按查看雙方等級與出裝">
+  <span id="scoreBlue">0</span><span class="sc-sep">:</span><span id="scoreRed">0</span><span class="sc-sep">｜</span><span id="gameTime">00:00</span><span class="sc-caret">▾</span>
+</button>
+<!-- 任務二十五：三鍵上方狀態圖示列（pointer-events none） -->
+<div id="statusBar" aria-label="增益與減益狀態"></div>
+
+<div id="killBanner" class="kb-wrap" aria-live="polite">
+  <div class="kb-badge" id="kbBadge"></div>
+  <div class="kb-text">
+    <div class="kb-title" id="kbTitle"></div>
+    <div class="kb-sub" id="kbSub"></div>
+  </div>
+</div>
+
+<div class="hud" id="minimapWrap"><canvas id="minimap" width="360" height="192"></canvas></div>
+<!-- 任務十八：訓練模式小地圖下方常駐按鈕（僅訓練戰鬥顯示，設定面板入口保留） -->
+<button type="button" id="trainQuickBtn" class="train-quick-btn hidden" aria-label="訓練設定">🛠️ 訓練</button>
+<div class="hud" id="feed"></div>
+<div class="hud" id="announce"></div>
+<div class="hud" id="toast"></div>
+<div class="hud" id="deathBanner">
+  <div class="big">你被擊倒了</div>
+  <div class="small" id="deathText">復活倒數 5 秒</div>
+</div>
+<div class="hud" id="deskHint">WASD 移動 · 按住 Q / F(W技能) / E / R 瞄準、放開施放 · 按住空白鍵/左鍵普攻 · H 回城 · G 恢復 · V 瞬移 · B 商店 · P 設定</div>
+
+<div class="hud" id="joy">
+  <div id="joyKnob"></div>
+  <div id="joyLabel">移動</div>
+</div>
+
+<div class="hud" id="skills">
+  <button class="skillBtn" id="btnW" data-skill="w" aria-label="W 技能 破甲箭矢">
+    <span class="key">W · F</span><span class="icon">🌀</span><span class="cost">魔 45</span>
+    <span class="sk-tag"></span><span class="cdMask"></span><span class="cdText"></span><span class="skill-lock"></span><span class="skill-rank-dots"></span>
+  </button>
+  <button class="skillBtn" id="btnE" data-skill="e" aria-label="E 技能 靈巧翻滾">
+    <span class="key">E</span><span class="icon">💨</span><span class="cost">魔 40</span>
+    <span class="sk-tag"></span><span class="cdMask"></span><span class="cdText"></span><span class="skill-lock"></span><span class="skill-rank-dots"></span>
+  </button>
+  <button class="skillBtn" id="btnR" data-skill="r" aria-label="R 技能 狂熱齊射">
+    <span class="key">R</span><span class="icon">☄️</span><span class="cost">魔 100</span>
+    <span class="sk-tag"></span><span class="cdMask"></span><span class="cdText"></span><span class="skill-lock"></span><span class="skill-rank-dots"></span>
+  </button>
+  <button class="skillBtn" id="btnQ" data-skill="q" aria-label="Q 技能 疾射連弩">
+    <span class="key">Q</span><span class="icon">🏹</span><span class="cost">魔 35</span>
+    <span class="sk-tag"></span><span class="cdMask"></span><span class="cdText"></span><span class="skill-lock"></span><span class="skill-rank-dots"></span>
+  </button>
+  <button class="skillBtn" id="btnAtk" aria-label="普通攻擊（按住持續攻擊）">
+    <span class="key">普攻</span><span class="icon" id="atkIcon">⚔️</span>
+  </button>
+  <!-- 任務二十二：傳說式外弧金色菱形 + 升級鈕（與技能鈕同層獨立定位、
+       非技能子節點；僅 playing 且 canLevelSkill 時顯示，點完隱藏） -->
+  <button type="button" class="skill-up-hex hidden" data-up="q" aria-label="升級 Q"><span class="up-plus">+</span></button>
+  <button type="button" class="skill-up-hex hidden" data-up="w" aria-label="升級 W"><span class="up-plus">+</span></button>
+  <button type="button" class="skill-up-hex hidden" data-up="e" aria-label="升級 E"><span class="up-plus">+</span></button>
+  <button type="button" class="skill-up-hex hidden" data-up="r" aria-label="升級 R"><span class="up-plus">+</span></button>
+</div>
+
+<!-- 任務二十四：底部中央三鍵（回城／恢復／瞬移）。
+     桌面快捷鍵避開既有衝突（B 商店、F=W 技能、D=右移）：H 回城 / G 恢復 / V 瞬移 -->
+<div id="utilBar" aria-label="回城、恢復與瞬移">
+  <button type="button" class="util-btn" data-util="recall" title="回城 (H)：吟唱 3 秒傳送回泉水，移動/攻擊/受傷會中斷" aria-label="回城">
+    <span class="util-key">H</span><span class="util-icon">🌀</span><span class="util-label">回城</span>
+    <span class="util-cd-mask"></span><span class="util-cd-text"></span>
+  </button>
+  <button type="button" class="util-btn" data-util="heal" title="恢復 (G)：5 秒回復 10% 最大生命，冷卻 45 秒" aria-label="恢復">
+    <span class="util-key">G</span><span class="util-icon">💚</span><span class="util-label">恢復</span>
+    <span class="util-cd-mask"></span><span class="util-cd-text"></span>
+  </button>
+  <button type="button" class="util-btn" data-util="flicker" title="瞬移 (V)：按住拖曳瞄準落點、放開瞬移 96 距離（輕點朝移動方向），冷卻 75 秒" aria-label="瞬移">
+    <span class="util-key">V</span><span class="util-icon">✨</span><span class="util-label">瞬移</span>
+    <span class="util-cd-mask"></span><span class="util-cd-text"></span>
+  </button>
+</div>
+
+<!-- 開始畫面 -->
+<div class="overlay show" id="menuOverlay">
+  <div class="panel">
+    <h1><span class="blue">蒼藍</span> vs <span class="red">緋紅</span></h1>
+    <p class="tagline">單線推塔：拆掉敵方兩座塔再摧毀主堡獲勝。點角色看被動與技能，可在「對手角色」指定 AI（或隨機），AI 也會搶<b>藍 buff</b>。手機請<b>橫著拿</b>（螢幕上方朝右），畫面自動旋轉滿版。</p>
+    <div class="menuHeadRow">
+      <div class="vsSummary" id="vsSummary">我方：🏹 遊俠 VS 對手：🎲 隨機</div>
+      <div class="heroTabs" role="tablist" aria-label="選擇我方或對手角色">
+        <button class="heroTab sel" id="tabMine" data-tab="mine" type="button">我方角色</button>
+        <button class="heroTab" id="tabFoe" data-tab="foe" type="button">對手角色</button>
+      </div>
+    </div>
+    <div class="heroPickWrap">
+      <div class="heroGrid" id="heroGrid" aria-label="角色列表"></div>
+      <div class="heroDetail" id="heroDetail" aria-label="角色詳情"></div>
+    </div>
+    <div class="menuPickRow">
+      <div>
+        <h3>模式</h3>
+        <div class="diffRow" id="modeRow">
+          <button class="diffBtn sel" data-mode="normal">⚔️ 一般對戰</button>
+          <button class="diffBtn" data-mode="training">🎯 訓練場</button>
+        </div>
+      </div>
+      <div>
+        <h3>難度（訓練場 AI 也適用）</h3>
+        <div class="diffRow" id="diffRow">
+          <button class="diffBtn" data-diff="easy">簡單</button>
+          <button class="diffBtn sel" data-diff="normal">普通</button>
+          <button class="diffBtn" data-diff="hard">困難</button>
+        </div>
+      </div>
+      <div class="menuStartCol">
+        <button class="bigBtn" id="btnStart">開始戰鬥</button>
+      </div>
+    </div>
+    <h3>操作方式</h3>
+    <ul>
+      <li>手機 / iPad：將裝置<b>橫著拿</b>（手機 App 鎖直向也沒關係，畫面會自動旋轉滿版）；左半邊空白處按住會出現<b>跟手搖桿</b>移動（左上 ⚙️ 設定面板可切回固定搖桿）；<b>按住普攻</b>持續攻擊、放開停止。</li>
+      <li>技能瞄準：<b>按住技能鍵</b>畫面會出現指示器，<b>拖曳</b>調整方向/落點、<b>放開施放</b>；瞄準時左手搖桿可同時移動。<b>快速輕點</b>則朝面向或最近敵人直接施放。拖出去後再<b>拖回按鈕中心附近放開</b>可取消施放。</li>
+      <li>電腦：<b class="k">W</b><b class="k">A</b><b class="k">S</b><b class="k">D</b> 移動，<b>按住</b> <b class="k">Q</b>、<b class="k">F</b>（W 技能）、<b class="k">E</b>、<b class="k">R</b>（或 <b class="k">1</b>–<b class="k">4</b>）以滑鼠瞄準、放開施放；按住<b class="k">空白鍵</b>或滑鼠左鍵普攻。<b class="k">B</b> 商店、<b class="k">P</b> 設定（暫停）。</li>
+      <li>左上只留 ⚙️ <b>設定</b>與<b>商店</b>：音效、搖桿模式、訓練設定、重開都在設定面板裡；商店下方只會跳出<b>買得起</b>的推薦裝備（最多 2 件，附 4 字功能標籤；金錢不夠就不顯示），點下去直接購買。右上小地圖旁的<b>比分</b>點下去會跳出戰況資訊（暫停）看雙方等級與出裝，右上角 ✕ 關閉。裝備欄最多 6 件。</li>
+      <li><b>等級 1–18＋技能點</b>：開局有 1 點技能點，點技能左上外側的金色菱形 + 學第一招（未學的技能鎖定不能放）；每升 1 級再得 1 點，小技能最高 5 級、大招需 <b>Lv6 / 11 / 16</b> 才能點到 1 / 2 / 3 級。技能鈕下方金色圓點是目前等級，電腦也可用 <b>Alt+Q/W/E/R</b> 點技。</li>
+      <li><b>防禦塔越打越痛</b>：塔連續打同一目標，每發傷害逐發增加，頭上會顯示「被塔鎖定」警告，換目標或離開後重置，看到警告就退。</li>
+      <li>泉水與主堡已分開：回自家<b>泉水</b>圈內可<b>快速回復</b>血量與魔力（剛被敵方英雄打過時回復減半）；闖入敵方泉水會被雷射真實傷害快速擊殺，主堡本身也會攻擊。位移技能距離已縮短，不會飛出地圖。</li>
+      <li>底部中央三鍵：🌀<b>回城</b>吟唱 3 秒傳送回泉水（移動、普攻、施放技能、瞬移或受任何敵方傷害都會中斷）；💚<b>恢復</b> 5 秒回復 10% 最大生命（冷卻 45 秒，受敵方英雄/塔/主堡/泉水傷害中斷，小兵打你不中斷）；✨<b>瞬移</b>按住拖曳顯示落點指示器、放開朝該方向瞬移一小段距離（拖回按鈕中心放開取消；輕點朝搖桿/鍵盤移動方向、靜止朝面向；冷卻 75 秒）。三鍵正上方會顯示藍 buff、恢復、霸體、加速等增益與暈眩、緩速、睡眠、中毒等減益圖示與剩餘秒數。在泉水內也能按回城（吟唱完成傳送回泉水中心）。電腦快捷鍵 <b class="k">H</b> 回城、<b class="k">G</b> 恢復、<b class="k">V</b> 瞬移（B 商店、F 是 W 技能、D 是右移，故不用 B/F/D）。AI 也會殘血安全時回城、用恢復與瞬移逃命。</li>
+      <li>👑 <b>碧姬公主</b>（輔助）：被動皇室庇護：技能控制敵人或治療/護盾友方時，給自身與附近最低血友方護盾並回魔；Q 白蘿蔔穿透小兵（效果減半）、命中英雄全額；W 衝刺撞擊沿施放方向擊退暈眩；E 給自身與周圍友方護盾，敵人打有盾單位會中毒；R 吟唱後讓周圍敵人睡眠（受傷驚醒）並生成 3 顆大桃子，友方走近拾取回血。</li>
+      <li>🔵 <b>藍 buff 野怪</b>在地圖中央河道左上方、離兵線較遠的小島：擊殺得金錢、經驗與 75 秒藍 buff（回魔加快＋冷卻縮減，身上有藍色光環）；被擊殺時 buff 會<b>轉移給擊殺你的英雄</b>。野怪約 70 秒重生，小地圖有標示，AI 安全時也會來搶。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- 任務十六統一設定面板（⚙️ 開啟即暫停）；任務十七固定 ✕ 在 panel-head -->
+<div class="overlay" id="pauseOverlay">
+  <div class="panel modalPanel">
+    <div class="panel-head">
+      <h2 id="pauseTitle">⚙️ 設定</h2>
+      <button type="button" class="modal-close-btn" data-close="pause" aria-label="關閉">✕</button>
+    </div>
+    <div class="panel-body">
+    <p class="tagline" id="pauseText">戰鬥暫停中。</p>
+    <button class="bigBtn" id="btnResume">繼續遊戲</button>
+    <button class="ghostBtn" id="btnSoundToggle" type="button">🔊 音效：<span id="soundStateLabel">開</span>（點按切換）</button>
+    <button class="ghostBtn joyModeBtn" type="button">🕹️ 搖桿模式：<span class="joy-mode-label">跟手</span>（點按切換跟手／固定）</button>
+    <button class="ghostBtn" id="btnTrainSettings" type="button" style="display:none">🎯 訓練設定</button>
+    <button class="ghostBtn" id="btnHelpToggle" type="button" aria-expanded="false">📖 操作說明（點按展開）</button>
+    <div id="pauseHelp" style="display:none">
+      <ul>
+        <li>觸控：左半邊空白處按住出現跟手搖桿移動，按住普攻連續攻擊；按住技能鍵拖曳瞄準、放開施放，輕點快速施放，拖回按鈕中心放開可取消。</li>
+        <li>電腦：WASD 移動，按住 Q / F(W技能) / E / R 以滑鼠瞄準、放開施放；按住空白鍵/左鍵普攻、B 商店、P 設定。</li>
+        <li>左上 ⚙️ 設定收納音效/搖桿/訓練/重開；右上小地圖旁比分點按跳出戰況資訊（暫停）看雙方等級、KD、血魔與出裝。即時血魔看角色頭頂血魔條。</li>
+        <li>等級 1–18：開局 1 技能點點技能左上外側的金色菱形 + 學一招，每升 1 級 +1 點；小技能最高 5 級、大招 Lv6/11/16 才能點（Alt+Q/W/E/R 亦可）。</li>
+        <li>依序拆外塔 → 內塔 → 主堡；有護盾圖示的建築暫時無敵。塔連續打你會越打越痛，頭上出現「被塔鎖定」就撤出塔範圍。</li>
+        <li>回泉水圈快速回復（主堡會攻擊、敵方泉水雷射致命）；河道左上方藍 buff 野怪擊殺後得回魔＋冷卻縮減，死亡時 buff 轉移給擊殺者，約 70 秒重生。</li>
+        <li>底部中央三鍵：回城（H，吟唱 3 秒，移動/攻擊/受傷中斷）、恢復（G，5 秒回 10% 最大生命，冷卻 45 秒）、瞬移（V，按住拖曳瞄準落點放開瞬移、輕點朝移動方向，冷卻 75 秒；三鍵上方顯示增益/減益狀態圖示）。</li>
+      </ul>
+    </div>
+    <button class="ghostBtn" id="btnRestart">重新開始</button>
+    <button class="ghostBtn" id="btnToMenu">返回主選單</button>
+    </div>
+  </div>
+</div>
+
+<!-- 任務十七：戰況資訊彈窗（點比分開啟、暫停，✕ 或點遮罩背景關閉） -->
+<div class="overlay" id="matchInfoOverlay">
+  <div class="panel modalPanel">
+    <div class="panel-head">
+      <h2>📋 戰況資訊</h2>
+      <button type="button" class="modal-close-btn" data-close="info" aria-label="關閉">✕</button>
+    </div>
+    <div class="panel-body" id="matchInfoBody" aria-label="雙方戰況與出裝"></div>
+  </div>
+</div>
+
+<!-- 商店 -->
+<div class="overlay" id="shopOverlay">
+  <div class="panel modalPanel">
+    <div class="panel-head">
+      <h2>🛒 裝備商店</h2>
+      <button type="button" class="modal-close-btn" data-close="shop" aria-label="關閉">✕</button>
+    </div>
+    <div class="panel-body">
+    <div id="shopGoldLine">🪙 500</div>
+    <div id="shopSlots" style="color:#b9dcf7;font-weight:800;font-size:13.5px;margin-top:2px">裝備欄 0 / 6</div>
+    <div class="shopTabs" id="shopTabs"></div>
+    <div id="shopGrid"></div>
+    <div id="shopMsg"></div>
+    <button class="bigBtn" id="btnCloseShop">關閉商店（B）</button>
+    </div>
+  </div>
+</div>
+
+<!-- 訓練場設定 -->
+<div class="overlay" id="trainOverlay">
+  <div class="panel modalPanel">
+    <div class="panel-head">
+      <h2>🎯 訓練設定</h2>
+      <button type="button" class="modal-close-btn" data-close="train" aria-label="關閉">✕</button>
+    </div>
+    <div class="panel-body">
+    <div id="trainStateLine"></div>
+    <h3>技能與狀態</h3>
+    <div class="trainGrid">
+      <button class="trainBtn" data-train="cd0">無冷卻<span class="sub">冷卻 0%</span></button>
+      <button class="trainBtn" data-train="cd50">冷卻減半<span class="sub">冷卻 50%</span></button>
+      <button class="trainBtn" data-train="cd100">正常冷卻<span class="sub">冷卻 100%</span></button>
+      <button class="trainBtn" data-train="resetCd">重置技能冷卻</button>
+      <button class="trainBtn" data-train="invincible">🛡️ 無敵<span class="sub">玩家不扣血</span></button>
+      <button class="trainBtn" data-train="infMana">♾️ 無限魔力</button>
+      <button class="trainBtn" data-train="refill">💚 回滿血量與魔力</button>
+      <button class="trainBtn" data-train="reviveNow">⚡ 立即復活<span class="sub">死亡時用</span></button>
+    </div>
+    <h3>我方控制</h3>
+    <div class="trainGrid">
+      <button class="trainBtn" data-train="levelUp">⬆️ 我方 +1 等</button>
+      <button class="trainBtn" data-train="levelMax">🌟 我方滿等 18</button>
+      <button class="trainBtn" data-train="skillFull">✨ 技能全滿<span class="sub">Q/W/E 5 · R 3</span></button>
+      <button class="trainBtn" data-train="gold2000">🪙 +2000 金</button>
+      <button class="trainBtn" data-train="gold12000">🪙 滿裝金 +12000</button>
+      <button class="trainBtn" data-train="clearItems">清空裝備</button>
+      <button class="trainBtn" data-train="level1">回到 1 級<span class="sub">技能點重置</span></button>
+      <button class="trainBtn" data-train="resetGold">重置金錢<span class="sub">回到 500</span></button>
+    </div>
+    <h3>對手（AI）控制</h3>
+    <div class="trainGrid">
+      <button class="trainBtn" data-train="aiLevelUp">⬆️ 對手 +1 等</button>
+      <button class="trainBtn" data-train="aiLevelMax">🌟 對手滿等 18</button>
+      <button class="trainBtn" data-train="aiGold2000">🪙 對手 +2000 金</button>
+      <button class="trainBtn" data-train="aiGold12000">🪙 對手滿裝金 +12000<span class="sub">立即自動買齊合成</span></button>
+      <button class="trainBtn" data-train="aiClearItems">清空對手裝備</button>
+    </div>
+    <h3>電腦 AI</h3>
+    <div class="trainGrid">
+      <button class="trainBtn" data-train="aiNormal">🤖 正常 AI</button>
+      <button class="trainBtn" data-train="aiDummy">🎯 木樁模式<span class="sub">站定不攻擊</span></button>
+      <button class="trainBtn" data-train="aiOff">🚫 關閉 AI<span class="sub">移除敵方英雄</span></button>
+      <button class="trainBtn" data-train="aiRefill">AI 回滿血魔</button>
+      <button class="trainBtn" data-train="dummyHp">木樁血量 +2000</button>
+      <button class="trainBtn" data-train="dummyHpReset">木樁血量重置</button>
+    </div>
+    <h3>場地</h3>
+    <div class="trainGrid">
+      <button class="trainBtn" data-train="respawnBuff">🔵 重生藍 buff 野怪</button>
+      <button class="trainBtn" data-train="minions">兵線<span class="sub">出兵開關</span></button>
+      <button class="trainBtn" data-train="towerDmg">塔傷害<span class="sub">開關</span></button>
+      <button class="trainBtn" data-train="buildingInv">建築無敵<span class="sub">塔/主堡打不掉</span></button>
+      <button class="trainBtn" data-train="showDmg">傷害數字<span class="sub">顯示開關</span></button>
+    </div>
+    <h3>操作設定</h3>
+    <div class="trainGrid">
+      <button class="trainBtn joyModeBtn" type="button">🕹️ 搖桿模式<span class="sub">目前：<span class="joy-mode-label">跟手</span>，點按切換跟手／固定</span></button>
+    </div>
+    <button class="bigBtn" id="btnCloseTrain">關閉面板，繼續測試（T）</button>
+    <button class="ghostBtn" id="btnTrainReset">🔄 重置對局（保留訓練設定）</button>
+    <button class="ghostBtn" id="btnTrainMenu">回到主選單</button>
+    </div>
+  </div>
+</div>
+
+<!-- 結束畫面 -->
+<div class="overlay" id="endOverlay">
+  <div class="panel" style="text-align:center">
+    <h1 id="endTitle">勝利！</h1>
+    <p class="tagline" id="endText" style="text-align:center">敵方主堡已被摧毀。</p>
+    <div class="endStats">
+      <div class="cell"><div class="num" id="endTime">0:00</div><div class="lab">遊戲時間</div></div>
+      <div class="cell"><div class="num" id="endKills">0</div><div class="lab">擊殺</div></div>
+      <div class="cell"><div class="num" id="endDeaths">0</div><div class="lab">死亡</div></div>
+      <div class="cell"><div class="num" id="endLevel">1</div><div class="lab">最終等級</div></div>
+    </div>
+    <button class="bigBtn" id="btnAgain">再來一局</button>
+    <button class="ghostBtn" id="btnEndMenu">回到主選單</button>
+  </div>
+</div>
+
+</div><!-- /#stage -->
+<script src="assets/js/config.js?v=27"></script>
+<script src="assets/js/data.js?v=27"></script>
+<script src="assets/js/state.js?v=27"></script>
+<script src="assets/js/combat.js?v=27"></script>
+<script src="assets/js/ai.js?v=27"></script>
+<script src="assets/js/render.js?v=27"></script>
+<script src="assets/js/ui.js?v=27"></script>
+</body>
+</html>
