@@ -67,7 +67,7 @@ var ARCHETYPES = {
     id: "ranged", role: "遠程射手", blueName: "蒼藍遊俠", redName: "緋紅遊俠", icon: "🏹",
     hp: 670, hpGrowth: 94, mp: 300, mpGrowth: 34, ad: 62, adGrowth: 9.0, ap: 0, apGrowth: 0,
     // 任務二十四 1 等平衡：攻速 1.18->1.05、AD 68->62、AD 成長 8.5->9.0（後期持平）
-    atkSpd: 1.05, speed: 242, range: 205, armor: 0.04, mr: 0.05, dashDist: 135, basicType: "phys",
+    atkSpd: 1.05, speed: 206, range: 205, armor: 0.04, mr: 0.05, dashDist: 135, basicType: "phys",
     passive: { name: "疾風連射", icon: "🏹", desc: "普攻命中敵方單位或建築疊加 1 層專注（最高 5 層，持續 3.5 秒，命中刷新），每層攻速 +4%，滿層 +20%。" },
     skills: {
       q: { name: "疾射連弩", icon: "🎯", cd: 5.5, mana: 35, aim: "self", aimRadius: 80,
@@ -85,7 +85,7 @@ var ARCHETYPES = {
     id: "melee", role: "近戰鬥士", blueName: "蒼藍劍士", redName: "緋紅劍士", icon: "🗡️",
     hp: 860, hpGrowth: 116, mp: 300, mpGrowth: 34, ad: 72, adGrowth: 8.8, ap: 0, apGrowth: 0,
     // 任務二十四：劍士 HP 840->860、物防 0.14->0.16
-    atkSpd: 0.96, speed: 248, range: 86, armor: 0.16, mr: 0.10, dashDist: 155, basicType: "phys",
+    atkSpd: 0.96, speed: 211, range: 86, armor: 0.16, mr: 0.10, dashDist: 155, basicType: "phys",
     passive: { name: "連斬劍意", icon: "⚔️", desc: "施放任意技能後 4 秒內，下次普攻命中回復 20 + 0.20 攻擊力生命（受重傷影響），並使 Q 冷卻減少 0.8 秒。" },
     skills: {
       q: { name: "斷空斬",   icon: "🌙", cd: 4.2, mana: 28, aim: "fan", aimRadius: 150,
@@ -101,7 +101,7 @@ var ARCHETYPES = {
   mage: {
     id: "mage", role: "遠程法師", blueName: "蒼藍秘法師", redName: "緋紅秘法師", icon: "🔮",
     hp: 615, hpGrowth: 88, mp: 430, mpGrowth: 48, ad: 36, adGrowth: 3, ap: 62, apGrowth: 9,
-    atkSpd: 0.85, speed: 240, range: 215, armor: 0.06, mr: 0.05, dashDist: 150, basicType: "magic",
+    atkSpd: 0.85, speed: 204, range: 215, armor: 0.06, mr: 0.05, dashDist: 150, basicType: "magic",
     passive: { name: "秘法共鳴", icon: "🔮", desc: "技能命中敵方英雄時（冷卻 3 秒）回復 5% 最大魔力，並獲得移速 +12%（持續 1.5 秒）。" },
     skills: {
       q: { name: "奧術飛彈", icon: "🔮", cd: 4.6, mana: 46, aim: "line", aimLength: 415,
@@ -118,7 +118,7 @@ var ARCHETYPES = {
     // 任務九：前排承傷/開戰控制（Q 改緩速、W/R 維持既有護盾回復結構）
     id: "tank", role: "坦克輔助", blueName: "蒼藍守護者", redName: "緋紅守護者", icon: "🛡️",
     hp: 1040, hpGrowth: 142, mp: 330, mpGrowth: 34, ad: 55, adGrowth: 6.2, ap: 30, apGrowth: 4,
-    atkSpd: 0.88, speed: 244, range: 80, armor: 0.22, mr: 0.18, dashDist: 140, basicType: "phys",
+    atkSpd: 0.88, speed: 207, range: 80, armor: 0.22, mr: 0.18, dashDist: 140, basicType: "phys",
     passive: { name: "堅毅護壁", icon: "🛡️", desc: "受到敵方英雄傷害時（冷卻 14 秒）立即獲得最大生命 8% 的護盾，持續 3 秒。" },
     skills: {
       q: { name: "盾擊",     icon: "🛡️", cd: 4.5,   mana: 35, aim: "fan", aimRadius: 140,
@@ -134,13 +134,13 @@ var ARCHETYPES = {
   assassin: {
     id: "assassin", role: "機動刺客", blueName: "蒼藍影刃", redName: "緋紅影刃", icon: "🥷",
     hp: 700, hpGrowth: 96, mp: 290, mpGrowth: 32, ad: 70, adGrowth: 9.5, ap: 0, apGrowth: 0,
-    atkSpd: 1.02, speed: 258, range: 84, armor: 0.08, mr: 0.06, dashDist: 160, basicType: "phys",
+    atkSpd: 1.02, speed: 219, range: 84, armor: 0.08, mr: 0.06, dashDist: 195, basicType: "phys",
     passive: { name: "暗影獵殺", icon: "🥷", desc: "對生命低於 40% 的敵方英雄造成的所有傷害 +12%；擊殺敵方英雄獲得移速 +25%（持續 2 秒）。" },
     skills: {
       q: { name: "影襲飛刃", icon: "🔪", cd: 4.5, mana: 32, aim: "line", aimLength: 355,
            desc: "朝瞄準方向擲出高速飛刃，物理傷害並緩速 25%（1.2 秒）。" },
       w: { name: "幽影步",   icon: "💨", cd: 7.5, mana: 35, aim: "dash",
-           desc: "朝瞄準方向突進（約 160 距離），下一次普攻 1.35 倍，並短暫加速（移速 +20%，1.2 秒）。" },
+           desc: "朝瞄準方向突進（約 195 距離），下一次普攻 1.35 倍，並短暫加速（移速 +32%，1.5 秒）。" },
       e: { name: "旋刃割喉", icon: "⚔️", cd: 7.0, mana: 35, aim: "fan", aimRadius: 132,
            desc: "扇形爆發斬擊，對低於 35% 血量目標額外造成 30% 傷害。" },
       r: { name: "滅影終曲", icon: "🌑", cd: 36,  mana: 85, aim: "area", aimRadius: 120, castRange: 215,
@@ -155,7 +155,7 @@ var ARCHETYPES = {
     // 任務二十四：E 矩形 205x116 -> 136x112（長縮短 1/3、寬幾乎不變），傷害/暈眩/前搖不變
     id: "kong", role: "戰士/坦克", blueName: "蒼藍森喜鋼", redName: "緋紅森喜鋼", icon: "🦍",
     hp: 940, hpGrowth: 128, mp: 300, mpGrowth: 34, ad: 68, adGrowth: 8.5, ap: 0, apGrowth: 0,
-    atkSpd: 0.90, speed: 242, range: 68, armor: 0.18, mr: 0.12, dashDist: 108, basicType: "phys",
+    atkSpd: 0.90, speed: 206, range: 68, armor: 0.18, mr: 0.12, dashDist: 108, basicType: "phys",
     passive: { name: "鋼鐵蠻力", icon: "🦍", desc: "已損失生命每 10% 獲得物理減傷 2.5%，最高 20%（與 Q 蓄力減傷乘算疊加）。" },
     skills: {
       q: { name: "重拳蓄力", icon: "✊", cd: 6.0, mana: 35, aim: "self", aimRadius: 140,
@@ -174,7 +174,7 @@ var ARCHETYPES = {
     // R 桃子強化；E 群盾＋中毒反傷。普攻為法術彈（吃法強）
     id: "peach", role: "輔助", blueName: "蒼藍碧姬公主", redName: "緋紅碧姬公主", icon: "👑",
     hp: 660, hpGrowth: 80, mp: 340, mpGrowth: 32, ad: 42, adGrowth: 3.2, ap: 58, apGrowth: 8.5,
-    atkSpd: 0.88, speed: 240, range: 195, armor: 0.08, mr: 0.08, dashDist: 165, basicType: "magic",
+    atkSpd: 0.88, speed: 204, range: 195, armor: 0.08, mr: 0.08, dashDist: 165, basicType: "magic",
     passive: { name: "皇室庇護", icon: "👑", desc: "以技能對敵方施加緩速/擊退/暈眩/睡眠，或治療/護盾友方時觸發（冷卻 4.5 秒，同一次技能最多觸發 1 次）：自身與周圍 260 內 1 名血量比例最低的友方（優先英雄，其次小兵）獲得 38 + 0.22 法術強度護盾（2.5 秒，與其他護盾取較大值不疊加），並回復 12 魔力。" },
     skills: {
       q: { name: "白蘿蔔", icon: "🤍", cd: 5.0, mana: 35, aim: "line", aimLength: 420,
@@ -194,7 +194,7 @@ var ARCHETYPES = {
     // 普攻為法術彈（吃法強，basicDamageOf 同 mage/peach 公式）
     id: "samus", role: "法師", blueName: "蒼藍薩姆斯", redName: "緋紅薩姆斯", icon: "🔫",
     hp: 640, hpGrowth: 78, mp: 320, mpGrowth: 30, ad: 52, adGrowth: 3.8, ap: 60, apGrowth: 9.0,
-    atkSpd: 0.92, speed: 242, range: 205, armor: 0.06, mr: 0.06, dashDist: 175, basicType: "magic",
+    atkSpd: 0.92, speed: 206, range: 205, armor: 0.06, mr: 0.06, dashDist: 175, basicType: "magic",
     passive: { name: "能量過載", icon: "🔫", desc: "技能命中敵方英雄時觸發（冷卻 3.5 秒）：獲得強化普攻（4 秒），下次普攻命中敵方單位附加 20 + 0.25 法術強度魔法傷害，且目標非建築時縮短 Q 冷卻 0.8 秒（打建築附加傷害照常、不減冷卻）。" },
     skills: {
       q: { name: "蓄能射擊", icon: "🔵", cd: 6.0, mana: 35, aim: "line", aimLength: 440,   // 任務三十 Q 距離 520->440
@@ -209,10 +209,10 @@ var ARCHETYPES = {
   },
   fox: {
     // 任務三十二第九英雄：射手（烈焰橘 #fb923c／星際青 #38bdf8）；
-    // Q 三連普攻、W 幻影突進、E 反射罩、R 三波推進轟炸（任務三十三移除戰機），普攻為物理雷射
+    // Q 三連普攻、W 幻影突進、E 反射罩、R 全矩形五波轟炸（任務三十三移除戰機、三十四改 5 波），普攻為物理雷射
     id: "fox", role: "射手", blueName: "蒼藍火狐", redName: "緋紅火狐", icon: "🦊",
     hp: 650, hpGrowth: 78, mp: 260, mpGrowth: 24, ad: 60, adGrowth: 8.8, ap: 0, apGrowth: 0,
-    atkSpd: 1.08, speed: 250, range: 195, armor: 0.06, mr: 0.06, dashDist: 185, basicType: "phys",
+    atkSpd: 1.08, speed: 213, range: 195, armor: 0.06, mr: 0.06, dashDist: 185, basicType: "phys",
     passive: { name: "光速連攜", icon: "🦊", desc: "施放任一主動技能（Q/W/E/R）後開啟 3 秒連攜視窗；視窗內下次普攻命中敵方單位時（內建冷卻 2 秒），消耗視窗並使 Q/W/E 當前冷卻各減少 0.5 秒，同時移速 +12%（持續 1.5 秒）。死亡時重置。" },
     skills: {
       q: { name: "雷射三連", icon: "⚡", cd: 4.5, mana: 25, aim: "self", aimRadius: 195,
@@ -221,8 +221,8 @@ var ARCHETYPES = {
            desc: "朝指定方向極速幻影突進 185（約 0.09 秒，留下青藍殘影），受世界邊界與建築碰撞阻擋；路徑上碰觸到的非建築、非飛行敵方單位受到 55 + 0.55 攻擊力物理傷害（隨技能等級提升，每位敵人單次突進只結算一次）。" },
       e: { name: "反射罩", icon: "🛡️", cd: 10.5, mana: 40, aim: "self", aimRadius: 90,
            desc: "展開旋轉六角反射罩 2.5 秒，立即獲得 70 + 0.70 攻擊力護盾（隨技能等級提升）；持續期間移速 +25%、攻速 +30%。" },
-      r: { name: "阿爾溫號三波轟炸", icon: "💥", cd: 50.0, mana: 100, aim: "line", aimLength: 460, aimWidth: 120,
-           desc: "朝指定方向長 460、寬 120 的矩形區域在 3 秒內由近到遠三波轟炸（無戰機本體）：第 1 波 0.2 秒炸近端 0–170、第 2 波 1.2 秒炸中段 145–315、第 3 波 2.2 秒炸遠端 290–460（每段長 170、寬 120、微幅重疊），每波對該段內敵方單位造成 70 + 0.57 攻擊力物理傷害（隨技能等級提升；3 波全吃約 210 + 1.71 攻擊力）並緩速 30%（1.2 秒）；每波轟炸前顯示該段預警框與落彈軌跡，期間可自由移動與普攻。" }
+      r: { name: "阿爾溫號五波轟炸", icon: "💥", cd: 50.0, mana: 100, aim: "line", aimLength: 460, aimWidth: 120,
+           desc: "朝指定方向長 460、寬 120 的全矩形區域在 3 秒內五波轟炸（無戰機本體）：於 0.2/0.8/1.4/2.0/2.6 秒各轟炸整個矩形一次，每波對矩形內敵方單位造成 42 + 0.342 攻擊力物理傷害（隨技能等級提升；5 波全吃約 210 + 1.71 攻擊力）並刷新緩速 30%（1.2 秒）；每波轟炸前顯示全矩形預警框與落彈軌跡，期間可自由移動與普攻。" }
     }
   },
   sheik: {
@@ -230,17 +230,17 @@ var ARCHETYPES = {
     // Q 飛針疊印、W 瞬身踢引爆、E 煙霧隱匿、R 影舞瞬殺，普攻近戰影刃（range 115）
     id: "sheik", role: "刺客", blueName: "蒼藍希克", redName: "緋紅希克", icon: "🥷",
     hp: 675, hpGrowth: 82, mp: 280, mpGrowth: 26, ad: 64, adGrowth: 9.2, ap: 20, apGrowth: 3.0,
-    atkSpd: 1.12, speed: 256, range: 115, armor: 0.08, mr: 0.07, dashDist: 190, basicType: "phys",
-    passive: { name: "影針印記", icon: "🥷", desc: "Q 飛針命中敵方單位（英雄/小兵/野怪）疊加 1 層影針印記（上限 4 層、持續 4.5 秒、命中刷新；單次 Q 對同一目標最多疊 2 層）。普攻、W 或 R 命中帶印記的敵方單位時引爆全部層數：每層造成 22 + 0.24 攻擊力額外魔法傷害（隨 Q 等級提升）；4 層滿印引爆另附目標已損失生命 12% 真實傷害（對非英雄上限 220、對英雄完整生效）。引爆後移速 +25%（持續 1.5 秒）。死亡時印記重置。" },
+    atkSpd: 1.12, speed: 218, range: 115, armor: 0.08, mr: 0.07, dashDist: 235, basicType: "phys",
+    passive: { name: "影針印記", icon: "🥷", desc: "Q 飛針命中敵方單位（英雄/小兵/野怪）疊加 1 層影針印記（上限 4 層、持續 4.5 秒、命中刷新；單次 Q 對同一目標最多疊 2 層）。普攻、W 或 R 命中帶印記的敵方單位時引爆全部層數：每層造成 22 + 0.24 攻擊力額外魔法傷害（隨 Q 等級提升）；滿 4 層引爆額外多 1 倍層數加成（即 5 倍單層魔法傷害，不附百分比真實傷害；W 只引爆基礎層數、不吃滿層加成，R 最後一斬引爆倍率 1.35 倍）。引爆後移速 +25%（持續 1.5 秒）。死亡時印記重置。" },
     skills: {
-      q: { name: "飛針連射", icon: "🪡", cd: 4.0, mana: 25, aim: "line", aimLength: 420,
-           desc: "朝指定方向間隔 0.06 秒連射 3 枚飛針（微扇角、最遠 420），施放期間可自由移動並接後續技能/普攻；每針造成 24 + 0.28 攻擊力物理傷害（隨技能等級提升；3 針全中約 72 + 0.84 攻擊力），命中敵方單位疊加 1 層影針印記（單次 Q 對同一目標最多疊 2 層）。" },
-      w: { name: "瞬身踢", icon: "🦶", cd: 7.5, mana: 40, aim: "line", aimLength: 190,
-           desc: "朝指定方向高速瞬身突進 190（約 0.11 秒，受世界邊界與建築碰撞阻擋）；路徑與終點碰觸到的敵方單位受到 75 + 0.78 攻擊力物理傷害（隨技能等級提升，每位敵人單次突進只結算一次），並引爆其身上的影針印記。" },
-      e: { name: "煙霧隱匿", icon: "🌫️", cd: 11.0, mana: 45, aim: "self", aimRadius: 150,
-           desc: "在當前位置生成半徑 150 的暗影煙霧區，持續 3 秒；希克處於煙霧內時移速 +22%、受到的傷害減免 25%（真實傷害與泉水雷射除外），方便打完一套進煙霧拉扯等冷卻。" },
-      r: { name: "影舞瞬殺", icon: "⚔️", cd: 48.0, mana: 95, aim: "line", aimLength: 260,
-           desc: "朝指定方向高速突刺最遠 260（優先衝向範圍內敵方英雄，其次其他敵方單位；受建築碰撞阻擋），在 0.32 秒內發動 3 次疾風斬擊，每斬造成 68 + 0.65 攻擊力物理傷害（隨技能等級提升；3 斬合計約 204 + 1.95 攻擊力），最後一斬引爆目標身上的影針印記。" }
+      q: { name: "飛針連射", icon: "🪡", cd: 2.6, mana: 25, aim: "line", aimLength: 340,
+           desc: "朝指定方向間隔 0.06 秒連射 3 枚飛針（微扇角、最遠 340），施放期間可自由移動並接後續技能/普攻；每針造成 24 + 0.28 攻擊力物理傷害（隨技能等級提升；3 針全中約 72 + 0.84 攻擊力），命中敵方單位疊加 1 層影針印記（單次 Q 對同一目標最多疊 2 層）。冷卻 2.6 秒，可在印記 4.5 秒內銜接下一輪疊層。" },
+      w: { name: "瞬身踢", icon: "🦶", cd: 7.5, mana: 40, aim: "line", aimLength: 235,
+           desc: "朝指定方向高速瞬身突進 235（約 0.11 秒，受世界邊界與建築碰撞阻擋）；路徑與終點碰觸到的敵方單位受到 52 + 0.55 攻擊力物理傷害（隨技能等級提升，每位敵人單次突進只結算一次），並引爆其身上影針印記的基礎層數（不吃滿 4 層額外加成）。" },
+      e: { name: "煙霧隱匿", icon: "🌫️", cd: 11.0, mana: 45, aim: "self", aimRadius: 160,
+           desc: "在當前位置生成半徑 160 的暗影煙霧區，持續 3.2 秒；希克在煙內且未現形時隱匿，敵方英雄與防禦塔/主堡無法以普攻或指向技鎖定，但範圍技、直線投射物與流彈仍可命中；主動普攻或施放技能會現形 0.75 秒，之後仍在煙內則重新隱匿。煙內移速 +14%、受到的傷害減免 12%（真實傷害與泉水雷射除外）。" },
+      r: { name: "影舞瞬殺", icon: "⚔️", cd: 48.0, mana: 95, aim: "line", aimLength: 290,
+           desc: "朝指定方向高速突刺最遠 290（優先衝向範圍內敵方英雄，其次其他敵方單位；受建築碰撞阻擋），在 0.32 秒內發動 3 次疾風斬擊，每斬造成 85 + 0.82 攻擊力物理傷害（隨技能等級提升；3 斬合計約 255 + 2.46 攻擊力），最後一斬以 1.35 倍引爆目標身上的影針印記。" }
     }
   }
 };
@@ -268,6 +268,6 @@ var SKILL_TAGS = {
   kong: { q: "蓄力", w: "位移", e: "暈眩", r: "支援" },
   peach: { q: "治療", w: "控制", e: "護盾", r: "控制" },   // 任務二十六碧姬公主
   samus: { q: "蓄能", w: "位移", e: "追蹤", r: "雷射" },   // 任務二十八薩姆斯
-  fox: { q: "三連", w: "幻影", e: "護盾", r: "轟炸" },   // 任務三十二火狐；任務三十三 R 改三波轟炸
+  fox: { q: "三連", w: "幻影", e: "護盾", r: "轟炸" },   // 任務三十二火狐；任務三十四 R 全矩形五波轟炸
   sheik: { q: "疊印", w: "引爆", e: "煙霧", r: "斬殺" }   // 任務三十三希克
 };

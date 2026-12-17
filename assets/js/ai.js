@@ -22,14 +22,14 @@ function updateMinion(m, dt) {
   var pushSign = teamPushSign(m.team);   // 任務十四：沿 s 軸推向敵方
   var target = null;
 
-  if (m.aggroTarget && m.aggroTarget.alive && !isKongFlying(m.aggroTarget) && G.time < m.aggroUntil && dist(m, m.aggroTarget) < 420)
+  if (m.aggroTarget && m.aggroTarget.alive && !isKongFlying(m.aggroTarget) && !sheikIsStealthed(m.aggroTarget) && G.time < m.aggroUntil && dist(m, m.aggroTarget) < 420)   // 任務三十四：小兵不鎖隱匿
     target = m.aggroTarget;
   else {
     m.aggroTarget = null;
     // 先打附近敵方小兵；敵方英雄很近時才打英雄
     target = nearestEnemyUnit(m, 265, false);
     if (!target) {
-      var foeHero = G.heroes.filter(function (h) { return h.alive && h.team !== m.team && !isKongFlying(h); })[0];
+      var foeHero = G.heroes.filter(function (h) { return h.alive && h.team !== m.team && !isKongFlying(h) && !sheikIsStealthed(h); })[0];
       if (foeHero && dist(m, foeHero) < 190) target = foeHero;
     }
     if (!target) target = frontStructure(enemyOf(m.team));
@@ -137,6 +137,18 @@ function updateAI(h, dt) {
   if (!h.alive) return;
   if ((h.skillPoints || 0) > 0) aiSpendSkillPoints(h);   // 任務二十：有點先點（未學技能 castSkill 亦會擋）
   var ai = h.ai, player = G.player;
+  /* 任務三十四 AI 隱匿應對：玩家希克煙內隱匿時，AI 不取得精確座標，
+     只用隱匿前最後已知位置移動/範圍技覆蓋，不貼身普攻精確鎖定。
+     knownPlayer 在可見時即玩家本體座標、隱匿時凍結為 lastKnown。 */
+  var playerStealthed = !!(player.alive && typeof sheikIsStealthed === "function" &&
+    sheikIsStealthed(player));
+  if (player.alive && !playerStealthed) {
+    ai.lastKnownX = player.x; ai.lastKnownY = player.y; ai.lastKnownAt = G.time;
+  }
+  var knownPlayer = {
+    x: playerStealthed && isFinite(ai.lastKnownX) ? ai.lastKnownX : player.x,
+    y: playerStealthed && isFinite(ai.lastKnownY) ? ai.lastKnownY : player.y
+  };
   // 任務十 AI 森喜鋼：Q 短蓄力約 0.4s 自動放開（任何路徑開始蓄力皆由此收尾，
   // 避免打野/清波 castSkill('q') 後無人放開而永久鎖移動）
   if (h.archetype === "kong" && h.kongChargingQ) {
@@ -148,8 +160,8 @@ function updateAI(h, dt) {
   if (h.archetype === "samus" && h.samusChargingQ) {
     if (!ai.samusReleaseAt) ai.samusReleaseAt = G.time + 0.7;
     if (G.time >= ai.samusReleaseAt) {
-      var relAng = (player.alive && dist(h, player) <= 440)
-        ? Math.atan2(player.y - h.y, player.x - h.x) +
+      var relAng = (player.alive && dist(h, knownPlayer) <= 440)
+        ? Math.atan2(knownPlayer.y - h.y, knownPlayer.x - h.x) +
           (Math.random() * 2 - 1) * G.diff.aimErr
         : null;
       samusReleaseCharge(h, relAng);
@@ -162,7 +174,7 @@ function updateAI(h, dt) {
   if (h.samusBeam) {
     h.moving = false;
     if (player.alive)
-      h.samusBeam.targetAngle = Math.atan2(player.y - h.y, player.x - h.x);
+      h.samusBeam.targetAngle = Math.atan2(knownPlayer.y - h.y, knownPlayer.x - h.x);   // 隱匿時只掃最後位置
     return;
   }
   if (G.training && G.train.aiMode !== "normal") { h.moving = false; return; }  // 木樁/關閉
@@ -186,18 +198,18 @@ function updateAI(h, dt) {
   var pushSign = teamPushSign(h.team);   // 沿 s 軸推向敵方（紅 -1 / 藍 +1）
   var aiRange = heroStats(h).range;
   var pHpRatio = player.maxHp > 0 ? player.hp / player.maxHp : 1;
-  var distToPlayer = player.alive ? dist(h, player) : 1e9;
+  var distToPlayer = player.alive ? dist(h, knownPlayer) : 1e9;   // 任務三十四：隱匿時為最後位置距離
   var execTh = G.diffKey === "easy" ? { p: 0.12, me: 0.55 }
              : G.diffKey === "hard" ? { p: 0.30, me: 0.30 } : { p: 0.22, me: 0.38 };
   /* 任務十二 AI 泉水絕對禁區（最高優先）：玩家在敵泉水禁區（215）內時，
      含 canExecute 任何難度一律放棄追擊/不打玩家，改推線拆主堡（下方目標夾制 tx>=335） */
   var playerInFountainBan = player.alive &&
-    distXY(player.x, player.y, enemyFountain.x, enemyFountain.y) < FOUNTAIN_BAN_R;
-  var canExecute = !playerInFountainBan && player.alive && pHpRatio < execTh.p &&
+    distXY(knownPlayer.x, knownPlayer.y, enemyFountain.x, enemyFountain.y) < FOUNTAIN_BAN_R;
+  var canExecute = !playerStealthed && !playerInFountainBan && player.alive && pHpRatio < execTh.p &&
     distToPlayer < aiRange + 45 && hpRatio > execTh.me;
   /* 任務九：斬殺意圖（血量條件成立但尚未進斬殺距離）——允許接近塔下殘血玩家，
      否則無兵退回邏輯會讓 AI 永遠走不到 canExecute 距離；進距離後 canExecute 接手 */
-  var execIntent = !playerInFountainBan && player.alive && pHpRatio < execTh.p && hpRatio > execTh.me;
+  var execIntent = !playerStealthed && !playerInFountainBan && player.alive && pHpRatio < execTh.p && hpRatio > execTh.me;
   // 任務十二：規則 A 對塔與主堡皆適用（被鎖定且非斬殺 → 撤出射程+52 等兵線）
   var towerRetreat = !!(threat && threat.isTargetingMe && !canExecute && !execIntent);
   // 任務七/十二：noHeroAggro 只在被建築鎖定、實際站位已進射程（dist<range+4）且無兵線坦、
@@ -304,7 +316,7 @@ function updateAI(h, dt) {
     } else if ((hpRatio < retreatAt && !execIntent) || (stackDanger && hpRatio < 0.78)) {   // 任務七/九：斬殺機會不進撤退
       ai.state = "retreat";
       var dashKey = (arch === "assassin" || arch === "kong" || arch === "samus" || arch === "fox" || arch === "sheik") ? "w" : "e";   // 刺客/森喜鋼/薩姆斯/火狐/希克位移鍵是 W
-      if (h.cds[dashKey] <= 0 && h.mp >= skillDef(h, dashKey).mana && player.alive && dist(h, player) < 340)
+      if (h.cds[dashKey] <= 0 && h.mp >= skillDef(h, dashKey).mana && player.alive && dist(h, knownPlayer) < 340)
         castSkill(h, dashKey, { angle: Math.atan2(myFountain.y - h.y, myFountain.x - h.x), x: myFountain.x, y: myFountain.y });
       // 任務九：遊俠 W 改破甲箭（進攻標記），撤退不亂丟；劍士 W 護盾/坦克 W 回復/法師 W 新星維持
       // 任務二十六：碧姬撤退開 E 群盾（W 是朝前衝撞，不朝玩家丟）；
@@ -312,12 +324,12 @@ function updateAI(h, dt) {
       if ((arch === "peach" || arch === "fox" || arch === "sheik") && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)   // 希克撤退開煙霧
         castSkill(h, "e", { angle: h.facing, x: h.x, y: h.y });
       if (arch !== "assassin" && arch !== "ranged" && arch !== "kong" && arch !== "peach" && arch !== "samus" && arch !== "fox" && arch !== "sheik" && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana &&
-          ((player.alive && dist(h, player) < 230) || nearestEnemyUnit(h, 200, false) || arch === "tank"))
-        castSkill(h, "w", { angle: Math.atan2(player.y - h.y, player.x - h.x), x: player.x, y: player.y });
+          ((player.alive && dist(h, knownPlayer) < 230) || nearestEnemyUnit(h, 200, false) || arch === "tank"))
+        castSkill(h, "w", { angle: Math.atan2(knownPlayer.y - h.y, knownPlayer.x - h.x), x: knownPlayer.x, y: knownPlayer.y });
     } else if (ai.state === "jungle") {
       var mon0 = G.monster;
       if (!mon0 || !mon0.alive || hpRatio < 0.45 ||
-          (player.alive && dist(player, mon0) < 320 && hpRatio < 0.72) ||
+          (player.alive && dist(knownPlayer, mon0) < 320 && hpRatio < 0.72) ||
           G.minions.some(function (m) { return m.alive && m.team === "blue" && myTower && dist(m, myTower) < 340; }))
         ai.state = "push";
     } else {
@@ -327,7 +339,7 @@ function updateAI(h, dt) {
       var waveSafe = !G.minions.some(function (m) {
         return m.alive && m.team === "blue" && myTower && dist(m, myTower) < 360;
       });
-      var playerAway = !player.alive || dist(player, mon) > 420 ||
+      var playerAway = !player.alive || dist(knownPlayer, mon) > 420 ||
         (player.hp / player.maxHp < hpRatio - 0.25);
       if (mon && mon.alive && hpRatio > 0.62 && h.level >= 3 && waveSafe && playerAway &&
           dist(h, mon) < 980 && G.time > 55 && Math.random() < 0.6)
@@ -361,18 +373,19 @@ function updateAI(h, dt) {
         if (!front || (pushSign > 0 ? ms > frontS : ms < frontS)) { front = m; frontS = ms; }
       });
       var engageRange = (arch === "mage" || arch === "samus") ? 540 : (meleeLike ? 540 : (arch === "peach" ? 500 : 450));
-      var playerNear = player.alive && dist(h, player) < engageRange;
+      var playerNear = player.alive && dist(h, knownPlayer) < engageRange;
       // 敵方兵線壓到自家前線建築附近 = 需守塔；否則血量足時應前壓對線而非龜塔
       var enemyPressure = !!(myTower && G.minions.some(function (m) {
         return m.alive && m.team === "blue" && dist(m, myTower) < 430;
       }));
       if (playerNear && !playerInFountainBan && (hpRatio > 0.4 || execIntent)) {   // 玩家在泉水禁區不追擊，落入下方推線/拆建築
         // 交戰距離依定位：法師最遠、射手次之、近戰/坦克貼身
-        var away = Math.atan2(h.y - player.y, h.x - player.x);
+        var away = Math.atan2(h.y - knownPlayer.y, h.x - knownPlayer.x);
         var want = arch === "mage" ? 248 : (arch === "samus" ? 235 : (arch === "ranged" ? 188 : (arch === "fox" ? 185 : (arch === "peach" ? 212 : (arch === "sheik" ? 78 : (arch === "tank" ? 68 : 62))))));   // 希克 range 115 貼身穿插普攻
-        var strafeAmt = meleeLike ? 18 : 55;
-        ai.tx = player.x + Math.cos(away) * want + Math.cos(away + Math.PI / 2) * ai.strafeDir * strafeAmt;
-        ai.ty = player.y + Math.sin(away) * want + Math.sin(away + Math.PI / 2) * ai.strafeDir * strafeAmt;
+        if (playerStealthed) want = Math.max(want, 175);   // 任務三十四：只靠近最後位置外圍，不貼身追蹤
+        var strafeAmt = playerStealthed ? 85 : (meleeLike ? 18 : 55);
+        ai.tx = knownPlayer.x + Math.cos(away) * want + Math.cos(away + Math.PI / 2) * ai.strafeDir * strafeAmt;
+        ai.ty = knownPlayer.y + Math.sin(away) * want + Math.sin(away + Math.PI / 2) * ai.strafeDir * strafeAmt;
         // 任務十四：交戰/風箏退後為 2D 向量（已確認非純 X），法線偏移夾制改 d ±250
         var ec = toLaneCoord(ai.tx, ai.ty);
         var ep = lanePoint(ec.s, clamp(ec.d, -250, 250));
@@ -449,14 +462,16 @@ function updateAI(h, dt) {
 
     // 施放技能（依定位）
     if (ai.state === "push" && player.alive) {
-      var dP = dist(h, player);
+      var dP = dist(h, knownPlayer);   // 任務三十四：隱匿時技能只朝最後位置範圍覆蓋
       var err = function () { return (Math.random() * 2 - 1) * G.diff.aimErr; };
       var aimAtPlayer = function () {
-        var a = Math.atan2(player.y - h.y, player.x - h.x) + err();
-        return { angle: a, x: player.x + (Math.random() * 70 - 35), y: player.y + (Math.random() * 70 - 35) };
+        var a = Math.atan2(knownPlayer.y - h.y, knownPlayer.x - h.x) + err();
+        var spread = playerStealthed ? 120 : 70;   // 隱匿時落點誤差放大，不精確鎖定
+        return { angle: a, x: knownPlayer.x + (Math.random() * spread - spread / 2),
+                 y: knownPlayer.y + (Math.random() * spread - spread / 2) };
       };
       var towerDanger = foeTower &&
-        dist(player, foeTower) < structureRange(foeTower) + 33 &&
+        dist(knownPlayer, foeTower) < structureRange(foeTower) + 33 &&
         !G.minions.some(function (m) { return m.alive && m.team === "red" && dist(m, foeTower) <= structureRange(foeTower) + 30; });
       if (!noHeroAggro && arch === "melee") {
         // 任務九連段：E 突進附標記+強化 → Q 定身消耗 → W 震地續標記/護盾 → R 對控制中目標收尾
@@ -484,11 +499,11 @@ function updateAI(h, dt) {
         if (dP < 340 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.85)
           castSkill(h, "w", aimAtPlayer());
         if (dP < 150 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && Math.random() < 0.8)
-          castSkill(h, "e", { angle: Math.atan2(h.y - player.y, h.x - player.x), x: h.x, y: h.y });
+          castSkill(h, "e", { angle: Math.atan2(h.y - knownPlayer.y, h.x - knownPlayer.x), x: h.x, y: h.y });
       } else if (!noHeroAggro && arch === "mage") {
         // 法師：保持距離丟技能，被貼身閃現拉開
         if (dP < ARCHETYPES.mage.range && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
-          castSkill(h, "e", { angle: Math.atan2(h.y - player.y, h.x - player.x), x: h.x, y: h.y });
+          castSkill(h, "e", { angle: Math.atan2(h.y - knownPlayer.y, h.x - knownPlayer.x), x: h.x, y: h.y });
         else if (dP < 420 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
             (player.hp / player.maxHp < 0.6 || (dP < 270 && hpRatio > 0.55)))
           castSkill(h, "r", aimAtPlayer());
@@ -503,7 +518,7 @@ function updateAI(h, dt) {
           castSkill(h, "r", aimAtPlayer());
         else if (dP < 132 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
           castSkill(h, "e", aimAtPlayer());
-        if (dP > 180 && dP < 360 && hpRatio > 0.45 && !towerDanger &&
+        if (dP > 190 && dP < 390 && hpRatio > 0.45 && !towerDanger &&   // 任務三十四 W 195 切入
             h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.8)
           castSkill(h, "w", aimAtPlayer());
         else if (dP < 355 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.85)
@@ -556,7 +571,7 @@ function updateAI(h, dt) {
         // E 敵 <=380 追蹤導彈（任務三十同步 Q/E 距離縮短）
         if (dP <= 165 && (hpRatio < 0.65 || dP <= 110) &&
             h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
-          castSkill(h, "w", { angle: Math.atan2(h.y - player.y, h.x - player.x), x: h.x, y: h.y });
+          castSkill(h, "w", { angle: Math.atan2(h.y - knownPlayer.y, h.x - knownPlayer.x), x: h.x, y: h.y });
         else if (dP <= 390 && dP > 140 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana)
           castSkill(h, "r", aimAtPlayer());
         else if (dP <= 410 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
@@ -572,38 +587,38 @@ function updateAI(h, dt) {
             h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && Math.random() < 0.85)
           castSkill(h, "e", aimAtPlayer());
       } else if (!noHeroAggro && arch === "fox") {
-        // 火狐（任務三十二；三十三 R 改三波轟炸）：W 敵 <=170 低血幻影脫離、
-        // 殘血追擊 110-185 切入；R 前方 420 敵英雄三波轟炸（近段先炸）；
+        // 火狐（任務三十二；三十四 R 全矩形五波）：W 敵 <=170 低血幻影脫離、
+        // 殘血追擊 110-185 切入；R 前方 460 敵英雄五波全矩形轟炸；
         // Q 交戰距離三連；E 交戰 <=260 貼身開反射罩
         if (dP <= 170 && hpRatio < 0.55 &&
             h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
-          castSkill(h, "w", { angle: Math.atan2(h.y - player.y, h.x - player.x), x: h.x, y: h.y });
+          castSkill(h, "w", { angle: Math.atan2(h.y - knownPlayer.y, h.x - knownPlayer.x), x: h.x, y: h.y });
         else if (dP >= 110 && dP <= 185 && player.hp / player.maxHp < 0.35 &&
                  hpRatio > 0.45 && !towerDanger &&
                  h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
           castSkill(h, "w", aimAtPlayer());
-        else if (dP <= 420 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana)
+        else if (dP <= 460 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana)
           castSkill(h, "r", aimAtPlayer());
         else if (dP <= 270 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana)
           castSkill(h, "q", { angle: h.facing, x: h.x, y: h.y });
         if (dP <= 260 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
           castSkill(h, "e", { angle: h.facing, x: h.x, y: h.y });
       } else if (!noHeroAggro && arch === "sheik") {
-        // 希克（任務三十三）：Q 疊印記；敵血 <65% 或印記 >=2 時 W 突進/
-        // 普攻/R 引爆收割；血 <45% 或技能冷卻中 E 煙霧拉扯撤退
+        // 希克（任務三十四）：Q <=320 疊印記；敵血 <65% 或印記 >=2 時
+        // W 235 突進/普攻/R 290 引爆收割；血 <45% 或冷卻中 E 煙霧隱匿
         var sheikStacks = sheikMarkStacks(h, player);
         var sheikExec = player.hp / player.maxHp < 0.65 || sheikStacks >= 2;
         if (hpRatio < 0.45 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
           castSkill(h, "e", { angle: h.facing, x: h.x, y: h.y });
-        else if (dP <= 260 && sheikExec && h.cds.r <= 0 &&
+        else if (dP <= 290 && sheikExec && h.cds.r <= 0 &&
                  h.mp >= skillDef(h,'r').mana &&
                  (sheikStacks >= 2 || player.hp / player.maxHp < 0.45))
           castSkill(h, "r", aimAtPlayer());
-        else if (dP > 100 && dP <= 300 && sheikExec && !towerDanger &&
+        else if (dP > 100 && dP <= 330 && sheikExec && !towerDanger &&
                  h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
           castSkill(h, "w", aimAtPlayer());
-        if (dP <= 400 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
-            Math.random() < 0.9)
+        if (dP <= 320 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
+            Math.random() < 0.9)   // 任務三十四 Q 射程 340、AI <=320
           castSkill(h, "q", aimAtPlayer());
         if (dP <= 210 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana &&
             (hpRatio < 0.6 || (h.cds.q > 1 && h.cds.w > 1 && sheikStacks === 0)))
@@ -634,7 +649,7 @@ function updateAI(h, dt) {
             arch === "samus")
           ai.samusReleaseAt = G.time + 0.6;   // 任務二十八：清波蓄能 0.6s 放開
       }
-      // 任務三十二火狐清兵/點塔（三十三 R 三波轟炸）：整波兵（420 內 >=4）R 朝兵群中心轟炸；
+      // 任務三十二火狐清兵/點塔（三十四 R 五波全矩形）：整波兵（420 內 >=4）R 朝兵群中心轟炸；
       // 有兵線坦塔且在普攻射程內時 Q 三連點塔（清兵 Q 走上方 waveNear 分支）
       if (arch === "fox" && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana && dP > 300) {
         var foxWave = G.minions.filter(function (m) {
@@ -785,7 +800,7 @@ function updateAI(h, dt) {
         var score = d - (m.hp <= basicDamageOf(h) ? 500 : 0);
         if (score < bd) { bd = score; target = m; }
       });
-      if (!noHeroAggro && player.alive && dist(h, player) - player.r <= s.range + 20 &&
+      if (!noHeroAggro && !playerStealthed && player.alive && dist(h, player) - player.r <= s.range + 20 &&   // 任務三十四：AI 不普攻鎖定隱匿
           (player.hp / player.maxHp < 0.6 || !target || Math.random() < 0.4))
         target = player;
       if (!target && foeTower && !structureInvulnerable(foeTower) &&

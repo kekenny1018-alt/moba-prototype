@@ -424,11 +424,15 @@ function updateStatusBar() {
         Math.max(p.rapidUntil || 0, p.overloadUntil || 0));
     if ((p.speedBuffUntil || 0) - now > 0.2)
       add(9, "speed", "⚡", "st-cyan", "加速", p.speedBuffUntil || 0);
-    // 任務三十三希克煙霧隱匿：自身煙霧區內顯示剩餘秒數
+    // 任務三十四希克煙霧：區分隱匿中/現形中，顯示煙霧剩餘秒數
     if (p.archetype === "sheik" && typeof sheikSmokeZone === "function") {
       var smokeZone = sheikSmokeZone(p);
-      if (smokeZone) add(8, "smoke", "🌫️", "st-cyan", "煙霧隱匿",
-                         now + Math.max(0, smokeZone.dur - smokeZone.t));
+      if (smokeZone) {
+        var stealthedNow = typeof sheikIsStealthed === "function" && sheikIsStealthed(p);
+        add(8, stealthedNow ? "smokeStealth" : "smokeReveal", "🌫️", "st-cyan",
+            stealthedNow ? "隱匿中" : "煙霧現形",
+            now + Math.max(0, smokeZone.dur - smokeZone.t));
+      }
     }
     list.sort(function (a, b) { return a.pri - b.pri; });
     list = list.slice(0, 5);
@@ -559,7 +563,7 @@ function defaultAim(key) {
   }
   // 任務十：森喜鋼 R 輕點直接空降敵方英雄位置（任務十一 castRange 2600），拖曳可改全場落點
   if (key === "r" && p.archetype === "kong" && !input.mouseActive) {
-    var foe = G.heroes.filter(function (o) { return o.alive && o.team !== p.team; })[0];
+    var foe = G.heroes.filter(function (o) { return o.alive && o.team !== p.team && !sheikIsStealthed(o); })[0];   // 任務三十四：輕點不空降隱匿精確位置
     if (foe) return { angle: Math.atan2(foe.y - p.y, foe.x - p.x), x: foe.x, y: foe.y };
   }
   // 任務十三：森喜鋼 E 輕點自動朝 200 內最近敵英雄/敵人（任務二十四搜尋 280->200，拖曳改方向、拖回中心取消）
@@ -1880,6 +1884,8 @@ window.MOBA_DEBUG = {
   sheikAddMark: sheikAddMark, sheikDetonate: sheikDetonate,
   sheikMarkStacks: sheikMarkStacks, sheikInSmoke: sheikInSmoke,
   sheikSmokeZone: sheikSmokeZone, sheikFireNeedle: sheikFireNeedle,
+  // 任務三十四新增（只增不刪）：希克草叢式隱匿/現形驗證
+  sheikIsStealthed: sheikIsStealthed, sheikReveal: sheikReveal,
   recallDur: RECALL_DUR, recoveryCd: RECOVERY_CD, flickerCd: FLICKER_CD,
   flickerDist: FLICKER_DIST, blueBuffRespawn: BLUE_BUFF_RESPAWN,
   get selectedAiHeroId() { return selectedAiHeroId; },

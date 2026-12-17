@@ -228,13 +228,15 @@ function makeHero(team, archetype, x, y, isPlayer) {
     // Q 連射佇列、W/R 突進狀態（死亡/復活重置；煙霧區存 G.aoes kind sheikSmoke）
     sheikMarks: {}, sheikQShots: 0, sheikQTimer: 0, sheikQAngle: 0,
     sheikQRm: 1, sheikQAd: 0, sheikQCounts: null, sheikDash: null, sheikRush: null,
+    stealthed: false, sheikStealthUntil: 0,   // 任務三十四：煙內隱匿/現形至 sheikStealthUntil
     sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     alive: true, respawn: 0, flash: 0,
     kills: 0, deaths: 0, goldEarned: 0, dmgDealt: 0, streak: 0,
     ai: { think: 0, state: "push", tx: x, ty: y, strafeDir: 1, strafeT: 0, buyIdx: 0,
           lastX: x, lastY: y, stuckT: 0, unstuckUntil: 0, unstuckDirY: 1,
-          edgeStuckT: 0, edgeRetreatUntil: 0, kongReleaseAt: 0, samusReleaseAt: 0 },   // 任務九塔邊緣偵測；任務十/二十八 AI 蓄力放開時間
+          edgeStuckT: 0, edgeRetreatUntil: 0, kongReleaseAt: 0, samusReleaseAt: 0,
+          lastKnownX: x, lastKnownY: y, lastKnownAt: 0 },   // 任務九塔邊緣；任務三十四 AI 只記隱匿前最後位置
     walkPhase: 0, moving: false
   };
 }
@@ -269,12 +271,12 @@ function heroStats(h) {
       // 任務三十二火狐 E 反射罩：2.5 秒內移速 +25%（與被動加速 speedBuff 疊加）
       ((h.archetype === "fox" && typeof G !== "undefined" && G &&
         G.time < (h.foxShieldUntil || 0)) ? 0.25 : 0) +
-      // 任務三十三希克 E 煙霧：自身煙霧區（G.aoes sheikSmoke）內移速 +22%
+      // 任務三十四希克 E 煙霧：自身煙霧區（G.aoes sheikSmoke）內移速 +14%（原 +22%）
       ((h.archetype === "sheik" && typeof G !== "undefined" && G && G.aoes &&
         G.aoes.some(function (a) {
           return a.kind === "sheikSmoke" && a.source === h &&
             distXY(h.x, h.y, a.x, a.y) <= a.r;
-        })) ? 0.22 : 0)) +
+        })) ? 0.14 : 0)) +
       (h.bonusSpeedFlat || 0)) *
       ((h.archetype === "kong" && h.kongChargingQ) ? 0.30 :
        ((h.archetype === "samus" && h.samusChargingQ)
@@ -331,6 +333,7 @@ function resetPassiveState(h) {
   // 任務三十三：死亡/復活重置希克印記與全部技能暫態（連射/突進/影舞不跨死亡）
   h.sheikMarks = {}; h.sheikQShots = 0; h.sheikQTimer = 0;
   h.sheikQCounts = null; h.sheikDash = null; h.sheikRush = null;
+  h.stealthed = false; h.sheikStealthUntil = 0;   // 任務三十四：死亡/復活清隱匿與現形計時
   if (h.archetype === "sheik") h.dashTime = 0;
 }
 function makeStructure(team, kind, s, order) {   // 任務十四：以沿線距離 s 生成（d=0）；任務三十碰撞 st.r 塔 40->30、主堡 52->38（視覺底座 render 維持原尺寸）
