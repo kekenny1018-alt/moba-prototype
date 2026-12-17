@@ -554,6 +554,8 @@ function defaultAim(key) {
   }
   // 任務十三：森喜鋼 E 輕點自動朝 200 內最近敵英雄/敵人（任務二十四搜尋 280->200，拖曳改方向、拖回中心取消）
   if (key === "e" && p.archetype === "kong" && !input.mouseActive) return kongEAim(p);
+  // 任務二十八：薩姆斯 Q 輕點朝 500 內最近敵方英雄、無目標朝 facing（滑鼠瞄準優先）
+  if (key === "q" && p.archetype === "samus" && !input.mouseActive) return samusQAim(p);
   if (key === "e" && input.moving)
     return { angle: input.moveAngle, x: p.x + Math.cos(input.moveAngle) * 260,
              y: p.y + Math.sin(input.moveAngle) * 260 };
@@ -613,7 +615,7 @@ function startAim(key, source, pointerId, btn, cx, cy) {
       ? toStagePoint(frect.left + frect.width / 2, frect.top + frect.height / 2)
       : toStagePoint(cx, cy);
     aiming = { key: "flicker", source: source, pointerId: pointerId, btn: btn,
-               cx: fcenter.x, cy: fcenter.y, kongCharge: false,
+               cx: fcenter.x, cy: fcenter.y, kongCharge: false, samusCharge: false,
                maxDrag: 0, cancel: false, aim: defaultAim("flicker") };
     if (btn) btn.classList.add("aiming");
     return true;
@@ -626,21 +628,42 @@ function startAim(key, source, pointerId, btn, cx, cy) {
   }
   if (isSleeping(G.player)) { skillFail(key, "睡眠中，無法施放"); return false; }
   if (G.player.peachChannelR) { skillFail(key, "吟唱中"); return false; }
+  // 任務二十八：薩姆斯雷射發射期間按住 R 拖曳轉向（不重施放、不查冷卻/魔力；
+  // targetAngle 由 updateAimDrag/鍵盤迴圈更新，轉速上限 2.2 rad/s 在戰鬥層）
+  if (key === "r" && G.player.archetype === "samus" && G.player.samusBeam) {
+    if (aiming) endAim(false);
+    var brect = btn ? btn.getBoundingClientRect() : null;
+    var bcenter = brect
+      ? toStagePoint(brect.left + brect.width / 2, brect.top + brect.height / 2)
+      : toStagePoint(cx, cy);
+    aiming = { key: "r", source: source, pointerId: pointerId, btn: btn,
+               cx: bcenter.x, cy: bcenter.y, kongCharge: false, samusCharge: false,
+               samusBeamAim: true, maxDrag: 0, cancel: false,
+               aim: { angle: G.player.samusBeam.targetAngle,
+                      x: G.player.x + Math.cos(G.player.samusBeam.targetAngle) * 560,
+                      y: G.player.y + Math.sin(G.player.samusBeam.targetAngle) * 560 } };
+    if (btn) btn.classList.add("aiming");
+    return true;
+  }
   if (aiming) endAim(false);
   // 任務十：森喜鋼 Q 按下即開始蓄力（任務十七：只扣魔力、放開才進冷卻），
   // aiming 僅追蹤放開時機；拖回中心不取消（魔力已扣，放開一律轉強化普攻）
   var kongCharge = (key === "q" && G.player.archetype === "kong");
   if (kongCharge && !kongStartCharge(G.player)) return false;
+  // 任務二十八：薩姆斯 Q 按下即開始蓄能（只扣魔力、放開才進冷卻並發射），
+  // 拖曳調整 samusChargeAngle、拖回中心不取消；輕點放開朝最近敵英雄
+  var samusCharge = (key === "q" && G.player.archetype === "samus");
+  if (samusCharge && !samusStartCharge(G.player, defaultAim(key).angle)) return false;
   var def = skillDef(G.player, key);
-  if (!kongCharge && G.player.cds[key] > 0) { skillFail(key, def.name + " 冷卻中"); return false; }
-  if (!kongCharge && G.player.mp < def.mana) { skillFail(key, "魔力不足"); return false; }
+  if (!kongCharge && !samusCharge && G.player.cds[key] > 0) { skillFail(key, def.name + " 冷卻中"); return false; }
+  if (!kongCharge && !samusCharge && G.player.mp < def.mana) { skillFail(key, "魔力不足"); return false; }
   var rect = btn ? btn.getBoundingClientRect() : null;
   var center = rect
     ? toStagePoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
     : toStagePoint(cx, cy);
   aiming = {
     key: key, source: source, pointerId: pointerId, btn: btn,
-    cx: center.x, cy: center.y, kongCharge: kongCharge,
+    cx: center.x, cy: center.y, kongCharge: kongCharge, samusCharge: samusCharge,
     maxDrag: 0, cancel: false, aim: defaultAim(key)
   };
   if (btn) btn.classList.add("aiming");
@@ -652,9 +675,15 @@ function updateAimDrag(cx, cy) {
   var dx = sp.x - aiming.cx, dy = sp.y - aiming.cy;
   var drag = Math.sqrt(dx * dx + dy * dy);
   aiming.maxDrag = Math.max(aiming.maxDrag, drag);
-  aiming.cancel = !aiming.kongCharge && aiming.maxDrag > 38 && drag < 20;   // 任務十：蓄力 Q 不可拖回取消
+  aiming.cancel = !aiming.kongCharge && !aiming.samusCharge && !aiming.samusBeamAim &&
+    aiming.maxDrag > 38 && drag < 20;   // 蓄力/蓄能/雷射轉向不可拖回取消
   if (drag >= 14) aiming.aim = aimFromDrag(dx, dy);
-  else if (!aiming.cancel) aiming.aim = defaultAim(aiming.key);
+  else if (!aiming.cancel && !aiming.samusBeamAim) aiming.aim = defaultAim(aiming.key);
+  // 任務二十八：蓄能拖曳即時調發射角；雷射拖曳更新目標轉向角
+  if (aiming.samusCharge && drag >= 14 && G.player.samusChargingQ)
+    G.player.samusChargeAngle = aiming.aim.angle;
+  if (aiming.samusBeamAim && drag >= 14 && G.player.samusBeam)
+    G.player.samusBeam.targetAngle = aiming.aim.angle;
   if (aiming.btn && aiming.domCancel !== aiming.cancel) {
     aiming.domCancel = aiming.cancel;
     aiming.btn.classList.toggle("aiming", !aiming.cancel);
@@ -668,6 +697,13 @@ function endAim(castIt) {
   if (a.btn) a.btn.classList.remove("aiming", "aimCancel");
   // 任務十：森喜鋼 Q 放開（或中斷/失焦）一律結束蓄力轉強化普攻保留
   if (a.kongCharge) return kongReleaseCharge(G.player);
+  // 任務二十八：薩姆斯 Q 放開（或中斷/失焦）一律發射能量球；輕點（未拖曳）
+  // 放開時重算朝 500 內最近敵方英雄、無目標朝 facing，拖曳則朝拖曳角
+  if (a.samusCharge)
+    return samusReleaseCharge(G.player,
+      a.maxDrag >= 14 ? a.aim.angle : defaultAim("q").angle);
+  // 任務二十八：雷射轉向放開僅結束拖曳，雷射照常發射至 2.6s
+  if (a.samusBeamAim) return true;
   // 任務二十五瞬移放開：拖曳方向/輕點預設方向瞬移；拖回取消不扣冷卻
   if (a.key === "flicker") {
     if (castIt && !a.cancel && G.mode === "playing" && G.player.alive)
@@ -1184,7 +1220,7 @@ function updateSkillButtons(archId) {
     var hex = document.querySelector('.skill-up-hex[data-up="' + k + '"]');
     if (hex) hex.setAttribute("aria-label", "升級 " + k.toUpperCase() + " 技能 " + d.name);
   });
-  $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "🔮", tank: "🛡️", assassin: "🥷", kong: "🦍", peach: "👑" }[archId] || "⚔️";
+  $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "🔮", tank: "🛡️", assassin: "🥷", kong: "🦍", peach: "👑", samus: "🔫" }[archId] || "⚔️";
 }
 document.querySelectorAll(".heroTab").forEach(function (btn) {
   btn.addEventListener("click", function () {
@@ -1629,7 +1665,7 @@ document.querySelectorAll(".modal-close-btn").forEach(function (btn) {
 function updatePlayer(dt) {
   var p = G.player;
   if (!p.alive || isStunned(p) || isSleeping(p)) { input.moving = false; p.moving = false; return; }
-  if (kongLocked(p) || p.peachChannelR) { input.moving = false; p.moving = false; return; }   // 任務十二 E 前搖/R 發射器、任務二十六碧姬 R 吟唱鎖移動；Q 蓄力可慢移
+  if (kongLocked(p) || p.peachChannelR || p.samusBeam) { input.moving = false; p.moving = false; return; }   // E 前搖/R 發射器/碧姬吟唱/薩姆斯雷射鎖移動；蓄力/蓄能可慢移
   var vx = input.joyX, vy = input.joyY;
   if (input.keys["KeyA"] || input.keys["ArrowLeft"]) vx -= 1;
   if (input.keys["KeyD"] || input.keys["ArrowRight"]) vx += 1;
@@ -1731,7 +1767,12 @@ function loop(ts) {
   lastTs = ts;
   if (!G) return;
 
-  if (aiming && aiming.source === "key") aiming.aim = defaultAim(aiming.key);
+  if (aiming && aiming.source === "key" && !aiming.samusBeamAim) aiming.aim = defaultAim(aiming.key);
+  // 任務二十八鍵盤瞄準：蓄能角/雷射目標角跟隨滑鼠（轉速上限在戰鬥層）
+  if (aiming && aiming.source === "key" && aiming.samusCharge && G.player.samusChargingQ)
+    G.player.samusChargeAngle = aiming.aim.angle;
+  if (aiming && aiming.source === "key" && aiming.samusBeamAim && G.player.samusBeam)
+    G.player.samusBeam.targetAngle = playerAim().angle;
   if (G.mode === "playing") update(dt);
   else if (G.mode === "ended" || G.mode === "menu") updateFx(dt);
   updateCamera(dt);
@@ -1802,6 +1843,10 @@ window.MOBA_DEBUG = {
   updatePickups: updatePickups, interruptPeachChannel: interruptPeachChannel,
   knockbackUnit: knockbackUnit, updatePoison: updatePoison,
   interruptRecall: interruptRecall, playerUtil: playerUtil, updateUtilBar: updateUtilBar,
+  // 任務二十八新增（只增不刪）：薩姆斯蓄能/被動/雷射驗證
+  samusCharge: samusStartCharge, samusRelease: samusReleaseCharge,
+  samusTriggerPassive: samusTriggerPassive, interruptSamusBeam: interruptSamusBeam,
+  samusQAim: samusQAim, samusMaxHold: SAMUS_MAX_HOLD,
   recallDur: RECALL_DUR, recoveryCd: RECOVERY_CD, flickerCd: FLICKER_CD,
   flickerDist: FLICKER_DIST, blueBuffRespawn: BLUE_BUFF_RESPAWN,
   get selectedAiHeroId() { return selectedAiHeroId; },

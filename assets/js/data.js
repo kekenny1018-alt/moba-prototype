@@ -55,9 +55,10 @@ var REC_ORDER = {
   tank:   ["crystal", "steelboots", "healbadge", "armor", "cloak", "unyielding", "regen", "reaper", "thunder", "sword"],
   assassin: ["sword", "boots", "axe", "crit", "ring", "thunder", "reaper", "crystal", "unyielding", "armor", "cloak"],
   kong: ["crystal", "steelboots", "sword", "armor", "cloak", "axe", "unyielding", "ring", "thunder", "reaper"],
-  peach: ["mageboots", "tome", "healbadge", "frost", "soulorb", "wand"]   // 任務二十六碧姬公主推薦裝
+  peach: ["mageboots", "tome", "healbadge", "frost", "soulorb", "wand"],   // 任務二十六碧姬公主推薦裝
+  samus: ["mageboots", "tome", "voidstaff", "frost", "soulorb", "wand"]   // 任務二十八薩姆斯推薦裝
 };
-/* ---------- 角色與技能定義（7 隻：射手 / 鬥士 / 法師 / 坦克輔助 / 刺客 / 森喜鋼 / 碧姬公主） ---------- */
+/* ---------- 角色與技能定義（8 隻：射手 / 鬥士 / 法師 / 坦克輔助 / 刺客 / 森喜鋼 / 碧姬公主 / 薩姆斯） ---------- */
 var ARCHETYPES = {
   ranged: {
     // 任務九重設計：純普攻核心（高攻速、普攻強化、走位拉打；技能全服務普攻）
@@ -183,6 +184,25 @@ var ARCHETYPES = {
       r: { name: "碧姬綻放", icon: "🍑", cd: 55.0, mana: 100, aim: "self", aimRadius: 260,
            desc: "原地吟唱 1 秒（鎖移動，暈眩/擊退/睡眠/瞬移可中斷，普通傷害不中斷）：半徑 260 內敵人睡眠 2 秒（受傷驚醒），並在周圍生成 3 顆大桃子（8 秒），友方走近拾取回復 160 + 0.72 法術強度生命（隨大招等級提升）。" }
     }
+  },
+  samus: {
+    // 任務二十八第八英雄：法師/遠程砲台拉打（橘金 #f97316／能量青 #38bdf8）；
+    // Q 按住蓄能（獨立於森喜鋼蓄力）、W 翻滾留彈、E 追蹤導彈、R 可轉向雷射。
+    // 普攻為法術彈（吃法強，basicDamageOf 同 mage/peach 公式）
+    id: "samus", role: "法師", blueName: "蒼藍薩姆斯", redName: "緋紅薩姆斯", icon: "🔫",
+    hp: 640, hpGrowth: 78, mp: 320, mpGrowth: 30, ad: 52, adGrowth: 3.8, ap: 60, apGrowth: 9.0,
+    atkSpd: 0.92, speed: 242, range: 205, armor: 0.06, mr: 0.06, dashDist: 175, basicType: "magic",
+    passive: { name: "能量過載", icon: "🔫", desc: "技能命中敵方英雄時觸發（冷卻 3.5 秒）：獲得強化普攻（4 秒），下次普攻命中敵方單位附加 20 + 0.25 法術強度魔法傷害，且目標非建築時縮短 Q 冷卻 0.8 秒（打建築附加傷害照常、不減冷卻）。" },
+    skills: {
+      q: { name: "蓄能射擊", icon: "🔵", cd: 6.0, mana: 35, aim: "line", aimLength: 520,
+           desc: "按住開始蓄能（按下扣魔、放開才進冷卻），蓄力 1.4 秒滿蓄、最長按住 2.4 秒自動發射；蓄力中可移動（移速 80%），拖曳調整方向，輕點朝 500 內最近敵方英雄（無目標朝面向）。放開射出能量球（最遠 520），半徑與傷害隨蓄力比例放大（輕點半徑 10、滿蓄 28），穿透敵方小兵造成 60% 傷害，命中第一個敵方英雄消失；滿蓄命中鏡頭輕震。" },
+      w: { name: "變形球炸彈", icon: "💣", cd: 9.0, mana: 45, aim: "line", aimLength: 175, aimRadius: 95,
+           desc: "朝指定方向翻滾 175，並在起點留下定時炸彈：0.75 秒後半徑 95 爆炸造成魔法傷害並緩速 25%（1.2 秒）。" },
+      e: { name: "追蹤導彈", icon: "🚀", cd: 8.0, mana: 50, aim: "line", aimLength: 460,
+           desc: "朝指定方向發射追蹤導彈（最遠 460）：自動搜尋 360 內最近敵方英雄（無則小兵/野怪）平滑轉向追蹤，命中半徑 65 爆炸造成魔法傷害。" },
+      r: { name: "零式雷射光線", icon: "⚡", cd: 52.0, mana: 100, aim: "line", aimLength: 560,
+           desc: "原地發射長 560、寬 72 的零式雷射 2.6 秒（鎖移動，每 0.2 秒共 13 跳魔法傷害，穿透小兵與英雄）；發射期間按住 R 拖曳可轉向（轉速上限 2.2 rad/s），暈眩/擊退/睡眠/死亡可中斷，普通傷害不中斷。" }
+    }
   }
 };
 function skillDef(h, key) { return ARCHETYPES[h.archetype].skills[key]; }
@@ -190,10 +210,11 @@ var AI_SKILL_ORDER = {
   ranged: ["r", "q", "w", "e"], melee: ["r", "q", "e", "w"],
   mage: ["r", "q", "w", "e"], tank: ["r", "q", "w", "e"],
   assassin: ["r", "q", "e", "w"], kong: ["r", "q", "e", "w"],
-  peach: ["r", "q", "w", "e"]   // 任務二十六碧姬 AI 點技順序
+  peach: ["r", "q", "w", "e"],   // 任務二十六碧姬 AI 點技順序
+  samus: ["r", "q", "e", "w"]   // 任務二十八薩姆斯 AI 點技順序
 };
 function isMeleeLike(h) { return h.archetype === "melee" || h.archetype === "tank" || h.archetype === "assassin" || h.archetype === "kong"; }
-function isRangedLike(h) { return h.archetype === "ranged" || h.archetype === "mage" || h.archetype === "peach"; }
+function isRangedLike(h) { return h.archetype === "ranged" || h.archetype === "mage" || h.archetype === "peach" || h.archetype === "samus"; }
 
 /* Gemini 任務三再改版：技能小字標籤查詢表（獨立於 ARCHETYPES，
    只在 updateSkillButtons 初始化/切換英雄時寫入一次，不進 updateHUD） */
@@ -204,5 +225,6 @@ var SKILL_TAGS = {
   tank:   { q: "控制", w: "治療", e: "位移", r: "控制" },   // 任務九：Q 改緩速
   assassin: { q: "傷害", w: "位移", e: "爆發", r: "斬殺" },
   kong: { q: "蓄力", w: "位移", e: "暈眩", r: "支援" },
-  peach: { q: "治療", w: "控制", e: "護盾", r: "控制" }   // 任務二十六碧姬公主
+  peach: { q: "治療", w: "控制", e: "護盾", r: "控制" },   // 任務二十六碧姬公主
+  samus: { q: "蓄能", w: "位移", e: "追蹤", r: "雷射" }   // 任務二十八薩姆斯
 };

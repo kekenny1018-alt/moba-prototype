@@ -90,6 +90,7 @@ var DIFFS = {
 };
 
 var KONG_MAX_HOLD = 2.4;
+var SAMUS_MAX_HOLD = 2.4;   // 任務二十八：薩姆斯 Q 蓄力 1.4s 滿蓄、最長按住 2.4s 自動發射
 /* 任務二十四：底部三鍵（回城吟唱 3.0s／恢復冷卻 45s 五秒回 10% 最大生命／
    瞬移冷卻 75s 距離 96px；恢復/瞬移冷卻受訓練 cdMul、不受裝備 CDR）；
    藍 buff 野怪重生 105 -> 70s（killUnit 寫 respawnAt、小地圖倒數自動同步） */

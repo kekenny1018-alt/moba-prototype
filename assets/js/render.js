@@ -693,6 +693,13 @@ function drawHero(h, now) {
     ctx.strokeStyle = "rgba(196,181,253,.9)"; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 33 + Math.sin(now / 90) * 3, 13, 0, 0, Math.PI * 2); ctx.stroke();
   }
+  // 任務二十八薩姆斯強化普攻：青色脈動圈（能量過載窗口 4s）
+  if (h.archetype === "samus" && h.samusEmpoweredAtk && G.time < (h.samusEmpoweredUntil || 0)) {
+    ctx.strokeStyle = "rgba(56,189,248,.95)"; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 35 + Math.sin(now / 100) * 3, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(249,115,22,.7)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 41 + Math.sin(now / 100 + 1) * 3, 16, 0, 0, Math.PI * 2); ctx.stroke();
+  }
   // 任務二十四恢復光環：淡綠橢圓環（5 秒持續回血期間）
   if (G.time < (h.recoveryUntil || 0)) {
     ctx.strokeStyle = "rgba(74,222,128,.85)"; ctx.lineWidth = 3;
@@ -778,7 +785,7 @@ function drawHero(h, now) {
   var fx = Math.cos(h.facing), fy = Math.sin(h.facing);
   // 披風（刺客深紫暗影，隊伍辨識靠腳下圈與名條）
   ctx.fillStyle = h.archetype === "assassin" ? "#2e1065"
-    : (h.archetype === "kong" ? "#3b2412" : (h.archetype === "peach" ? "#be185d" : col.dark));
+    : (h.archetype === "kong" ? "#3b2412" : (h.archetype === "peach" ? "#be185d" : (h.archetype === "samus" ? "#7c2d12" : col.dark)));
   ctx.beginPath();
   ctx.moveTo(-fx * 6 - fy * 15, -fy * 6 + fx * 15 - 4);
   ctx.lineTo(-fx * 34, -fy * 34 + 16);
@@ -795,13 +802,17 @@ function drawHero(h, now) {
   } else if (h.archetype === "peach") {
     // 任務二十六碧姬公主：粉紅 #f472b6 禮服＋金邊描邊（隊伍辨識靠腳下圈/名條）
     bodyG.addColorStop(0, "#fbcfe8"); bodyG.addColorStop(0.45, "#f472b6"); bodyG.addColorStop(1, "#be185d");
+  } else if (h.archetype === "samus") {
+    // 任務二十八薩姆斯：橘金 #f97316 裝甲＋能量青 #38bdf8 描邊（隊伍辨識靠腳下圈/名條）
+    bodyG.addColorStop(0, "#fed7aa"); bodyG.addColorStop(0.45, "#f97316"); bodyG.addColorStop(1, "#9a3412");
   } else {
     bodyG.addColorStop(0, col.light); bodyG.addColorStop(0.45, col.main); bodyG.addColorStop(1, col.dark);
   }
   ctx.fillStyle = bodyG;
   ctx.beginPath(); ctx.arc(0, 0, bodyR, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = h.archetype === "peach" ? "#fde047"
-    : ((h.archetype === "assassin" || h.archetype === "kong") ? col.main : "rgba(255,255,255,.75)");
+    : (h.archetype === "samus" ? "#38bdf8"
+    : ((h.archetype === "assassin" || h.archetype === "kong") ? col.main : "rgba(255,255,255,.75)"));
   ctx.lineWidth = 2.5; ctx.stroke();
   if (h.archetype === "mage") {
     // 法袍下襬 + 星紋
@@ -824,6 +835,21 @@ function drawHero(h, now) {
     ctx.beginPath(); ctx.moveTo(-26, 28); ctx.lineTo(26, 28); ctx.stroke();
     ctx.fillStyle = "#fde047";
     ctx.beginPath(); ctx.arc(0, 8, 4.5, 0, Math.PI * 2); ctx.fill();   // 胸前金寶石
+  }
+  if (h.archetype === "samus") {
+    // 圓形肩甲＋胸前青色能量核心
+    ctx.fillStyle = "#ea580c";
+    ctx.beginPath(); ctx.arc(-fy * 20, fx * 20 - 8, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(fy * 20, -fx * 20 - 8, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#7c2d12"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(-fy * 20, fx * 20 - 8, 11, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(fy * 20, -fx * 20 - 8, 11, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = LOW_FX ? 0 : 12;
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath(); ctx.arc(0, 2, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(-1.5, 0.5, 2.4, 0, Math.PI * 2); ctx.fill();
   }
   if (h.archetype === "melee" || h.archetype === "tank" || h.archetype === "kong") {
     ctx.fillStyle = h.archetype === "kong" ? "#5b3a1e" : "#c3cedb";
@@ -880,6 +906,19 @@ function drawHero(h, now) {
     ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#f472b6";
     ctx.beginPath(); ctx.arc(fx * 2, -29, 3.6, 0, Math.PI * 2); ctx.fill();
+  } else if (h.archetype === "samus") {
+    // 橘色頭盔＋青色面甲（T 字光帶）
+    ctx.fillStyle = "#ea580c";
+    ctx.beginPath(); ctx.arc(fx * 3, -13 + fy * 2, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#7c2d12"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(fx * 3, -13 + fy * 2, 13, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = LOW_FX ? 0 : 10;
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(fx * 4 - 8, -15 + fy * 3, 16, 4.5);
+    ctx.fillRect(fx * 4 - 2.2, -15 + fy * 3, 4.5, 11);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = col.main;
+    ctx.beginPath(); ctx.arc(fx * 3, -26, 4, 0, Math.PI * 2); ctx.fill();
   } else if (h.archetype === "assassin") {
     // 深紫兜帽 + 面罩
     ctx.fillStyle = "#2e1065";
@@ -967,6 +1006,38 @@ function drawHero(h, now) {
     ctx.beginPath(); ctx.arc(ucX, ucY, 21 + swing * 3, umbAng - 1.25, umbAng + 1.25); ctx.stroke();
     ctx.fillStyle = "#fff";
     ctx.beginPath(); ctx.arc(ucX, ucY, 5, 0, Math.PI * 2); ctx.fill();
+  } else if (h.archetype === "samus") {
+    // 腕砲：深色砲管＋橘色環＋青色砲口；蓄能時砲口青球放大、滿蓄白脈動圈，
+    // 強化普攻時砲口青光、雷射發射時砲口白熱
+    var cannonAng = h.samusBeam ? h.samusBeam.angle
+      : (h.samusChargingQ && h.samusChargeAngle != null ? h.samusChargeAngle : h.facing);
+    var cfx = Math.cos(cannonAng), cfy = Math.sin(cannonAng);
+    var cbX = fy * 15, cbY = -fx * 15 - 2;
+    ctx.strokeStyle = "#334155"; ctx.lineWidth = 13; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(cbX, cbY);
+    ctx.lineTo(cbX + cfx * 30, cbY + cfy * 30); ctx.stroke();
+    ctx.strokeStyle = "#f97316"; ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(cbX + cfx * 18, cbY + cfy * 18);
+    ctx.lineTo(cbX + cfx * 24, cbY + cfy * 24); ctx.stroke();
+    var tipX = cbX + cfx * 34, tipY = cbY + cfy * 34;
+    var chargeRatio = h.samusChargingQ
+      ? clamp(h.samusChargeTime / (h.samusMaxCharge || 1.4), 0, 1) : 0;
+    var glowR = h.samusChargingQ ? 6 + 16 * chargeRatio
+      : (h.samusBeam ? 13 : (h.samusEmpoweredAtk ? 10 + Math.sin(now / 100) * 2 : 6.5));
+    ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = LOW_FX ? 0 : 20;
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath(); ctx.arc(tipX, tipY, glowR, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(tipX, tipY, glowR * 0.45, 0, Math.PI * 2); ctx.fill();
+    if (h.samusChargingQ && chargeRatio >= 1) {
+      ctx.strokeStyle = Math.sin(now / 70) > 0 ? "#ffffff" : "#7dd3fc";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, glowR + 6 + Math.sin(now / 70) * 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   } else if (h.archetype === "kong") {
     // 任務十：雙拳——蓄力時主拳後拉、普攻時前衝；持強化普攻時主拳金色高亮
     var chargePull = h.kongChargingQ ? clamp(h.kongChargeTime / (h.kongMaxCharge || 1.4), 0, 1) * 13 : 0;
@@ -1034,6 +1105,19 @@ function drawHero(h, now) {
       ctx.shadowColor = "#fb923c"; ctx.shadowBlur = LOW_FX ? 0 : 16;
     } else { ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 5; }
     ctx.beginPath(); ctx.arc(0, -4, 37, -Math.PI / 2, -Math.PI / 2 + cr * Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+  // 任務二十八：薩姆斯蓄能進度弧（青色，滿圈白脈動）
+  if (h.samusChargingQ) {
+    var scr = clamp(h.samusChargeTime / (h.samusMaxCharge || 1.4), 0, 1);
+    ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(0, -4, 37, 0, Math.PI * 2); ctx.stroke();
+    if (scr >= 1) {
+      ctx.strokeStyle = Math.sin(now / 70) > 0 ? "#ffffff" : "#38bdf8";
+      ctx.lineWidth = 6.5 + Math.sin(now / 70) * 1.5;
+      ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = LOW_FX ? 0 : 16;
+    } else { ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 5; }
+    ctx.beginPath(); ctx.arc(0, -4, 37, -Math.PI / 2, -Math.PI / 2 + scr * Math.PI * 2); ctx.stroke();
     ctx.shadowBlur = 0;
   }
   if (G.time < h.slowUntil) {
@@ -1242,7 +1326,9 @@ function drawAimIndicator(now) {
     ctx.closePath(); ctx.fill();
     ctx.restore();
   } else if (def.aim === "line") {
-    arrow(aim.angle, def.aimLength || 390, 15);
+    // 任務二十八：薩姆斯 R 雷射指示器半寬 36（560x72），轉向拖曳同寬
+    arrow(aim.angle, def.aimLength || 390,
+      (p.archetype === "samus" && aiming.key === "r") ? 36 : 15);
     if (def.aimRadius)   // 任務二十六碧姬 W：終點爆炸半徑 90 圈
       circle(p.x + Math.cos(aim.angle) * (def.aimLength || 165),
              p.y + Math.sin(aim.angle) * (def.aimLength || 165), def.aimRadius, true);
@@ -1396,6 +1482,27 @@ function render(now) {
         ctx.fill();
       }
       ctx.globalAlpha = 1;
+    } else if (a.kind === "samusBomb") {
+      // 任務二十八變形球炸彈：橘紅警戒圈 95＋核心球，閃爍隨引信逼近加速
+      var bombP = clamp(a.t / a.dur, 0, 1);
+      var blink = Math.sin(now / (90 - bombP * 62)) > 0;
+      ctx.fillStyle = blink ? "rgba(249,115,22,.30)" : "rgba(249,115,22,.16)";
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = blink ? "#f97316" : "#fdba74"; ctx.lineWidth = 4;
+      ctx.setLineDash([13, 9]); ctx.lineDashOffset = -now / 30;
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "rgba(56,189,248,.8)"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r * (1 - bombP), 0, Math.PI * 2); ctx.stroke();
+      ctx.shadowColor = "#f97316"; ctx.shadowBlur = LOW_FX ? 0 : 16;
+      ctx.fillStyle = blink ? "#fb923c" : "#f97316";
+      ctx.beginPath(); ctx.arc(a.x, a.y - 6, 15 + bombP * 4, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.arc(a.x - 4, a.y - 10, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.font = "900 14px 'PingFang TC','Microsoft JhengHei',sans-serif";
+      ctx.textAlign = "center"; ctx.fillStyle = "#fed7aa";
+      ctx.fillText("💣", a.x, a.y - a.r - 8);
     } else if (a.kind === "ring") {
       var rr = a.r * clamp(a.t / a.dur, 0, 1);
       ctx.strokeStyle = TEAM[a.team].main;
@@ -1448,6 +1555,44 @@ function render(now) {
     ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
     ctx.globalAlpha = 1;
   });
+  // 任務二十八薩姆斯零式雷射：560x72 多層青白光束＋終端火花（單位之上、投射物之下）
+  G.heroes.forEach(function (h) {
+    if (!h.alive || !h.samusBeam) return;
+    var beam = h.samusBeam;
+    var bx = h.x + Math.cos(beam.angle) * 30, by = h.y - 10 + Math.sin(beam.angle) * 30;
+    var ex = h.x + Math.cos(beam.angle) * beam.len, ey = h.y - 10 + Math.sin(beam.angle) * beam.len;
+    ctx.save(); ctx.lineCap = "round";
+    ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = LOW_FX ? 0 : 26;
+    ctx.strokeStyle = "rgba(56,189,248,.28)"; ctx.lineWidth = 72;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = "rgba(56,189,248,.55)"; ctx.lineWidth = 44;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 22;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = Math.sin(now / 45) > 0 ? "#ffffff" : "#e0f2fe";
+    ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
+    // 終端火花：放射短線＋白芯
+    ctx.strokeStyle = "#bae6fd"; ctx.lineWidth = 3.5;
+    for (var si = 0; si < 7; si++) {
+      var sa = now / 130 + si * Math.PI * 2 / 7;
+      var sl = 18 + (si % 3) * 9 + Math.sin(now / 60 + si) * 5;
+      ctx.beginPath();
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(ex + Math.cos(sa) * sl, ey + Math.sin(sa) * sl);
+      ctx.stroke();
+    }
+    ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = LOW_FX ? 0 : 22;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath(); ctx.arc(ex, ey, 13 + Math.sin(now / 55) * 3, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath(); ctx.arc(bx, by, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  });
   // 投射物
   G.projectiles.forEach(function (p) {
     if (p.kind === "peachTurnip") {
@@ -1465,6 +1610,70 @@ function render(now) {
       [[-14, -8], [-17, 0], [-14, 8]].forEach(function (leaf) {
         ctx.beginPath(); ctx.ellipse(leaf[0], leaf[1], 9, 4.5, leaf[1] * 0.06, 0, Math.PI * 2); ctx.fill();
       });
+      ctx.restore();
+      return;
+    }
+    if (p.kind === "samusCharge") {
+      // 蓄能能量球：青色外暈＋白芯，滿蓄外圍白脈動圈
+      ctx.save();
+      ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = LOW_FX ? 0 : 24;
+      ctx.fillStyle = "rgba(56,189,248,.55)";
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * 1.35, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * 0.45, 0, Math.PI * 2); ctx.fill();
+      if (p.fullCharge) {
+        ctx.strokeStyle = Math.sin(now / 70) > 0 ? "#ffffff" : "#7dd3fc";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius + 7 + Math.sin(now / 70) * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+    if (p.kind === "samusMissile") {
+      // 追蹤導彈：細長彈體＋尾焰；鎖定目標淡紅準星圈
+      if (p.lockTarget && p.lockTarget.alive) {
+        var lt = p.lockTarget;
+        ctx.save();
+        ctx.strokeStyle = "rgba(248,113,113,.85)"; ctx.lineWidth = 2.5;
+        ctx.setLineDash([7, 6]); ctx.lineDashOffset = -now / 36;
+        ctx.beginPath(); ctx.arc(lt.x, lt.y - 8, lt.r + 13, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(lt.x - lt.r - 20, lt.y - 8); ctx.lineTo(lt.x - lt.r - 6, lt.y - 8);
+        ctx.moveTo(lt.x + lt.r + 6, lt.y - 8); ctx.lineTo(lt.x + lt.r + 20, lt.y - 8);
+        ctx.moveTo(lt.x, lt.y - 8 - lt.r - 20); ctx.lineTo(lt.x, lt.y - 8 - lt.r - 6);
+        ctx.moveTo(lt.x, lt.y - 8 + lt.r + 6); ctx.lineTo(lt.x, lt.y - 8 + lt.r + 20);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0);
+      var flame = 16 + Math.sin(now / 40) * 5;
+      ctx.fillStyle = "rgba(251,146,60,.9)";
+      ctx.beginPath();
+      ctx.moveTo(-13, -5); ctx.lineTo(-13 - flame, 0); ctx.lineTo(-13, 5);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(253,224,71,.95)";
+      ctx.beginPath();
+      ctx.moveTo(-13, -2.5); ctx.lineTo(-13 - flame * 0.55, 0); ctx.lineTo(-13, 2.5);
+      ctx.closePath(); ctx.fill();
+      ctx.shadowColor = "#fb923c"; ctx.shadowBlur = LOW_FX ? 0 : 12;
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath(); ctx.ellipse(0, 0, 17, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#f97316";
+      ctx.beginPath(); ctx.ellipse(11, 0, 7, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(-6, -7.5, 5, 15);
+      ctx.fillStyle = "#ea580c";
+      ctx.beginPath();
+      ctx.moveTo(-12, -6); ctx.lineTo(-19, -13); ctx.lineTo(-7, -6); ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-12, 6); ctx.lineTo(-19, 13); ctx.lineTo(-7, 6); ctx.closePath(); ctx.fill();
       ctx.restore();
       return;
     }

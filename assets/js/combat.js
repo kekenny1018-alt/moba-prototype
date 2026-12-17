@@ -23,7 +23,7 @@ function applyStun(u, dur) {
   if (!u || u.kind === "tower" || u.kind === "nexus") return;
   if (hasSuperArmor(u)) return;
   u.stunUntil = Math.max(u.stunUntil || 0, G.time + dur);
-  if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); }   // 任務二十四回城/二十六碧姬 R 吟唱皆被暈眩中斷
+  if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); }   // 回城/碧姬吟唱/薩姆斯雷射皆被暈眩中斷
 }
 function isStunned(u) { return u && G.time < (u.stunUntil || 0); }
 /* 任務二十六睡眠（碧姬 R）：尊重霸體；睡眠中不可移動/普攻/技能/回城/瞬移
@@ -34,7 +34,7 @@ function applySleep(u, dur) {
   if (!u || u.kind === "tower" || u.kind === "nexus" || !u.alive) return false;
   if (hasSuperArmor(u)) return false;
   u.sleepUntil = Math.max(u.sleepUntil || 0, G.time + dur);
-  if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); }
+  if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); }
   addParticles(u.x, u.y - 18, 10, "#a5b4fc", 90, 0.55, 4);
   return true;
 }
@@ -46,6 +46,30 @@ function interruptPeachChannel(h) {
   if (h.isPlayer) addText(h.x, h.y, "🍑 綻放中斷", "#f9a8d4", true);
   return true;
 }
+/* 任務二十八薩姆斯被動能量過載：技能（Q/W/E/R）命中敵方英雄且內建
+   冷卻就緒時觸發強化普攻 4s（samusEmpoweredAtk/Until），內建冷卻 3.5s；
+   強化普攻命中結算在 damage()（附加 20+0.25ap 魔法、非建築減 Q cd 0.8）。
+   死亡/復活由 resetPassiveState 重置。 */
+function samusTriggerPassive(h) {
+  if (!h || h.archetype !== "samus" || !h.alive || !G) return false;
+  if ((h.samusPassiveCd || 0) > 0) return false;
+  h.samusPassiveCd = 3.5;
+  h.samusEmpoweredAtk = true;
+  h.samusEmpoweredUntil = G.time + 4.0;
+  addParticles(h.x, h.y - 12, 14, "#38bdf8", 170, 0.45, 4);
+  addParticles(h.x, h.y - 12, 8, "#f97316", 120, 0.4, 3.5);
+  if (h.isPlayer) addText(h.x, h.y, "🔫 能量過載", "#7dd3fc", true);
+  return true;
+}
+/* 任務二十八薩姆斯 R 雷射中斷（暈眩/擊退/睡眠/死亡/瞬移；普通傷害不中斷） */
+function interruptSamusBeam(h) {
+  if (!h || !h.samusBeam) return false;
+  h.samusBeam = null;
+  addParticles(h.x, h.y - 12, 16, "#38bdf8", 160, 0.45, 4);
+  if (h.isPlayer) addText(h.x, h.y, "⚡ 雷射中斷", "#7dd3fc", true);
+  return true;
+}
+var samusUidSeq = 0;   // 任務二十八：Q 穿透 hitIds 單位序號（懶賦值）
 /* 任務二十七碧姬被動皇室庇護（純輔助，移除 +18% 移速/強化普攻）：
    以技能對敵施加控制（緩速/擊退/暈眩/睡眠）或對友治療/護盾，且內建
    冷卻就緒時觸發——自身與 260 內 1 名最低血量比例友方（優先英雄、
@@ -150,7 +174,7 @@ function interruptRecall(h) {
 }
 function castRecall(h) {
   if (!h || !h.alive || !G || G.mode !== "playing" || h.recallActive) return false;
-  if (isStunned(h) || isSleeping(h) || kongLocked(h) || h.kongChargingQ || h.peachChannelR) return false;
+  if (isStunned(h) || isSleeping(h) || kongLocked(h) || h.kongChargingQ || h.peachChannelR || h.samusBeam || h.samusChargingQ) return false;
   // 任務二十六：泉水內也可回城（移除 dist<=FOUNTAIN_R 阻擋）——照常 3s
   // 吟唱法陣讀條、可被中斷，完成傳送 FOUNTAIN_POS 並清速度（updateHeroCommon）；
   // AI 仍由 updateAI 的 >650 條件把關，不在泉水原地重複按
@@ -219,6 +243,7 @@ function castFlicker(h, dirAngle) {
   if (angle === null) angle = h.facing;
   interruptRecall(h);
   interruptPeachChannel(h);   // 任務二十六：瞬移中斷碧姬 R 吟唱
+  interruptSamusBeam(h);      // 任務二十八：瞬移中斷薩姆斯 R 雷射
   h.peachDash = null;         // 瞬移取消碧姬 W 衝刺（不引爆）
   if (!h.utilCdTotals) h.utilCdTotals = { heal: RECOVERY_CD, flicker: FLICKER_CD };
   h.utilCdTotals.flicker = FLICKER_CD * utilCdMul(h);
@@ -411,6 +436,21 @@ function damage(target, amount, source, opts) {
   }
   if (opts.towerStacks >= 2 && target.isPlayer)
     addText(target.x, target.y - 26, "被塔鎖定", "#ff465e", true);   // 任務十七：無倍率數字
+  /* 任務二十八薩姆斯強化普攻：命中敵方單位（英雄/小兵/野怪/建築）消耗，
+     附加 20+0.25ap 魔法傷害（onHit 防遞迴）；非建築目標縮短 Q 冷卻 0.8s，
+     建築不減。主傷害已結算（護盾全吸收亦算命中），目標被主傷害擊殺仍消耗。 */
+  if (opts.basic && !opts.onHit && source && source.kind === "hero" &&
+      source.archetype === "samus" && source.samusEmpoweredAtk &&
+      G.time < (source.samusEmpoweredUntil || 0) &&
+      target.team !== source.team) {
+    source.samusEmpoweredAtk = false; source.samusEmpoweredUntil = 0;
+    var isBuilding = target.kind === "tower" || target.kind === "nexus";
+    if (!isBuilding) source.cds.q = Math.max(0, source.cds.q - 0.8);
+    addParticles(target.x, target.y - 14, 12, "#38bdf8", 190, 0.4, 4.5);
+    if (target.alive)
+      damage(target, 20 + 0.25 * heroStats(source).ap, source,
+        { dmgType: "magic", onHit: true });
+  }
   // 裝備被動：普攻附傷（雷霆之刃）
   if (opts.basic && !opts.onHit && source && source.kind === "hero" &&
       hasItem(source, "thunder") && target.alive &&
@@ -473,6 +513,12 @@ function killUnit(target, source, opts) {
     if (kongWasCharging) kongStartCooldown(target);
     resetPassiveState(target);   // 任務十一：死亡清被動層數/窗口/冷卻（任務二十六含碧姬被動）
     target.peachChannelR = null; target.peachDash = null;   // 任務二十六：死亡中斷碧姬吟唱/衝刺
+    // 任務二十八：死亡中斷薩姆斯雷射/蓄能（蓄能中死亡視同結束蓄能、寫入 Q 冷卻，不發射）
+    var samusWasCharging = !!target.samusChargingQ;
+    target.samusBeam = null;
+    target.samusChargingQ = false; target.samusChargeTime = 0; target.samusHoldTime = 0;
+    target.samusChargeAngle = null; target.samusFullNotified = false;
+    if (samusWasCharging) samusStartCooldown(target);
     target.sleepUntil = 0; target.poisonUntil = 0; target.poisonDps = 0;
     target.toadShieldUntil = 0; target.toadOwner = null; target.toadDps = 0;
     target.recallActive = false; target.recallTimer = 0;   // 任務二十四：死亡清回城/恢復，utilCds 不重置
@@ -805,18 +851,18 @@ function knockbackUnit(h, u, distPx, angle) {
   nx = clamp(nx, 46, WORLD.w - 46); ny = clamp(ny, 60, WORLD.h - 60);
   clampFountain();
   u.x = nx; u.y = ny;
-  if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); }   // 擊退中斷回城/碧姬吟唱
+  if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); }   // 擊退中斷回城/碧姬吟唱/薩姆斯雷射
 }
 function basicAttack(h, aimAngle) {
-  if (!h.alive || G.mode !== "playing" || isStunned(h) || isSleeping(h) || h.peachChannelR) return false;
-  if (h.kongChargingQ || kongLocked(h)) return false;   // 蓄力中可慢移但不可普攻；前搖/發射器亦不可（放開 Q 後才強化下次普攻）
+  if (!h.alive || G.mode !== "playing" || isStunned(h) || isSleeping(h) || h.peachChannelR || h.samusBeam) return false;
+  if (h.kongChargingQ || kongLocked(h) || h.samusChargingQ) return false;   // 蓄力/雷射中不可普攻   // 蓄力中可慢移但不可普攻；前搖/發射器亦不可（放開 Q 後才強化下次普攻）
   interruptRecall(h);   // 任務二十四：普攻中斷回城（冷卻中按住普攻亦算出手意圖）
   if (h.atkCd > 0) return false;
   var s = heroStats(h);
   var arch = ARCHETYPES[h.archetype];
   h.atkCd = 1 / s.atkSpd;
   h.atkAnim = 0.26;
-  var crit = h.archetype !== "mage" && Math.random() < s.crit;
+  var crit = h.archetype !== "mage" && h.archetype !== "samus" && Math.random() < s.crit;   // 法術彈普攻不爆擊
   var dmg = basicDamageOf(h) * (h.empowered ? 1.35 : 1) * (crit ? 1.75 : 1);   // 任務九：empowered 僅刺客 W（1.35）
   // 任務十三森喜鋼重拳：放開 Q 後下次普攻 1.25~3.80 倍（命中才消耗，揮空保留）；
   // dmg 保持未乘倍率的基礎值，近戰結算時單位乘 kongMul、建築夾 min(kongMul,2.0)，
@@ -916,7 +962,8 @@ function basicAttack(h, aimAngle) {
   // 遠程普攻（遊俠箭矢 / 法師法術彈 / 碧姬粉紅法術彈）
   var target2 = pickAttackTarget(h, aimAngle);
   var projColor = h.archetype === "mage" ? "#c4b5fd"
-    : (h.archetype === "peach" ? "#f472b6" : TEAM[h.team].main);
+    : (h.archetype === "peach" ? "#f472b6"
+    : (h.archetype === "samus" ? "#38bdf8" : TEAM[h.team].main));
   if (target2) {
     h.facing = Math.atan2(target2.y - h.y, target2.x - h.x);
     h.atkAnimAngle = h.facing;
@@ -934,7 +981,7 @@ function basicAttack(h, aimAngle) {
       dmg: dmg, radius: crit ? 9 : 7, life: s.range / 680 + 0.08, color: projColor,
       lifesteal: true, crit: crit, dmgType: arch.basicType, onHitDmg: onHitDmg });
   }
-  if (h.isPlayer) beep(h.archetype === "mage" ? 980 : (h.archetype === "peach" ? 1040 : 880), 0.07, "triangle", 0.025, 620);
+  if (h.isPlayer) beep(h.archetype === "mage" ? 980 : (h.archetype === "peach" ? 1040 : (h.archetype === "samus" ? 1120 : 880)), 0.07, "triangle", 0.025, 620);
   return true;
 }
 function smartAim(h) {
@@ -1022,12 +1069,87 @@ function kongReleaseCharge(h) {
   if (h.isPlayer) sfx("cast");   // 任務十七：放開不顯示倍率文字
   return true;
 }
+/* 任務二十八薩姆斯 Q「蓄能射擊」按住/放開（獨立於森喜鋼蓄力）：
+   按下扣魔 35、不進冷卻（samusChargingQ）；蓄力 1.4s 滿蓄、最長按住
+   SAMUS_MAX_HOLD=2.4s 自動朝當前瞄準角發射；蓄力中可移動（heroStats
+   移速 0.80x）、不可普攻/放其他技能。放開（手動/自動/死亡除外）統一
+   進冷卻（吃 CDR 與訓練 cdMul）並發射能量球：速度 720、最遠 520、
+   半徑 10+18*ratio、傷害 (65+0.45ap+ratio*(115+0.55ap))*rankMul 魔法，
+   穿透敵方小兵 60%（hitIds 防重）、命中第一個敵方英雄消失，
+   命中英雄觸發被動、滿蓄命中 shake 5（尊重 reducedMotion）。 */
+function samusQAim(h) {
+  // 輕點自動瞄準：500 內最近敵方英雄，無目標朝 facing
+  var foe = null, bd = 500;
+  G.heroes.forEach(function (o) {
+    if (!o.alive || o.team === h.team) return;
+    var d = dist(h, o);
+    if (d <= bd) { bd = d; foe = o; }
+  });
+  if (foe) return { angle: Math.atan2(foe.y - h.y, foe.x - h.x), x: foe.x, y: foe.y };
+  return { angle: h.facing, x: h.x + Math.cos(h.facing) * 520, y: h.y + Math.sin(h.facing) * 520 };
+}
+function samusStartCooldown(h) {
+  var def = skillDef(h, "q"), s = heroStats(h);
+  var cdMul = (h.isPlayer && G.training) ? G.train.cdMul : 1;
+  h.cds.q = skillBaseCd(def, skillRankOf(h, "q"), "q") * (1 - s.cdr) * cdMul;
+}
+function samusStartCharge(h, aimAngle) {
+  if (!h || h.archetype !== "samus" || !h.alive || G.mode !== "playing") return false;
+  if (skillRankOf(h, "q") <= 0) {
+    if (h.isPlayer) skillFail("q", "尚未學會，先點金色 + 升級");
+    return false;
+  }
+  if (h.samusChargingQ) return true;
+  if (h.samusBeam) { if (h.isPlayer) skillFail("q", "雷射發射中"); return false; }
+  var def = skillDef(h, "q");
+  if (isStunned(h)) { if (h.isPlayer) skillFail("q", "暈眩中，無法施放"); return false; }
+  if (isSleeping(h)) { if (h.isPlayer) skillFail("q", "睡眠中，無法施放"); return false; }
+  if (h.cds.q > 0) { if (h.isPlayer) skillFail("q", def.name + " 冷卻中"); return false; }
+  var freeMana = h.isPlayer && trainOn("infMana");
+  if (!freeMana && h.mp < def.mana) { if (h.isPlayer) skillFail("q", "魔力不足"); return false; }
+  if (!freeMana) h.mp -= def.mana;
+  interruptRecall(h);   // 進入蓄能中斷回城
+  h.samusChargingQ = true; h.samusChargeTime = 0; h.samusHoldTime = 0;
+  h.samusFullNotified = false;
+  h.samusChargeAngle = (typeof aimAngle === "number" && isFinite(aimAngle))
+    ? aimAngle : samusQAim(h).angle;
+  h.facing = h.samusChargeAngle;
+  addParticles(h.x, h.y - 8, 14, "#38bdf8", 140, 0.4, 4);
+  if (h.isPlayer) sfx("cast");
+  return true;
+}
+function samusReleaseCharge(h, aimAngle) {
+  if (!h || !h.samusChargingQ) return false;
+  h.samusChargingQ = false;
+  var ratio = clamp(h.samusChargeTime / (h.samusMaxCharge || 1.4), 0, 1);
+  var angle = (typeof aimAngle === "number" && isFinite(aimAngle)) ? aimAngle
+    : (h.samusChargeAngle != null ? h.samusChargeAngle : samusQAim(h).angle);
+  h.samusChargeAngle = null; h.samusHoldTime = 0; h.samusFullNotified = false;
+  h.facing = angle;
+  samusStartCooldown(h);   // 所有放開路徑統一進冷卻（吃 CDR/train cdMul）
+  var s = heroStats(h), rm = skillRankMul(h, "q");
+  G.projectiles.push({ kind: "samusCharge", team: h.team, source: h, target: null,
+    x: h.x + Math.cos(angle) * 28, y: h.y - 10 + Math.sin(angle) * 28,
+    vx: Math.cos(angle) * 720, vy: Math.sin(angle) * 720, angle: angle,
+    dmg: (65 + 0.45 * s.ap + ratio * (115 + 0.55 * s.ap)) * rm,
+    radius: 10 + 18 * ratio, ratio: ratio, fullCharge: ratio >= 0.99,
+    life: 520 / 720, traveled: 0, maxDist: 520, hitIds: {},
+    color: "#38bdf8", skill: true, dmgType: "magic" });
+  addParticles(h.x + Math.cos(angle) * 30, h.y - 10 + Math.sin(angle) * 30,
+    ratio >= 0.99 ? 26 : 14, "#38bdf8", 220, 0.45, 5);
+  if (h.isPlayer) sfx("cast");
+  return true;
+}
 function castSkill(h, key, aim) {
   if (!h.alive || G.mode !== "playing") return false;
   // 任務十：森喜鋼 Q 以 castSkill 切換蓄力開始/放開（AI 與除錯介面走此路；
   // 玩家按住/放開由 startAim/endAim 直接呼叫 kongStartCharge/kongReleaseCharge）
   if (key === "q" && h.archetype === "kong" && h.kongChargingQ)
     return kongReleaseCharge(h);
+  // 任務二十八：薩姆斯 Q 以 castSkill 切換蓄能開始/放開（AI 與除錯介面走此路；
+  // 玩家按住/放開由 startAim/endAim 直接呼叫 samusStartCharge/samusReleaseCharge）
+  if (key === "q" && h.archetype === "samus" && h.samusChargingQ)
+    return samusReleaseCharge(h, aim ? aim.angle : null);
   // 任務二十：未學技能（rank 0）阻擋施放（含 AI 與猩猩蓄力入口）
   if (skillRankOf(h, key) <= 0) {
     if (h.isPlayer) skillFail(key, key === "r" && h.level < 6
@@ -1035,8 +1157,12 @@ function castSkill(h, key, aim) {
     return false;
   }
   if (key === "q" && h.archetype === "kong") return kongStartCharge(h);
+  if (key === "q" && h.archetype === "samus")
+    return samusStartCharge(h, aim ? aim.angle : null);
   if (h.kongWindup || h.kongLaunch) { if (h.isPlayer) skillFail(key, "施放中"); return false; }
   if (h.kongChargingQ) { if (h.isPlayer) skillFail(key, "蓄力中"); return false; }
+  if (h.samusChargingQ) { if (h.isPlayer) skillFail(key, "蓄能中"); return false; }
+  if (h.samusBeam) { if (h.isPlayer) skillFail(key, "雷射發射中"); return false; }
   var def = skillDef(h, key), s = heroStats(h);
   if (isStunned(h)) { if (h.isPlayer) skillFail(key, "暈眩中，無法施放"); return false; }
   if (isSleeping(h)) { if (h.isPlayer) skillFail(key, "睡眠中，無法施放"); return false; }
@@ -1050,7 +1176,7 @@ function castSkill(h, key, aim) {
   h.cds[key] = skillBaseCd(def, skillRankOf(h, key), key) * (1 - s.cdr) * cdMul;
   var arch = h.archetype;
   var rm = skillRankMul(h, key);   // 任務二十：本招傷害/護盾/附傷等級倍率
-  aim = aim || (key === "e" && arch === "kong" ? kongEAim(h) : smartAim(h));
+  aim = aim || (key === "e" && arch === "kong" ? kongEAim(h) : smartAim(h));   // 薩姆斯 Q 已於上方蓄能入口處理
 
   if (key === "q" && arch === "ranged") {
     // 疾射連弩（任務九）：3.5s 攻速隨 Q 等級 +15%~+39%（heroStats 讀 rapidUntil）、普攻附傷（basicAttack onHitDmg）
@@ -1188,6 +1314,19 @@ function castSkill(h, key, aim) {
                     rm: rm, ap: s.ap };
     addParticles(h.x, h.y, 18, "#f9a8d4", 180, 0.4, 4);
     if (h.isPlayer) sfx("dash");
+  } else if (key === "w" && arch === "samus") {
+    // 變形球炸彈（任務二十八）：翻滾 175（795*0.22，夾 WORLD/建築碰撞由
+    // updateHeroCommon 處理），起點留定時炸彈（引信 0.75s、半徑 95，
+    // updateAoes 結算爆炸＋25% 緩速 1.2s、命中英雄觸發被動）
+    h.facing = aim.angle;
+    G.aoes.push({ kind: "samusBomb", x: h.x, y: h.y, r: 95, t: 0, dur: 0.75,
+      team: h.team, source: h, dmg: (95 + 0.58 * s.ap) * rm, fired: false });
+    h.dashTime = 0.22; h.dashVx = Math.cos(aim.angle) * (175 / 0.22);
+    h.dashVy = Math.sin(aim.angle) * (175 / 0.22);
+    h.dashHitDone = false;
+    addParticles(h.x, h.y, 18, "#f97316", 180, 0.4, 4);
+    addParticles(h.x, h.y, 10, "#38bdf8", 130, 0.4, 3.5);
+    if (h.isPlayer) sfx("dash");
   } else if (key === "w" && arch === "melee") {
     // 震地裂斬（任務九）：70+0.70ad、40% 緩速 1.5s + 標記、自身護盾 45+0.35ad 1.8s
     var R = def.aimRadius;   // 145，讀 ARCHETYPES 與指示器同步
@@ -1258,6 +1397,20 @@ function castSkill(h, key, aim) {
     G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: def.aimRadius, t: 0, dur: 0.45, team: h.team });
     peachTriggerPassive(h);   // 施放觸發被動（治療/護盾友方）
     if (h.isPlayer) { sfx("cast"); addText(h.x, h.y, "🍄 奇諾比奧防禦", "#86efac", true); }
+  } else if (key === "e" && arch === "samus") {
+    // 追蹤導彈（任務二十八）：初速 620、最長 1.4s/460 距離，飛行中搜尋
+    // 360 內最近敵方英雄（無則小兵/野怪）以 6.5 rad/s 轉向追蹤，
+    // 命中半徑 65 爆炸（updateProjectiles 結算、命中英雄觸發被動）
+    h.facing = aim.angle;
+    G.projectiles.push({ kind: "samusMissile", team: h.team, source: h, target: null,
+      lockTarget: null,
+      x: h.x + Math.cos(aim.angle) * 28, y: h.y - 14 + Math.sin(aim.angle) * 28,
+      vx: Math.cos(aim.angle) * 620, vy: Math.sin(aim.angle) * 620,
+      angle: aim.angle, speed: 620, dmg: (100 + 0.62 * s.ap) * rm,
+      radius: 10, life: 1.4, traveled: 0, maxDist: 460,
+      color: "#fb923c", skill: true, dmgType: "magic" });
+    addParticles(h.x, h.y - 10, 14, "#fb923c", 170, 0.4, 4);
+    if (h.isPlayer) sfx("cast");
   } else if (key === "e") {
     // 位移距離（任務九）：遊俠翻滾 135（900*0.15）/ 劍士影襲 155（861*0.18）/ 守護者衝撞 140（824*0.17），與 dashDist 同步
     var a = aim.angle;
@@ -1371,6 +1524,19 @@ function castSkill(h, key, aim) {
     addParticles(h.x, h.y - 10, 30, "#f9a8d4", 200, 0.6, 5);
     addParticles(h.x, h.y - 10, 16, "#fde047", 140, 0.55, 4);
     if (h.isPlayer) { sfx("cast"); addText(h.x, h.y, "🍑 碧姬綻放吟唱中", "#f9a8d4", true); }
+  } else if (key === "r" && arch === "samus") {
+    // 零式雷射光線（任務二十八）：原地 2.6s 鎖移動，每 0.2s 共 13 跳
+    // 矩形 560x72 OBB 結算（updateHeroCommon）；targetAngle 由玩家按住 R
+    // 拖曳（ui）或 AI 追蹤更新，實際 angle 以 2.2 rad/s 上限轉向；
+    // 暈眩/擊退/睡眠/死亡/瞬移中斷，普通傷害不中斷
+    h.facing = aim.angle; h.moving = false; h.dashTime = 0;
+    h.samusBeam = { active: true, t: 0, dur: 2.6, tickT: 0, ticks: 0,
+      angle: aim.angle, targetAngle: aim.angle, len: 560, halfW: 36,
+      rm: rm, ap: s.ap };
+    addParticles(h.x, h.y - 10, 30, "#38bdf8", 240, 0.55, 5);
+    addParticles(h.x, h.y - 10, 16, "#ffffff", 160, 0.45, 4);
+    sfx("boom");
+    if (h.isPlayer) addText(h.x, h.y, "⚡ 零式雷射（按住 R 拖曳轉向）", "#7dd3fc", true);
   }
   // 任務十一劍士被動連斬劍意：施放任意技能成功後，4s 內下次普攻命中觸發（basicAttack 消耗）
   if (arch === "melee") h.meleePassiveUntil = G.time + 4;
@@ -1559,6 +1725,90 @@ function updateProjectiles(dt) {
         if (!isMinion) { dead = true; break; }
       }
       if (p.x < -30 || p.x > WORLD.w + 30 || p.y < -30 || p.y > WORLD.h + 30) dead = true;
+    } else if (p.kind === "samusCharge") {
+      // 任務二十八蓄能能量球：穿透敵方小兵 60% 傷害不消失（hitIds 防重），
+      // 命中第一個敵方英雄（或野怪）全額消失＋觸發被動；飛滿 520 消失
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.traveled = (p.traveled || 0) + 720 * dt;
+      if (!p.hitIds) p.hitIds = {};
+      var chargeUnits = G.minions.concat(G.heroes);
+      if (G.monster) chargeUnits.push(G.monster);
+      for (var cj = 0; cj < chargeUnits.length; cj++) {
+        var cu = chargeUnits[cj];
+        if (!cu.alive || cu.team === p.team || isKongFlying(cu)) continue;
+        if (distXY(p.x, p.y, cu.x, cu.y - 8) > p.radius + cu.r) continue;
+        if (cu.kind === "minion") {
+          if (!cu._samusUid) cu._samusUid = ++samusUidSeq;
+          if (p.hitIds[cu._samusUid]) continue;
+          p.hitIds[cu._samusUid] = true;
+          damage(cu, p.dmg * 0.6, p.source, { skill: true, dmgType: "magic" });
+          addParticles(cu.x, cu.y - 10, 7, "#38bdf8", 150, 0.35, 4);
+        } else {
+          damage(cu, p.dmg, p.source, { skill: true, dmgType: "magic" });
+          if (cu.kind === "hero") samusTriggerPassive(p.source);
+          addParticles(cu.x, cu.y - 10, p.fullCharge ? 26 : 14, "#38bdf8", 240, 0.5, 5);
+          addParticles(cu.x, cu.y - 10, 10, "#ffffff", 170, 0.4, 4);
+          if (p.fullCharge && !reducedMotion)
+            G.cam.shake = Math.max(G.cam.shake, 5);
+          dead = true; break;
+        }
+      }
+      if (p.traveled >= (p.maxDist || 520)) dead = true;
+      if (p.x < -30 || p.x > WORLD.w + 30 || p.y < -30 || p.y > WORLD.h + 30) dead = true;
+    } else if (p.kind === "samusMissile") {
+      // 任務二十八追蹤導彈：搜尋 360 內最近敵方英雄（無則小兵/野怪），
+      // 以 6.5 rad/s 平滑轉向追蹤；命中（或飛滿 460/存活 1.4s）半徑 65 爆炸
+      var lock = null, lockD = 360;
+      G.heroes.forEach(function (o) {
+        if (!o.alive || o.team === p.team || isKongFlying(o)) return;
+        var d0 = distXY(p.x, p.y, o.x, o.y);
+        if (d0 < lockD) { lockD = d0; lock = o; }
+      });
+      if (!lock) {
+        lockD = 360;
+        G.minions.forEach(function (m) {
+          if (!m.alive || m.team === p.team) return;
+          var d1 = distXY(p.x, p.y, m.x, m.y);
+          if (d1 < lockD) { lockD = d1; lock = m; }
+        });
+        if (G.monster && G.monster.alive) {
+          var d2 = distXY(p.x, p.y, G.monster.x, G.monster.y);
+          if (d2 < lockD) { lockD = d2; lock = G.monster; }
+        }
+      }
+      p.lockTarget = lock;
+      if (lock) {
+        var wantAng = Math.atan2(lock.y - 8 - p.y, lock.x - p.x);
+        var turn = clamp(angDiff(wantAng, p.angle), -6.5 * dt, 6.5 * dt);
+        p.angle += turn;
+        p.vx = Math.cos(p.angle) * p.speed;
+        p.vy = Math.sin(p.angle) * p.speed;
+      }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.traveled = (p.traveled || 0) + p.speed * dt;
+      if (Math.random() < dt * 30)
+        addParticles(p.x - Math.cos(p.angle) * 14, p.y - Math.sin(p.angle) * 14,
+          1, "#fb923c", 40, 0.3, 3.5);
+      var missileHit = enemyUnitsOf(p.team).some(function (u) {
+        return !isKongFlying(u) && distXY(p.x, p.y, u.x, u.y - 8) <= p.radius + u.r;
+      });
+      if (missileHit || p.traveled >= (p.maxDist || 460) || p.life <= 0) {
+        var hitHero = false;
+        enemyUnitsOf(p.team).forEach(function (u) {
+          if (isKongFlying(u)) return;
+          if (distXY(p.x, p.y, u.x, u.y) > 65 + u.r * 0.5) return;
+          if (u.kind === "hero") hitHero = true;
+          damage(u, p.dmg, p.source, { skill: true, dmgType: "magic" });
+          addParticles(u.x, u.y - 10, 10, "#fb923c", 200, 0.4, 4.5);
+        });
+        if (hitHero) samusTriggerPassive(p.source);
+        G.aoes.push({ kind: "ring", x: p.x, y: p.y, r: 65, t: 0, dur: 0.4, team: p.team });
+        addParticles(p.x, p.y, 30, "#fb923c", 280, 0.55, 5);
+        addParticles(p.x, p.y, 16, "#38bdf8", 200, 0.45, 4);
+        sfx("boom");
+        dead = true;
+      }
+      if (p.x < -30 || p.x > WORLD.w + 30 || p.y < -30 || p.y > WORLD.h + 30) dead = true;
     } else {
       p.x += p.vx * dt; p.y += p.vy * dt;
       var units = enemyUnitsOf(p.team);
@@ -1625,7 +1875,28 @@ function updateAoes(dt) {
       if (!reducedMotion && distXY(a.x, a.y, G.player.x, G.player.y) < 700)
         G.cam.shake = Math.max(G.cam.shake, 10);
     }
-    if (a.t >= a.dur + (a.kind === "meteor" ? 0.25 : 0)) G.aoes.splice(i, 1);
+    if (a.kind === "samusBomb" && !a.fired && a.t >= a.dur) {
+      // 任務二十八變形球炸彈：引信 0.75s 到期半徑 95 爆炸＋25% 緩速 1.2s
+      // （排飛行中），命中敵方英雄觸發被動
+      a.fired = true;
+      var bombHitHero = false;
+      enemyUnitsOf(a.team).forEach(function (u) {
+        if (isKongFlying(u)) return;
+        if (distXY(a.x, a.y, u.x, u.y) > 95 + u.r * 0.5) return;
+        if (u.kind === "hero") bombHitHero = true;
+        damage(u, a.dmg, a.source, { skill: true, dmgType: "magic" });
+        if (u.alive) applySlow(u, 0.25, 1.2);
+        addParticles(u.x, u.y - 10, 10, "#f97316", 200, 0.4, 4.5);
+      });
+      if (bombHitHero) samusTriggerPassive(a.source);
+      G.aoes.push({ kind: "ring", x: a.x, y: a.y, r: 95, t: 0, dur: 0.45, team: a.team });
+      addParticles(a.x, a.y, 40, "#f97316", 320, 0.6, 6);
+      addParticles(a.x, a.y, 20, "#38bdf8", 220, 0.5, 5);
+      sfx("boom");
+      if (!reducedMotion && distXY(a.x, a.y, G.player.x, G.player.y) < 700)
+        G.cam.shake = Math.max(G.cam.shake, 5);
+    }
+    if (a.t >= a.dur + ((a.kind === "meteor" || a.kind === "samusBomb") ? 0.25 : 0)) G.aoes.splice(i, 1);
   }
 }
 
@@ -1636,6 +1907,10 @@ function updateHeroCommon(h, dt) {
   h.atkAnim = Math.max(0, (h.atkAnim || 0) - dt);
   ["q", "w", "e", "r"].forEach(function (k) { h.cds[k] = Math.max(0, h.cds[k] - dt); });
   h.peachPassiveCd = Math.max(0, (h.peachPassiveCd || 0) - dt);   // 任務二十六/二十七碧姬被動冷卻 4.5s
+  h.samusPassiveCd = Math.max(0, (h.samusPassiveCd || 0) - dt);   // 任務二十八薩姆斯被動冷卻 3.5s
+  if (h.samusEmpoweredAtk && G.time >= (h.samusEmpoweredUntil || 0)) {
+    h.samusEmpoweredAtk = false; h.samusEmpoweredUntil = 0;   // 強化普攻 4s 到期失效
+  }
   if (h.utilCds) {   // 任務二十四：三鍵冷卻照常遞減（死亡亦遞減、不重置）
     h.utilCds.heal = Math.max(0, h.utilCds.heal - dt);
     h.utilCds.flicker = Math.max(0, h.utilCds.flicker - dt);
@@ -1669,6 +1944,8 @@ function updateHeroCommon(h, dt) {
       h.kongFullNotified = false;
       resetPassiveState(h);   // 任務十一：復活清被動層數/窗口/冷卻（任務二十六含碧姬）
       h.peachChannelR = null; h.peachDash = null;
+      h.samusBeam = null; h.samusChargingQ = false; h.samusChargeTime = 0;
+      h.samusHoldTime = 0; h.samusChargeAngle = null; h.samusFullNotified = false;
       h.sleepUntil = 0; h.poisonUntil = 0; h.poisonDps = 0;
       h.toadShieldUntil = 0; h.toadOwner = null; h.toadDps = 0;
       h.recallActive = false; h.recallTimer = 0;   // 任務二十四：復活清回城/恢復，utilCds 保留
@@ -1725,7 +2002,7 @@ function updateHeroCommon(h, dt) {
   /* 任務二十四回城吟唱：3.0 秒站定（移動中斷由 updatePlayer/updateAI 判定，
      普攻/技能/瞬移/蓄力/暈眩/擊退/受傷中斷見各入口）；完成瞬移自家泉水 */
   if (h.recallActive) {
-    if (isStunned(h) || kongLocked(h) || h.kongChargingQ || h.dashTime > 0) {
+    if (isStunned(h) || kongLocked(h) || h.kongChargingQ || h.samusBeam || h.samusChargingQ || h.dashTime > 0) {
       interruptRecall(h);
     } else {
       h.moving = false;
@@ -1752,6 +2029,62 @@ function updateHeroCommon(h, dt) {
   h.gold += goldRate * dt; h.goldEarned += goldRate * dt;
   // 任務二十一被動經驗：3.5/s（每分 210），僅存活（死亡分支上方已 return）
   gainXp(h, 3.5 * dt);
+  /* 任務二十八薩姆斯狀態機：Q 蓄能累積（可移動 0.80x、滿蓄回饋、
+     按住達 SAMUS_MAX_HOLD 自動朝當前瞄準角發射）與 R 雷射
+     （2.6s 鎖移動、angle 以 2.2 rad/s 轉向 targetAngle、每 0.2s
+     矩形 560x72 OBB 結算共 13 跳、命中英雄觸發被動；
+     暈眩/睡眠在此亦中斷，普通傷害不中斷） */
+  if (h.samusChargingQ) {
+    h.samusChargeTime = Math.min(h.samusMaxCharge || 1.4, h.samusChargeTime + dt);
+    h.samusHoldTime = (h.samusHoldTime || 0) + dt;
+    if (h.samusChargeAngle != null) h.facing = h.samusChargeAngle;
+    if (h.samusChargeTime >= (h.samusMaxCharge || 1.4) && !h.samusFullNotified) {
+      h.samusFullNotified = true;
+      beep(1180, 0.2, "triangle", 0.08, 1560);
+      addParticles(h.x, h.y - 12, LOW_FX ? 10 : 22, "#38bdf8", 230, 0.5, 5);
+      addParticles(h.x, h.y - 12, LOW_FX ? 5 : 12, "#ffffff", 160, 0.45, 4);
+    }
+    if (Math.random() < dt * 16)
+      addParticles(h.x + (Math.random() * 34 - 17), h.y - 8, 2, "#38bdf8", 70, 0.4, 4);
+    if (h.samusHoldTime >= SAMUS_MAX_HOLD) samusReleaseCharge(h, null);
+  }
+  if (h.samusBeam) {
+    if (isStunned(h) || isSleeping(h)) interruptSamusBeam(h);
+    else {
+      var beam = h.samusBeam;
+      beam.t += dt;
+      h.moving = false;
+      var beamTurn = clamp(angDiff(beam.targetAngle, beam.angle), -2.2 * dt, 2.2 * dt);
+      beam.angle += beamTurn;
+      h.facing = beam.angle;
+      beam.tickT -= dt;
+      while (beam.tickT <= 0 && beam.ticks < 13) {
+        beam.tickT += 0.2;
+        beam.ticks++;
+        var beamDmg = (30 + 0.14 * beam.ap) * beam.rm;
+        var bCos = Math.cos(beam.angle), bSin = Math.sin(beam.angle);
+        var beamHitHero = false;
+        enemyUnitsOf(h.team).forEach(function (u) {
+          if (isKongFlying(u)) return;
+          var bdx = u.x - h.x, bdy = u.y - h.y;
+          var proj = bdx * bCos + bdy * bSin;
+          var perp = Math.abs(-bdx * bSin + bdy * bCos);
+          if (proj >= -10 && proj <= beam.len + u.r * 0.5 && perp <= beam.halfW + u.r * 0.5) {
+            if (u.kind === "hero") beamHitHero = true;
+            damage(u, beamDmg, h, { skill: true, dmgType: "magic" });
+            addParticles(u.x, u.y - 10, 6, "#38bdf8", 170, 0.35, 4);
+          }
+        });
+        if (beamHitHero) samusTriggerPassive(h);
+      }
+      if (Math.random() < dt * 24) {
+        var sparkD = 60 + Math.random() * (beam.len - 60);
+        addParticles(h.x + Math.cos(beam.angle) * sparkD,
+          h.y - 10 + Math.sin(beam.angle) * sparkD, 2, "#7dd3fc", 90, 0.3, 3.5);
+      }
+      if (beam.t >= beam.dur) h.samusBeam = null;
+    }
+  }
   /* 任務十森喜鋼狀態機：Q 蓄力累積（鎖移動由 updatePlayer/updateAI 讀 kongLocked，
      此處累積時間並刷新霸體）、E 前搖結算、R 發射器 cast→fly→落地結算。
      飛行期間霸體續刷（避免空中被定身），不吃碰撞推擠（下方建築碰撞與

@@ -64,7 +64,7 @@ function recommendedItems(h) {
     foe = G.heroes.filter(function (o) { return o !== h; })[0];
   if (foe) {
     var counter = null;
-    if (foe.archetype === "mage") counter = "cloak";
+    if (foe.archetype === "mage" || foe.archetype === "peach" || foe.archetype === "samus") counter = "cloak";
     else if (foe.archetype === "tank")
       counter = h.archetype === "mage" ? "voidstaff" : "reaper";
     else counter = "armor";
@@ -215,13 +215,17 @@ function makeHero(team, archetype, x, y, isPlayer) {
     // 任務二十六碧姬公主：被動冷卻（死亡重置）、W 衝刺、R 吟唱；任務二十七移除強化普攻欄位；
     // 睡眠/中毒/奇諾比奧盾為全單位通用狀態（小兵/野怪亦有同欄位）
     peachPassiveCd: 0, peachDash: null, peachChannelR: null,
+    // 任務二十八薩姆斯：被動冷卻/強化普攻（死亡重置）、Q 蓄能（獨立於森喜鋼）、R 雷射狀態
+    samusPassiveCd: 0, samusEmpoweredAtk: false, samusEmpoweredUntil: 0,
+    samusChargingQ: false, samusChargeTime: 0, samusHoldTime: 0, samusMaxCharge: 1.4,
+    samusChargeAngle: null, samusFullNotified: false, samusBeam: null,
     sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     alive: true, respawn: 0, flash: 0,
     kills: 0, deaths: 0, goldEarned: 0, dmgDealt: 0, streak: 0,
     ai: { think: 0, state: "push", tx: x, ty: y, strafeDir: 1, strafeT: 0, buyIdx: 0,
           lastX: x, lastY: y, stuckT: 0, unstuckUntil: 0, unstuckDirY: 1,
-          edgeStuckT: 0, edgeRetreatUntil: 0, kongReleaseAt: 0 },   // 任務九塔邊緣偵測；任務十 AI 森喜鋼 Q 短蓄力放開時間
+          edgeStuckT: 0, edgeRetreatUntil: 0, kongReleaseAt: 0, samusReleaseAt: 0 },   // 任務九塔邊緣偵測；任務十/二十八 AI 蓄力放開時間
     walkPhase: 0, moving: false
   };
 }
@@ -251,7 +255,8 @@ function heroStats(h) {
     speed: (arch.speed * (1 + h.bonusSpeed +
       ((typeof G !== "undefined" && G && G.time < (h.speedBuffUntil || 0)) ? (h.speedBuffFactor || 0) : 0)) +
       (h.bonusSpeedFlat || 0)) *
-      ((h.archetype === "kong" && h.kongChargingQ) ? 0.30 : 1),
+      ((h.archetype === "kong" && h.kongChargingQ) ? 0.30 :
+       ((h.archetype === "samus" && h.samusChargingQ) ? 0.80 : 1)),   // 任務二十八：薩姆斯蓄能移速 0.80x
     range: arch.range + h.bonusRange +
       ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 35 : 0),
     armor: Math.min(0.55, arch.armor + h.bonusArmor),
@@ -273,8 +278,8 @@ function refreshHero(h, keepRatio) {
 }
 function basicDamageOf(h) {
   var s = heroStats(h);
-  // 法師/碧姬普攻是法術彈，吃法術強度；其他角色吃攻擊力
-  return (h.archetype === "mage" || h.archetype === "peach") ? 30 + 0.62 * s.ap : s.ad;
+  // 法師/碧姬/薩姆斯普攻是法術彈，吃法術強度；其他角色吃攻擊力
+  return (h.archetype === "mage" || h.archetype === "peach" || h.archetype === "samus") ? 30 + 0.62 * s.ap : s.ad;
 }
 function enemyUnitsOf(team) {
   var list = G.minions.concat(G.heroes);
@@ -294,6 +299,7 @@ function resetPassiveState(h) {
   h.magePassiveCdUntil = 0;
   h.tankPassiveCdUntil = 0;
   h.peachPassiveCd = 0;   // 任務二十六/二十七：死亡/復活重置碧姬被動冷卻
+  h.samusPassiveCd = 0; h.samusEmpoweredAtk = false; h.samusEmpoweredUntil = 0;   // 任務二十八：死亡/復活重置薩姆斯被動
 }
 function makeStructure(team, kind, s, order) {   // 任務十四：以沿線距離 s 生成（d=0）
   // 任務二十一血量上調：外塔 1850->2683、內塔 2000->2900（+45%）、

@@ -143,7 +143,28 @@ function updateAI(h, dt) {
     if (!ai.kongReleaseAt) ai.kongReleaseAt = G.time + 0.4;
     if (G.time >= ai.kongReleaseAt) { kongReleaseCharge(h); ai.kongReleaseAt = 0; }
   }
+  // 任務二十八 AI 薩姆斯：Q 蓄能依難度/血量蓄 0.5~1.1s 後朝玩家放開
+  // （玩家不在 520 內則朝蓄能起始角）；蓄能中可移動拉打（移速 0.80x）
+  if (h.archetype === "samus" && h.samusChargingQ) {
+    if (!ai.samusReleaseAt) ai.samusReleaseAt = G.time + 0.7;
+    if (G.time >= ai.samusReleaseAt) {
+      var relAng = (player.alive && dist(h, player) <= 520)
+        ? Math.atan2(player.y - h.y, player.x - h.x) +
+          (Math.random() * 2 - 1) * G.diff.aimErr
+        : null;
+      samusReleaseCharge(h, relAng);
+      ai.samusReleaseAt = 0;
+    }
+  }
   if (isStunned(h) || isSleeping(h)) return;
+  // 任務二十八 AI 薩姆斯 R 雷射：鎖移動，以 2.2 rad/s（updateHeroCommon
+  // 轉速上限）平滑轉向追蹤玩家，不放其他技能/普攻
+  if (h.samusBeam) {
+    h.moving = false;
+    if (player.alive)
+      h.samusBeam.targetAngle = Math.atan2(player.y - h.y, player.x - h.x);
+    return;
+  }
   if (G.training && G.train.aiMode !== "normal") { h.moving = false; return; }  // 木樁/關閉
   if (h.recallActive) { h.moving = false; return; }   // 任務二十四：AI 回城吟唱原地站定，被打斷後下幀走路撤退
   if (h.peachChannelR) { h.moving = false; return; }   // 任務二十六：碧姬 R 吟唱鎖移動
@@ -189,7 +210,7 @@ function updateAI(h, dt) {
      恢復：hp<68% 且距玩家 >300 或脫戰（4 秒未受英雄傷）且不在泉水圈；
      回城：hp<35%、距自家泉水 >650、不在敵塔威脅（threat 未進射程）、
        距玩家 >520、周圍 260 無敵方小兵（野怪貼身亦不回），原地吟唱。 */
-  if (!kongLocked(h) && !h.kongChargingQ) {
+  if (!kongLocked(h) && !h.kongChargingQ && !h.samusChargingQ) {
     var utilDanger = G.aoes.some(function (a) {
       return a.kind === "meteor" && a.team === "blue" && !a.fired &&
              distXY(a.x, a.y, h.x, h.y) < a.r;
@@ -276,20 +297,20 @@ function updateAI(h, dt) {
     // 塔傷疊層危險：被敵塔連打疊到 3 層以上就撤出塔範圍
     var stackDanger = foeTower &&
       foeTower.currentTarget === h && foeTower.stackTarget === h && foeTower.stackCount >= 3;
-    var retreatAt = arch === "tank" ? 0.3 : (arch === "mage" ? 0.42 : 0.37);
+    var retreatAt = arch === "tank" ? 0.3 : ((arch === "mage" || arch === "samus") ? 0.42 : 0.37);
     // 狀態機
     if (ai.state === "retreat" || ai.state === "heal") {
       if (hpRatio > 0.88) ai.state = "push";
     } else if ((hpRatio < retreatAt && !execIntent) || (stackDanger && hpRatio < 0.78)) {   // 任務七/九：斬殺機會不進撤退
       ai.state = "retreat";
-      var dashKey = (arch === "assassin" || arch === "kong") ? "w" : "e";   // 刺客/森喜鋼位移鍵是 W（森喜鋼 E 是槌擊）
+      var dashKey = (arch === "assassin" || arch === "kong" || arch === "samus") ? "w" : "e";   // 刺客/森喜鋼/薩姆斯位移鍵是 W
       if (h.cds[dashKey] <= 0 && h.mp >= skillDef(h, dashKey).mana && player.alive && dist(h, player) < 340)
         castSkill(h, dashKey, { angle: Math.atan2(myFountain.y - h.y, myFountain.x - h.x), x: myFountain.x, y: myFountain.y });
       // 任務九：遊俠 W 改破甲箭（進攻標記），撤退不亂丟；劍士 W 護盾/坦克 W 回復/法師 W 新星維持
       // 任務二十六：碧姬撤退開 E 群盾（W 是朝前衝撞，不朝玩家丟）
       if (arch === "peach" && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
         castSkill(h, "e", { angle: h.facing, x: h.x, y: h.y });
-      if (arch !== "assassin" && arch !== "ranged" && arch !== "kong" && arch !== "peach" && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana &&
+      if (arch !== "assassin" && arch !== "ranged" && arch !== "kong" && arch !== "peach" && arch !== "samus" && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana &&
           ((player.alive && dist(h, player) < 230) || nearestEnemyUnit(h, 200, false) || arch === "tank"))
         castSkill(h, "w", { angle: Math.atan2(player.y - h.y, player.x - h.x), x: player.x, y: player.y });
     } else if (ai.state === "jungle") {
@@ -323,9 +344,11 @@ function updateAI(h, dt) {
       ai.tx = mp.x; ai.ty = mp.y;
       // 打野時用 Q 加速（法師/射手遠程丟，近戰貼身丟）
       if (h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
-          dist(h, G.monster) < (meleeLike ? 175 : 460))
-        castSkill(h, "q", { angle: Math.atan2(G.monster.y - h.y, G.monster.x - h.x),
-                            x: G.monster.x, y: G.monster.y });
+          dist(h, G.monster) < (meleeLike ? 175 : 460)) {
+        if (castSkill(h, "q", { angle: Math.atan2(G.monster.y - h.y, G.monster.x - h.x),
+                            x: G.monster.x, y: G.monster.y }) && arch === "samus")
+          ai.samusReleaseAt = G.time + 0.7;   // 任務二十八：打野蓄能 0.7s 放開（朝起始角）
+      }
       if (arch === "tank" && hpRatio < 0.75 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
         castSkill(h, "w", { angle: h.facing, x: h.x, y: h.y });
     } else {
@@ -336,7 +359,7 @@ function updateAI(h, dt) {
         var ms = toLaneCoord(m.x, m.y).s;   // 任務十四：前線小兵比較 s（紅取最小）
         if (!front || (pushSign > 0 ? ms > frontS : ms < frontS)) { front = m; frontS = ms; }
       });
-      var engageRange = arch === "mage" ? 540 : (meleeLike ? 540 : (arch === "peach" ? 500 : 450));
+      var engageRange = (arch === "mage" || arch === "samus") ? 540 : (meleeLike ? 540 : (arch === "peach" ? 500 : 450));
       var playerNear = player.alive && dist(h, player) < engageRange;
       // 敵方兵線壓到自家前線建築附近 = 需守塔；否則血量足時應前壓對線而非龜塔
       var enemyPressure = !!(myTower && G.minions.some(function (m) {
@@ -345,7 +368,7 @@ function updateAI(h, dt) {
       if (playerNear && !playerInFountainBan && (hpRatio > 0.4 || execIntent)) {   // 玩家在泉水禁區不追擊，落入下方推線/拆建築
         // 交戰距離依定位：法師最遠、射手次之、近戰/坦克貼身
         var away = Math.atan2(h.y - player.y, h.x - player.x);
-        var want = arch === "mage" ? 248 : (arch === "ranged" ? 188 : (arch === "peach" ? 212 : (arch === "tank" ? 68 : 62)));
+        var want = arch === "mage" ? 248 : (arch === "samus" ? 235 : (arch === "ranged" ? 188 : (arch === "peach" ? 212 : (arch === "tank" ? 68 : 62))));
         var strafeAmt = meleeLike ? 18 : 55;
         ai.tx = player.x + Math.cos(away) * want + Math.cos(away + Math.PI / 2) * ai.strafeDir * strafeAmt;
         ai.ty = player.y + Math.sin(away) * want + Math.sin(away + Math.PI / 2) * ai.strafeDir * strafeAmt;
@@ -367,7 +390,7 @@ function updateAI(h, dt) {
       } else if (front) {
         // 任務十四：跟兵站位改 (s,d)——前線小兵後方依定位距離、法線正弦微擺
         var swayD = Math.sin(G.time * 0.7) * 40;
-        var fp = lanePoint(frontS + ownSign * (meleeLike ? 62 : (arch === "mage" ? 195 : (arch === "peach" ? 175 : 152))), swayD);
+        var fp = lanePoint(frontS + ownSign * (meleeLike ? 62 : (arch === "mage" ? 195 : (arch === "samus" ? 185 : (arch === "peach" ? 175 : 152)))), swayD);
         ai.tx = fp.x; ai.ty = fp.y;
         // 任務七解除龜塔：hp>=52% 且無壓塔兵線時站己方最前線小兵後方 45px，
         // 不再無條件孤身前壓中線（下方拆塔/補刀邏輯仍可覆寫）
@@ -525,6 +548,28 @@ function updateAI(h, dt) {
             castSkill(h, "q", { angle: Math.atan2(healTarget.y - h.y, healTarget.x - h.x),
                                 x: healTarget.x, y: healTarget.y });
         }
+      } else if (!noHeroAggro && arch === "samus" && !h.samusChargingQ) {
+        // 薩姆斯（任務二十八）：W 敵 <=165 且低血/貼身朝遠離方向翻滾留彈；
+        // R 敵 <=460 且 >180 安全距離施放（轉向追蹤在 updateAI 開頭）；
+        // Q 敵 <=480 蓄能 0.5~1.1s（依難度，低血縮短）後朝玩家放開；
+        // E 敵 <=430 追蹤導彈
+        if (dP <= 165 && (hpRatio < 0.65 || dP <= 110) &&
+            h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
+          castSkill(h, "w", { angle: Math.atan2(h.y - player.y, h.x - player.x), x: h.x, y: h.y });
+        else if (dP <= 460 && dP > 180 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana)
+          castSkill(h, "r", aimAtPlayer());
+        else if (dP <= 480 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
+                 Math.random() < 0.88) {
+          if (castSkill(h, "q", aimAtPlayer())) {
+            var chargeDur = G.diffKey === "easy" ? 0.5
+              : (G.diffKey === "hard" ? 1.1 : 0.8);
+            if (hpRatio < 0.45) chargeDur *= 0.7;
+            ai.samusReleaseAt = G.time + chargeDur;
+          }
+        }
+        if (!h.samusChargingQ && !h.samusBeam && dP <= 430 &&
+            h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && Math.random() < 0.85)
+          castSkill(h, "e", aimAtPlayer());
       } else if (!noHeroAggro && arch === "tank") {
         // 坦克輔助：主動貼身開戰，殘血開盾回復
         if (dP < 200 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
@@ -547,7 +592,9 @@ function updateAI(h, dt) {
         var cx = 0, cy = 0;
         waveNear.forEach(function (m) { cx += m.x; cy += m.y; });
         cx /= waveNear.length; cy /= waveNear.length;
-        castSkill(h, "q", { angle: Math.atan2(cy - h.y, cx - h.x), x: cx, y: cy });
+        if (castSkill(h, "q", { angle: Math.atan2(cy - h.y, cx - h.x), x: cx, y: cy }) &&
+            arch === "samus")
+          ai.samusReleaseAt = G.time + 0.6;   // 任務二十八：清波蓄能 0.6s 放開
       }
       if (waveNear.length >= 4 && arch === "mage" && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana) {
         var cx2 = 0, cy2 = 0;
@@ -562,7 +609,7 @@ function updateAI(h, dt) {
         return a.kind === "meteor" && a.team === "blue" && !a.fired &&
                distXY(a.x, a.y, h.x, h.y) < a.r;
       });
-      var escKey = (arch === "assassin" || arch === "kong") ? "w" : "e";   // 森喜鋼閃紅圈用 W 翻滾
+      var escKey = (arch === "assassin" || arch === "kong" || arch === "samus") ? "w" : "e";   // 森喜鋼/薩姆斯閃紅圈用 W 翻滾
       if (danger && h.cds[escKey] <= 0 && h.mp >= skillDef(h, escKey).mana && Math.random() < 0.75) {
         // 任務十四：逃逸方向改 lane 座標系向量（沿 s 往己方 160 + 法線偏移 d），0° 與原 atan2 一致
         var hc0 = toLaneCoord(h.x, h.y);
