@@ -195,8 +195,8 @@ function makeHero(team, archetype, x, y, isPlayer) {
     dashTime: 0, dashVx: 0, dashVy: 0, empowered: false, dashHitDone: false, trainHpBonus: 0,
     speedBuffUntil: 0, speedBuffFactor: 0,   // 任務七：刺客幽影步短暫加速計時器（遊俠翻滾加速共用）
     // 任務九 BUFF/標記計時器（makeHero 初始化清零、復活時亦清零，避免狀態殘留）
-    rapidUntil: 0,        // 遊俠 Q 疾射連弩：攻速隨 Q 等級 +15%~+39%、普攻附傷
-    overloadUntil: 0,     // 遊俠 R 狂熱齊射：攻速+50%、射程+35、普攻1.20x
+    rapidUntil: 0,        // 遊俠 Q 疾射連弩：攻速隨 Q 等級 +13%~+33%、普攻附傷（任務三十五收斂）
+    overloadUntil: 0,     // 遊俠 R 狂熱齊射：攻速+42%、射程+35、普攻1.15x（任務三十五收斂）
     rollShotUntil: 0,     // 遊俠 E 翻滾後 2.5s 內下次普攻附帶移速
     armorBreakUntil: 0, armorBreakBy: null,   // 遊俠 W 破甲標記（掛在目標身上）
     comboBoostUntil: 0,   // 劍士 E 連段強化：下一次 Q/普攻 +20%（3s，用後消耗）
@@ -254,16 +254,16 @@ function heroStats(h) {
     ap: (arch.ap + arch.apGrowth * lvStep + h.bonusAp) * d.skillMul,
     // 任務九：遊俠 Q/R 攻速與 R 射程加成統一在此讀取（basicAttack/AI/HUD 同步）
     atkSpd: arch.atkSpd * (1 + h.bonusAtkSpd) *
-      // 任務二十四：遊俠 Q 攻速改隨 Q 等級 0.15+(rank-1)*0.06（Q1 +15% -> Q5 +39%，原固定 +35%）
+      // 任務三十五遊俠後期收斂：Q 攻速 0.13+(rank-1)*0.05（Q1 +13% -> Q5 +33%）、
+      // R 攻速 +50%->+42%、被動每層 +4%->+3.5%（滿層 +17.5%），乘算總量約 -11%
       ((typeof G !== "undefined" && G && G.time < (h.rapidUntil || 0))
-        ? 1 + 0.15 + (Math.max(1, skillRankOf(h, "q")) - 1) * 0.06 : 1) *
-      ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 1.5 : 1) *
-      // 任務十一遊俠被動疾風連射；任務二十四每層 +5% -> +4%（最高 5 層 +20%，到期自動失效）
+        ? 1 + 0.13 + (Math.max(1, skillRankOf(h, "q")) - 1) * 0.05 : 1) *
+      ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 1.42 : 1) *
       ((h.archetype === "ranged" && typeof G !== "undefined" && G &&
-        G.time < (h.rangedStackUntil || 0)) ? 1 + 0.04 * Math.min(5, h.rangedStacks || 0) : 1) *
-      // 任務三十二火狐 E 反射罩：2.5 秒內攻速 +30%
+        G.time < (h.rangedStackUntil || 0)) ? 1 + 0.035 * Math.min(5, h.rangedStacks || 0) : 1) *
+      // 任務三十二火狐 E 反射罩：2.5 秒內攻速 +26%（任務三十五 +30%->+26%）
       ((h.archetype === "fox" && typeof G !== "undefined" && G &&
-        G.time < (h.foxShieldUntil || 0)) ? 1.30 : 1),
+        G.time < (h.foxShieldUntil || 0)) ? 1.26 : 1),
     // 任務十二：猩猩 Q 蓄力可慢移——蓄力中最終移速 x0.30（解除完全移動鎖）
     // 任務十九：散件/鞋子移速為固定值 bonusSpeedFlat（+22/+45），與百分比加成相加
     speed: (arch.speed * (1 + h.bonusSpeed +

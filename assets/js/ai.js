@@ -518,7 +518,7 @@ function updateAI(h, dt) {
           castSkill(h, "r", aimAtPlayer());
         else if (dP < 132 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
           castSkill(h, "e", aimAtPlayer());
-        if (dP > 190 && dP < 390 && hpRatio > 0.45 && !towerDanger &&   // 任務三十四 W 195 切入
+        if (dP > 190 && dP < 390 && hpRatio > 0.45 && !towerDanger &&   // 任務三十五 W 210 切入
             h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.8)
           castSkill(h, "w", aimAtPlayer());
         else if (dP < 355 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.85)
@@ -587,8 +587,8 @@ function updateAI(h, dt) {
             h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && Math.random() < 0.85)
           castSkill(h, "e", aimAtPlayer());
       } else if (!noHeroAggro && arch === "fox") {
-        // 火狐（任務三十二；三十四 R 全矩形五波）：W 敵 <=170 低血幻影脫離、
-        // 殘血追擊 110-185 切入；R 前方 460 敵英雄五波全矩形轟炸；
+        // 火狐（任務三十二；三十五 R 五段三輪）：W 敵 <=170 低血幻影脫離、
+        // 殘血追擊 110-185 切入；R 前方 460 敵英雄五段三輪推進轟炸；
         // Q 交戰距離三連；E 交戰 <=260 貼身開反射罩
         if (dP <= 170 && hpRatio < 0.55 &&
             h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
@@ -604,8 +604,9 @@ function updateAI(h, dt) {
         if (dP <= 260 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
           castSkill(h, "e", { angle: h.facing, x: h.x, y: h.y });
       } else if (!noHeroAggro && arch === "sheik") {
-        // 希克（任務三十四）：Q <=320 疊印記；敵血 <65% 或印記 >=2 時
-        // W 235 突進/普攻/R 290 引爆收割；血 <45% 或冷卻中 E 煙霧隱匿
+        // 希克（任務三十四；三十五 Q 穿透/W 255）：Q <=320 優先對英雄
+        // 穿兵射疊印記；敵血 <65% 或印記 >=2 時 W 255 突進/普攻/R 290
+        // 引爆收割；血 <45% 或冷卻中 E 煙霧隱匿
         var sheikStacks = sheikMarkStacks(h, player);
         var sheikExec = player.hp / player.maxHp < 0.65 || sheikStacks >= 2;
         if (hpRatio < 0.45 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
@@ -618,7 +619,7 @@ function updateAI(h, dt) {
                  h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
           castSkill(h, "w", aimAtPlayer());
         if (dP <= 320 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
-            Math.random() < 0.9)   // 任務三十四 Q 射程 340、AI <=320
+            Math.random() < 0.9)   // 任務三十五 Q 穿小兵/野怪，AI 仍優先瞄準英雄（<=320）
           castSkill(h, "q", aimAtPlayer());
         if (dP <= 210 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana &&
             (hpRatio < 0.6 || (h.cds.q > 1 && h.cds.w > 1 && sheikStacks === 0)))
@@ -649,7 +650,7 @@ function updateAI(h, dt) {
             arch === "samus")
           ai.samusReleaseAt = G.time + 0.6;   // 任務二十八：清波蓄能 0.6s 放開
       }
-      // 任務三十二火狐清兵/點塔（三十四 R 五波全矩形）：整波兵（420 內 >=4）R 朝兵群中心轟炸；
+      // 任務三十二火狐清兵/點塔（三十五 R 五段三輪）：整波兵（420 內 >=4）R 朝兵群中心轟炸；
       // 有兵線坦塔且在普攻射程內時 Q 三連點塔（清兵 Q 走上方 waveNear 分支）
       if (arch === "fox" && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana && dP > 300) {
         var foxWave = G.minions.filter(function (m) {

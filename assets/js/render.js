@@ -1295,7 +1295,7 @@ function drawHero(h, now) {
     ctx.lineTo(hx + Math.cos(swordAng) * 44, hy + Math.sin(swordAng) * 44);
     ctx.stroke();
   }
-  // 任務十二：蓄力進度弧（金色，滿圈 = 3.80 倍；蓄滿亮金橘脈動）
+  // 任務十二：蓄力進度弧（金色，滿圈 = 3.70 倍，任務三十五；蓄滿亮金橘脈動）
   if (h.kongChargingQ) {
     var cr = clamp(h.kongChargeTime / (h.kongMaxCharge || 1.4), 0, 1);
     ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 5; ctx.lineCap = "round";
@@ -1563,12 +1563,23 @@ function drawAimIndicator(now) {
     ctx.strokeStyle = edge; ctx.lineWidth = 3; ctx.stroke();
   }
   if (p.archetype === "fox" && aiming.key === "r") {
-    // 任務三十四火狐 R 五波轟炸：精確 460x120 全矩形（每波全覆蓋），
-    // 以 5 枚落點標記表示五波，不再分近/中/遠段
+    // 任務三十五火狐 R 五段三輪：460x120 切 5 段（重疊 8）由近到遠
+    // 推進、重複 3 輪；指示器畫出五段分界與段號，箭頭指向遠端
     ctx.save();
     ctx.translate(p.x, p.y); ctx.rotate(aim.angle);
-    ctx.fillStyle = fill;
-    ctx.fillRect(0, -60, 460, 120);
+    var foxSegs = [[0, 100], [92, 192], [184, 284], [276, 376], [368, 460]];
+    foxSegs.forEach(function (seg, si) {
+      ctx.fillStyle = cancel ? "rgba(255,70,90,.22)"
+        : (si % 2 ? "rgba(251,146,60,.30)" : "rgba(86,200,255,.26)");
+      ctx.fillRect(seg[0], -60, seg[1] - seg[0], 120);
+      ctx.strokeStyle = cancel ? "rgba(255,70,94,.75)" : "rgba(251,146,60,.85)";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(seg[0], -60, seg[1] - seg[0], 120);
+      ctx.fillStyle = edge;
+      ctx.font = "900 19px 'PingFang TC','Microsoft JhengHei',sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(String(si + 1), (seg[0] + seg[1]) / 2, 7);
+    });
     ctx.strokeStyle = edge; ctx.lineWidth = 3.5;
     ctx.strokeRect(0, -60, 460, 120);
     ctx.strokeStyle = cancel ? "rgba(255,70,94,.55)" : "rgba(251,146,60,.8)";
@@ -1576,9 +1587,9 @@ function drawAimIndicator(now) {
     ctx.strokeRect(8, -52, 444, 104);
     ctx.setLineDash([]);
     ctx.fillStyle = edge;
-    ctx.font = "900 20px 'PingFang TC','Microsoft JhengHei',sans-serif";
+    ctx.font = "900 18px 'PingFang TC','Microsoft JhengHei',sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("💥×5", 230, 8);
+    ctx.fillText("💥 五段 × 3 輪", 230, -72);
     ctx.beginPath();
     ctx.moveTo(414, -22); ctx.lineTo(452, 0); ctx.lineTo(414, 22);
     ctx.closePath(); ctx.fill();
@@ -1801,7 +1812,7 @@ function render(now) {
       ctx.restore();
       ctx.globalAlpha = 1;
     } else if (a.kind === "foxBombBlast") {
-      // 任務三十四轟炸爆炸火光：全矩形橘黃閃光＋白芯邊，0.5s 淡出
+      // 任務三十五轟炸爆炸火光：該段橘黃閃光＋白芯邊，0.34s 淡出
       var blastP = clamp(a.t / a.dur, 0, 1);
       ctx.save();
       ctx.translate(a.x, a.y); ctx.rotate(a.angle || 0);
@@ -2006,8 +2017,8 @@ function render(now) {
     ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   });
-  // 任務三十四火狐 R 五波轟炸（無戰機）：460x120 全矩形＋焦痕、
-  // 下一波全矩形預警框（脈動虛線）＋落彈軌跡（斜落火線逼近全區）
+  // 任務三十五火狐 R 五段三輪轟炸（無戰機）：460x120 五段分界＋
+  // 已炸段焦痕、下一段預警高亮（脈動虛線）＋落彈軌跡逼近該段
   G.heroes.forEach(function (h) {
     if (!h.alive || !h.foxSquadron) return;
     var squad = h.foxSquadron;
@@ -2018,18 +2029,30 @@ function render(now) {
     ctx.strokeStyle = h.team === "red" ? "rgba(255,70,94,.65)" : "rgba(251,146,60,.7)";
     ctx.lineWidth = 3;
     ctx.strokeRect(0, -squad.halfW, squad.len, squad.halfW * 2);
-    // 已轟炸焦痕（全矩形深色半透明，波數越多越深）
-    if (squad.waves > 0) {
-      ctx.fillStyle = "rgba(41,37,36," + Math.min(0.42, 0.12 + squad.waves * 0.06).toFixed(3) + ")";
+    // 五段分界線（段區間重疊 8，取每段起點畫分隔）
+    ctx.strokeStyle = "rgba(251,146,60,.45)"; ctx.lineWidth = 2;
+    [92, 184, 276, 368].forEach(function (sx) {
+      ctx.beginPath(); ctx.moveTo(sx, -squad.halfW);
+      ctx.lineTo(sx, squad.halfW); ctx.stroke();
+    });
+    // 已轟炸焦痕：本輪已炸段深色半透明，輪數越多整區越深
+    var doneInRound = squad.waves % 5;
+    var roundsDone = Math.floor(squad.waves / 5);
+    if (roundsDone > 0) {
+      ctx.fillStyle = "rgba(41,37,36," + Math.min(0.36, roundsDone * 0.14).toFixed(3) + ")";
       ctx.fillRect(0, -squad.halfW, squad.len, squad.halfW * 2);
-      ctx.strokeStyle = "rgba(251,146,60,.4)"; ctx.lineWidth = 2;
-      ctx.strokeRect(0, -squad.halfW, squad.len, squad.halfW * 2);
     }
-    // 下一波預警：全矩形脈動預警框＋落彈軌跡
-    if (squad.waves < 5) {
+    for (var dsi = 0; dsi < doneInRound; dsi++) {
+      var dseg = squad.segments[dsi];
+      ctx.fillStyle = "rgba(41,37,36,.30)";
+      ctx.fillRect(dseg[0], -squad.halfW, dseg[1] - dseg[0], squad.halfW * 2);
+    }
+    // 下一段預警：該段脈動高亮框＋落彈軌跡（段間隔 .16s、輪間隔 .36s）
+    if (squad.waves < 15) {
       var nseg = squad.segments[squad.waves];
       var waveAt = squad.waveTimes[squad.waves];
-      var warnSpan = squad.waves === 0 ? waveAt : 0.6;
+      var warnSpan = squad.waves === 0 ? 0.16
+        : Math.max(0.16, waveAt - squad.waveTimes[squad.waves - 1]);
       var warnP = clamp(1 - (waveAt - squad.t) / warnSpan, 0, 1);
       var pulse = 0.55 + 0.45 * Math.sin(now / 70);
       ctx.fillStyle = "rgba(239,68,68," + (0.10 + 0.16 * warnP * pulse).toFixed(3) + ")";
@@ -2039,8 +2062,8 @@ function render(now) {
       ctx.setLineDash([16, 10]); ctx.lineDashOffset = -now / 26;
       ctx.strokeRect(nseg[0], -squad.halfW, nseg[1] - nseg[0], squad.halfW * 2);
       ctx.setLineDash([]);
-      // 落彈軌跡：炸彈斜落逼近全矩形（進度 warnP 由高空落至區內）
-      var bombCount = LOW_FX ? 3 : 5;
+      // 落彈軌跡：炸彈斜落逼近該段（進度 warnP 由高空落至段內）
+      var bombCount = LOW_FX ? 2 : 3;
       for (var bj = 0; bj < bombCount; bj++) {
         var bx = nseg[0] + (nseg[1] - nseg[0]) * (0.12 + bj * (0.76 / Math.max(1, bombCount - 1)));
         var by = (bj % 3 - 1) * 34;
@@ -2066,7 +2089,8 @@ function render(now) {
       ctx.fillStyle = "#fecaca";
       ctx.font = "900 20px 'PingFang TC','Microsoft JhengHei',sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("💥 " + (squad.waves + 1) + " / 5", (nseg[0] + nseg[1]) / 2, -squad.halfW - 10);
+      ctx.fillText("💥 第" + (Math.floor(squad.waves / 5) + 1) + "輪 " +
+        (squad.waves % 5 + 1) + "/5段", (nseg[0] + nseg[1]) / 2, -squad.halfW - 10);
     }
     ctx.restore();
   });
