@@ -82,7 +82,7 @@ var REC_ORDER = {
   kong: ["flame_armor", "satan", "steel_spear", "nirvana", "mr_boots", "death_scythe", "longevity", "thornmail", "guard_shield"],
   peach: ["cdr_boots", "frostheart", "life_staff", "extreme_cold", "holy_codex", "crown", "soul_record", "fairy_pendant", "burst_staff"],
   samus: ["mpen_boots", "holy_codex", "crown", "chaos", "burst_staff", "demon_smile", "frostheart", "life_staff", "soul_record"],
-  fox: ["atkspd_boots", "hurricane", "morning_bow", "omni_weapon", "holy_sword", "dragon_sword", "king_sword", "death_scythe", "fury_hammer"],
+  fox: ["atkspd_boots", "morning_bow", "omni_weapon", "holy_sword", "hurricane", "dragon_sword", "king_sword", "death_scythe", "fury_hammer"],   // 任務四十二：晨星提前、全能/聖劍次之，颶風後移解 Lv6 AD 斷層
   sheik: ["cdr_boots", "break_spear", "omni_weapon", "death_scythe", "king_sword", "steel_spear", "muramasa", "soul_blade", "satan"]
 };
 /* ---------- 角色與技能定義（10 隻：射手 / 鬥士 / 法師 / 坦克輔助 / 刺客 / 森喜鋼 / 碧姬公主 / 薩姆斯 / 火狐 / 希克） ---------- */
@@ -90,7 +90,7 @@ var ARCHETYPES = {
   ranged: {
     // 任務九重設計：純普攻核心（高攻速、普攻強化、走位拉打；技能全服務普攻）
     id: "ranged", role: "遠程射手", blueName: "蒼藍遊俠", redName: "緋紅遊俠", icon: "🏹",
-    hp: 670, hpGrowth: 94, mp: 300, mpGrowth: 34, ad: 62, adGrowth: 8.6, ap: 0, apGrowth: 0,   // 任務三十五後期收斂：AD 成長 9.0->8.6
+    hp: 670, hpGrowth: 94, mp: 300, mpGrowth: 34, ad: 58, adGrowth: 8.6, ap: 0, apGrowth: 0,   // 任務四十二：Lv1 AD 62->58 前期微調，成長/R 維持後期天花板
     // 任務二十四 1 等平衡：攻速 1.18->1.05、AD 68->62、AD 成長 8.5->9.0（後期持平）
     atkSpd: 1.05, speed: 206, range: 205, armor: 0.04, mr: 0.05, dashDist: 135, basicType: "phys",
     passive: { name: "疾風連射", icon: "🏹", desc: "普攻命中敵方單位或建築疊加 1 層專注（最高 5 層，持續 3.5 秒，命中刷新），每層攻速 +3.5%，滿層 +17.5%。" },
@@ -142,9 +142,9 @@ var ARCHETYPES = {
   tank: {
     // 任務九：前排承傷/開戰控制（Q 改緩速、W/R 維持既有護盾回復結構）
     id: "tank", role: "坦克輔助", blueName: "蒼藍守護者", redName: "緋紅守護者", icon: "🛡️",
-    hp: 1040, hpGrowth: 142, mp: 330, mpGrowth: 34, ad: 55, adGrowth: 6.2, ap: 30, apGrowth: 4,
+    hp: 1040, hpGrowth: 122, mp: 330, mpGrowth: 34, ad: 55, adGrowth: 6.2, ap: 30, apGrowth: 4,   // 任務四十二：hpGrowth 142->122 下修滿裝裸 EHP
     atkSpd: 0.88, speed: 207, range: 80, armor: 0.20, mr: 0.17, dashDist: 140, basicType: "phys",
-    passive: { name: "堅毅護壁", icon: "🛡️", desc: "受到敵方英雄傷害時（冷卻 14 秒）立即獲得最大生命 8% 的護盾，持續 3 秒。" },
+    passive: { name: "堅毅護壁", icon: "🛡️", desc: "受到敵方英雄傷害時（冷卻 14 秒）立即獲得最大生命 5.5% 的護盾，持續 3 秒。" },
     skills: {
       q: { name: "盾擊",     icon: "🛡️", cd: 4.5,   mana: 35, aim: "fan", aimRadius: 140,
            desc: "盾擊前方敵人：造成傷害並緩速 35%（1.2 秒）。" },
@@ -159,13 +159,13 @@ var ARCHETYPES = {
   assassin: {
     id: "assassin", role: "機動刺客", blueName: "蒼藍影刃", redName: "緋紅影刃", icon: "🥷",
     hp: 700, hpGrowth: 96, mp: 290, mpGrowth: 32, ad: 70, adGrowth: 9.5, ap: 0, apGrowth: 0,
-    atkSpd: 1.02, speed: 219, range: 84, armor: 0.08, mr: 0.06, dashDist: 210, basicType: "phys",   // 任務三十五影刃切入：W 195->210
+    atkSpd: 1.02, speed: 219, range: 84, armor: 0.08, mr: 0.06, dashDist: 235, basicType: "phys",   // 任務四十二影刃切入：W 210->235
     passive: { name: "暗影獵殺", icon: "🥷", desc: "對生命低於 40% 的敵方英雄造成的所有傷害 +10%；擊殺敵方英雄獲得移速 +25%（持續 2 秒）。" },
     skills: {
       q: { name: "影襲飛刃", icon: "🔪", cd: 4.5, mana: 32, aim: "line", aimLength: 355,
            desc: "朝瞄準方向擲出高速飛刃，物理傷害並緩速 25%（1.2 秒）。" },
       w: { name: "幽影步",   icon: "💨", cd: 7.5, mana: 35, aim: "dash",
-           desc: "朝瞄準方向突進（約 210 距離），下一次普攻 1.35 倍，並短暫加速（移速 +32%，1.5 秒）。" },
+           desc: "朝瞄準方向突進（約 235 距離），下一次普攻 1.35 倍，並短暫加速（移速 +32%，1.5 秒）。" },
       e: { name: "旋刃割喉", icon: "⚔️", cd: 7.0, mana: 35, aim: "fan", aimRadius: 132,
            desc: "扇形爆發斬擊，對低於 35% 血量目標額外造成 30% 傷害。" },
       r: { name: "滅影終曲", icon: "🌑", cd: 36,  mana: 85, aim: "area", aimRadius: 120, castRange: 215,
@@ -245,7 +245,7 @@ var ARCHETYPES = {
       w: { name: "火狐幻影", icon: "💨", cd: 8.0, mana: 35, aim: "line", aimLength: 185,
            desc: "朝指定方向極速幻影突進 185（約 0.09 秒，留下青藍殘影），受世界邊界與建築碰撞阻擋；路徑上碰觸到的非建築、非飛行敵方單位受到 55 + 0.55 攻擊力物理傷害（隨技能等級提升，每位敵人單次突進只結算一次）。" },
       e: { name: "反射罩", icon: "🛡️", cd: 10.5, mana: 40, aim: "self", aimRadius: 90,
-           desc: "展開旋轉六角反射罩 2.5 秒，立即獲得 60 + 0.58 攻擊力護盾（隨技能等級提升）；持續期間移速 +25%、攻速 +22%。" },
+           desc: "展開旋轉六角反射罩 2.5 秒，立即獲得 60 + 0.58 攻擊力護盾（隨技能等級提升）；持續期間移速 +25%、攻速 +30%。" },
       r: { name: "阿爾溫號五段三輪轟炸", icon: "💥", cd: 50.0, mana: 100, aim: "line", aimLength: 460, aimWidth: 120,
            desc: "朝指定方向長 460、寬 120 的矩形切成五段（0–100/92–192/184–284/276–376/368–460，重疊 8），3 秒內由近到遠推進轟炸三輪共 15 段（無戰機本體）：每輪段時 0/0.16/0.32/0.48/0.64 秒、輪間隔 1 秒（共 0–2.64 秒），每段對該段內敵方單位造成 13 + 0.105 攻擊力物理傷害（隨技能等級提升；15 段全吃約 195 + 1.575 攻擊力）並刷新緩速 30%（1.2 秒）；下一段轟炸前高亮預警並顯示落彈軌跡，期間可自由移動與普攻。" }
     }

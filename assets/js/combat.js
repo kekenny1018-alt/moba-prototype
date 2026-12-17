@@ -698,12 +698,12 @@ function damage(target, amount, source, opts) {
     source.speedBuffUntil = G.time + 1.5;
     if (source.isPlayer) addText(source.x, source.y, "🔮 秘法共鳴", "#c4b5fd");
   }
-  // 坦克被動堅毅護壁（任務三十七 7%->8%）：受敵方英雄實際傷害（冷卻 14s）立即護盾 maxHp 8%/3s
+  // 坦克被動堅毅護壁（任務四十二 8%->5.5%）：受敵方英雄實際傷害（冷卻 14s）立即護盾 maxHp 5.5%/3s
   if (target.kind === "hero" && target.alive && target.archetype === "tank" &&
       source && source.kind === "hero" && source.team !== target.team && dealt > 0 &&
       G.time >= (target.tankPassiveCdUntil || 0)) {
     target.tankPassiveCdUntil = G.time + 14;
-    addShield(target, Math.round(target.maxHp * 0.08), 3.0, target);
+    addShield(target, Math.round(target.maxHp * 0.055), 3.0, target);
     addText(target.x, target.y, "🛡️ 堅毅護壁", "#a5f3fc", true);
   }
   // 塔仇恨：英雄在塔下打敵方英雄，塔轉火
@@ -1734,18 +1734,18 @@ function castSkill(h, key, aim) {
     G.aoes.push({ kind: "ring", x: tx, y: ty, r: def.aimRadius, t: 0, dur: 0.42, team: h.team });
     if (h.isPlayer) sfx("cast");
   } else if (key === "w" && arch === "tank") {
-    // 守護之光：護盾 + 回復（吃治療/護盾強化）
-    addShield(h, (150 + 22 * (h.level - 1)) * rm, 3.2, h);
-    healHero(h, (72 + 14 * (h.level - 1) + 0.25 * s.ap) * rm, h);
+    // 守護之光（任務四十二下修盾奶）：護盾 + 回復（吃治療/護盾強化）
+    addShield(h, (110 + 15 * (h.level - 1)) * rm, 3.2, h);
+    healHero(h, (50 + 10 * (h.level - 1) + 0.20 * s.ap) * rm, h);
     addParticles(h.x, h.y - 8, 38, "#4ade80", 230, 0.65, 5);
     G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: def.aimRadius, t: 0, dur: 0.42, team: h.team });   // 任務八：150->130（自保技無敵方判定，僅指示器/特效半徑）
     if (h.isPlayer) sfx("cast");
   } else if (key === "w" && arch === "assassin") {
-    // 幽影步（任務三十四/三十五切入強化）：突進 210（任務三十五 195->210）+ 強化普攻 1.35 倍 + 短暫加速
+    // 幽影步（任務四十二切入強化）：突進 235（210->235）+ 強化普攻 1.35 倍 + 短暫加速
     // （無獨立加速欄位，最小適配 speedBuff 計時器，heroStats.speed 讀取）
     var wa = aim.angle;
     h.facing = wa;
-    h.dashTime = 0.18; h.dashVx = Math.cos(wa) * (210 / 0.18); h.dashVy = Math.sin(wa) * (210 / 0.18);
+    h.dashTime = 0.18; h.dashVx = Math.cos(wa) * (235 / 0.18); h.dashVy = Math.sin(wa) * (235 / 0.18);
     h.dashHitDone = false;
     h.empowered = true;
     h.speedBuffFactor = 0.32; h.speedBuffUntil = G.time + 1.5;   // 任務三十四切入加速 +20%/1.2s -> +32%/1.5s
@@ -1905,7 +1905,7 @@ function castSkill(h, key, aim) {
     addParticles(h.x, h.y - 10, 14, "#fb923c", 170, 0.4, 4);
     if (h.isPlayer) sfx("cast");
   } else if (key === "e" && arch === "fox") {
-    // 反射罩（任務三十七）：護盾 (60+0.58ad)*rm、2.5 秒移速 +25%/攻速 +22%
+    // 反射罩（任務四十二）：護盾 (60+0.58ad)*rm、2.5 秒移速 +25%/攻速 +30%（heroStats 1.30）
     // （heroStats 讀 foxShieldUntil；護盾先破加成仍持續至到期）
     h.foxShieldUntil = G.time + 2.5;
     addShield(h, (60 + 0.58 * s.ad) * rm, 2.5, h);
@@ -1976,8 +1976,8 @@ function castSkill(h, key, aim) {
         applySlow(u, 0.35, 2.0);
       }
     });
-    addShield(h, (195 + 24 * (h.level - 1)) * rm, 3.6, h);   // 任務三十五坦克護盾微調
-    healHero(h, (130 + 20 * (h.level - 1)) * rm, h);
+    addShield(h, (140 + 16 * (h.level - 1)) * rm, 3.6, h);   // 任務四十二坦克 R 盾奶下修
+    healHero(h, (90 + 13 * (h.level - 1)) * rm, h);
     G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: def.aimRadius, t: 0, dur: 0.55, team: h.team });
     addParticles(h.x, h.y - 8, 60, "#fde68a", 360, 0.85, 6);
     sfx("boom");
@@ -2001,7 +2001,7 @@ function castSkill(h, key, aim) {
         h.y = clamp(st.y + sny * smin, 60, WORLD.h - 60);
       }
     });
-    var rDmgA = (215 + 1.45 * s.ad) * rm;   // 任務三十七影刃斬殺收斂
+    var rDmgA = (235 + 1.60 * s.ad) * rm;   // 任務四十二影刃 R 爆發上調 (215+1.45ad)->(235+1.60ad)
     enemyUnitsOf(h.team).forEach(function (u) {
       if (dist(h, u) <= def.aimRadius + u.r * 0.5) {
         damage(u, rDmgA, h, { skill: true, dmgType: "phys", assassinR: true });

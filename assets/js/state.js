@@ -314,9 +314,9 @@ function heroStats(h) {
       ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 1.38 : 1) *
       ((h.archetype === "ranged" && typeof G !== "undefined" && G &&
         G.time < (h.rangedStackUntil || 0)) ? 1 + 0.035 * Math.min(5, h.rangedStacks || 0) : 1) *
-      // 火狐 E 反射罩：2.5 秒內攻速 +22%（任務三十七 +26%->+22%）
+      // 火狐 E 反射罩：2.5 秒內攻速 +30%（任務四十二 +22%->+30%，移速 +25% 維持）
       ((h.archetype === "fox" && typeof G !== "undefined" && G &&
-        G.time < (h.foxShieldUntil || 0)) ? 1.22 : 1),
+        G.time < (h.foxShieldUntil || 0)) ? 1.30 : 1),
     // 任務十二：猩猩 Q 蓄力可慢移——蓄力中最終移速 x0.30（解除完全移動鎖）
     // 任務十九：散件/鞋子移速為固定值 bonusSpeedFlat（+22/+45），與百分比加成相加
     speed: (arch.speed * (1 + h.bonusSpeed +

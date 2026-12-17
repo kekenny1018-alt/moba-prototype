@@ -238,15 +238,16 @@
     height: 46px; min-height: 46px; border-radius: 12px; padding: 4px 7px; color: #eef6ff;
     background: rgba(8,20,34,.84); border: 1.5px solid rgba(255,217,122,.6);
     display: flex; align-items: center; gap: 6px; backdrop-filter: blur(6px);
+    overflow: hidden; box-sizing: border-box; max-width: 100%;
     box-shadow: 0 5px 16px rgba(0,0,0,.45); touch-action: manipulation;
   }
   .recBtn:active { filter: brightness(1.4); }
   .recBtn .ric { font-size: 18px; line-height: 1; flex: none; }
-  .recBtn .rtx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-  .recBtn .rline { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
-  .recBtn .rnm { font-size: 12.5px; font-weight: 900; line-height: 1.15; white-space: nowrap; }
-  .recBtn .rpr { font-size: 11px; font-weight: 900; color: #ffd97a; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .recBtn .rtag { font-size: 10px; font-weight: 800; color: #7dd3fc; line-height: 1.1; white-space: nowrap; }
+  .recBtn .rtx { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
+  .recBtn .rline { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; min-width: 0; overflow: hidden; }
+  .recBtn .rnm { font-size: 12.5px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .recBtn .rpr { font-size: 11px; font-weight: 900; color: #ffd97a; font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
+  .recBtn .rtag { font-size: 10px; font-weight: 800; color: #7dd3fc; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .recBtn.flash { animation: btnFlash .35s; }
   .recBtn.bought { animation: recBought .55s; }
   @keyframes recBought { 35% { box-shadow: 0 0 0 6px rgba(74,222,128,.85); filter: brightness(1.5); } }
@@ -661,8 +662,7 @@
   /* 任務四十一：手機 HUD 改傳說對決風配置（僅 layout-phone，平板/桌面零退步；
      短邊<=500 一律手機、方向鎖定與短邊 390 基準等比微縮下限 0.85 皆不動）。
      左上情報區：小地圖 118x64 貼左上安全區（wrap 126x72），商店+金幣緊貼其
-     正下方（寬 112），快速推薦排小地圖右側不堆高塔，左上總高約 135/390
-     =34.6%（<=42%）。右上極簡頂欄單排貼頂（高 32）：由右至左設定齒輪、
+     正下方（寬 112），快速推薦在商店正下方（任務四十二），左上總高約 213/390。右上極簡頂欄單排貼頂（高 32）：由右至左設定齒輪、
      時間比分膠囊、v41 淡字、訓練鈕（訓練模式才顯示，顯示時仍單排連貫），
      讓出右側視野。#topBtns 在手機改全寬零高定位層，設定/商店兩子元素
      各自 absolute 定位（DOM 與 JS id 引用不動）。 */
@@ -700,16 +700,23 @@
   :where(html.layout-phone) #pauseOverlay .bigBtn { min-height: 42px; margin-top: 6px; font-size: 16px; }
   :where(html.layout-phone) #pauseOverlay .ghostBtn { min-height: 38px; margin-top: 6px; font-size: 14px; }
   :where(html.layout-phone) #shopGoldTag { font-size: 10px; padding: 1px 6px; margin-bottom: 2px; }
-    /* 任務四十一快速推薦：排小地圖右側（left=6+126+6），卡片 124x34x2
-       下緣約 78，不堆高塔；左上總高由商店下緣約 135 決定（34.6%） */
-  :where(html.layout-phone) #quickRec { top: calc(6px + var(--safe-top)); left: calc(12px + 126px * var(--phone-hud-scale) + var(--safe-left)); width: calc(124px * var(--phone-hud-scale)); gap: 4px; }
-  :where(html.layout-phone) .recBtn { height: calc(34px * var(--phone-hud-scale)); min-height: calc(34px * var(--phone-hud-scale)); padding: 3px 6px; border-radius: 10px; gap: 5px; }
-  :where(html.layout-phone) .recBtn .ric { font-size: 16px; }
-  :where(html.layout-phone) .recBtn .rnm { font-size: 12px; }
-  :where(html.layout-phone) .recBtn .rpr { font-size: 10px; }
-  :where(html.layout-phone) .recBtn .rtag { font-size: 9px; }
+    /* 任務四十二快速推薦：改商店按鈕正下方（小地圖->金幣商店->快速推薦），
+       不跑小地圖右邊、不遮左上視野。商店下緣約 top6+77+52=135(scale1)，
+       推薦 top=6+139*scale、卡片 124x32x2+gap4 下緣約 213/390=54.6%，
+       與左下搖桿上緣約 276 淨空約 63 不壓搖桿。溢出根因：舊版卡寬隨
+       --phone-hud-scale 縮、字級固定，<390 時文字撐出外框；本版圖示/名稱/
+       價格/標籤字級與 padding/gap 全隨 scale 等比，名稱/標籤 ellipsis、
+       價格 flex none、卡片 overflow hidden，390 與 <390 皆不跑出外框。 */
+  :where(html.layout-phone) #quickRec { top: calc(6px + 139px * var(--phone-hud-scale) + var(--safe-top)); left: calc(6px + var(--safe-left)); width: calc(124px * var(--phone-hud-scale)); }
+  :where(html.layout-phone) #recList { gap: calc(4px * var(--phone-hud-scale)) !important; }
+  :where(html.layout-phone) .recBtn { width: 100%; height: calc(32px * var(--phone-hud-scale)); min-height: calc(32px * var(--phone-hud-scale)); padding: calc(2px * var(--phone-hud-scale)) calc(6px * var(--phone-hud-scale)); border-radius: 10px; gap: calc(5px * var(--phone-hud-scale)); }
+  :where(html.layout-phone) .recBtn .ric { font-size: calc(15px * var(--phone-hud-scale)); }
+  :where(html.layout-phone) .recBtn .rline { gap: calc(4px * var(--phone-hud-scale)); }
+  :where(html.layout-phone) .recBtn .rnm { font-size: calc(11.5px * var(--phone-hud-scale)); }
+  :where(html.layout-phone) .recBtn .rpr { font-size: calc(9.5px * var(--phone-hud-scale)); }
+  :where(html.layout-phone) .recBtn .rtag { font-size: calc(8.5px * var(--phone-hud-scale)); }
   :where(html.layout-phone) #feed { display: none; }
-  :where(html.layout-phone) #killBanner { top: calc(84px * var(--phone-hud-scale) + var(--safe-top)); }   /* 任務四十一：避開左上推薦卡（下緣約 78）與右上頂欄 */
+  :where(html.layout-phone) #killBanner { top: calc(84px * var(--phone-hud-scale) + var(--safe-top)); }   /* 避開右上頂欄（檔尾 40px 規則覆寫） */
   :where(html.layout-phone) #announce { top: 20%; }
   :where(html.layout-phone) #deskHint { display: none; }
     /* 任務四十一手機三鍵/狀態列：三鍵 40x40、gap 8、總寬 136、bottom 10，
