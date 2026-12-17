@@ -233,7 +233,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     speedBuffUntil: 0, speedBuffFactor: 0,   // 任務七：刺客幽影步短暫加速計時器（遊俠翻滾加速共用）
     // 任務九 BUFF/標記計時器（makeHero 初始化清零、復活時亦清零，避免狀態殘留）
     rapidUntil: 0,        // 遊俠 Q 疾射連弩：攻速隨 Q 等級 +13%~+33%、普攻附傷（任務三十五收斂）
-    overloadUntil: 0,     // 遊俠 R 狂熱齊射：攻速+38%、射程+35、普攻1.15x（任務三十七收斂）
+    overloadUntil: 0,     // 遊俠 R 狂熱齊射：攻速+26%、射程+35、普攻1.08x（任務四十三收斂）
     rollShotUntil: 0,     // 遊俠 E 翻滾後 2.5s 內下次普攻附帶移速
     armorBreakUntil: 0, armorBreakBy: null,   // 遊俠 W 破甲標記（掛在目標身上）
     comboBoostUntil: 0,   // 劍士 E 連段強化：下一次 Q/普攻 +20%（3s，用後消耗）
@@ -308,10 +308,10 @@ function heroStats(h) {
     // 任務九：遊俠 Q/R 攻速與 R 射程加成統一在此讀取（basicAttack/AI/HUD 同步）
     atkSpd: arch.atkSpd * (1 + h.bonusAtkSpd) * itemAtkMul *
       // 任務三十五遊俠後期收斂：Q 攻速 0.13+(rank-1)*0.05（Q1 +13% -> Q5 +33%）、
-      // R 攻速 +42%->+38%（任務三十七）、被動每層 +3.5%（滿層 +17.5%）
+      // R 攻速 +38%->+26%（任務四十三）、被動每層 +3.5%（滿層 +17.5%）
       ((typeof G !== "undefined" && G && G.time < (h.rapidUntil || 0))
         ? 1 + 0.13 + (Math.max(1, skillRankOf(h, "q")) - 1) * 0.05 : 1) *
-      ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 1.38 : 1) *
+      ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 1.26 : 1) *
       ((h.archetype === "ranged" && typeof G !== "undefined" && G &&
         G.time < (h.rangedStackUntil || 0)) ? 1 + 0.035 * Math.min(5, h.rangedStacks || 0) : 1) *
       // 火狐 E 反射罩：2.5 秒內攻速 +30%（任務四十二 +22%->+30%，移速 +25% 維持）
