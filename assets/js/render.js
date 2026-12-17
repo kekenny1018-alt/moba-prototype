@@ -1379,6 +1379,22 @@ function drawHero(h, now) {
     var sw = Math.min(72 * clamp(h.shield / h.maxHp, 0, 1), 72 - shieldStart);
     if (sw > 0) { roundRect(h.x - 36 + shieldStart, h.y - 52, sw, 9, 4); ctx.fill(); }
   }
+  // 任務三十六魔法護盾段（紫色，接在通用護盾之後）＋死神無敵/涅槃光圈
+  if (h.magicShield > 0 && G.time < (h.magicShieldUntil || 0)) {
+    ctx.fillStyle = "rgba(192,132,252,.95)";
+    var genShield = (h.shield > 0 && G.time < h.shieldUntil) ? h.shield : 0;
+    var mStart = 72 * clamp((h.hp + genShield) / h.maxHp, 0, 1);
+    var msw = Math.min(72 * clamp(h.magicShield / h.maxHp, 0, 1), 72 - mStart);
+    if (msw > 0) { roundRect(h.x - 36 + mStart, h.y - 52, msw, 9, 4); ctx.fill(); }
+  }
+  if (G.time < (h.itemInvincibleUntil || 0) || G.time < (h.nirvanaUntil || 0)) {
+    ctx.strokeStyle = G.time < (h.nirvanaUntil || 0)
+      ? "rgba(249,168,212,.95)" : "rgba(192,132,252,.95)";
+    ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(h.x, h.y - 8, 42, 0, Math.PI * 2); ctx.stroke();
+    ctx.font = "20px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(G.time < (h.nirvanaUntil || 0) ? "🪷" : "💀", h.x, h.y - 86);
+  }
   drawHeroHpTicks(h.x, h.y - 52, 72, 9, h.maxHp);
   drawHeroLowHpFlash(h.x, h.y - 52, 72, 9, h.hp / h.maxHp, now);
   drawBar(h.x, h.y - 40, 72, 5.5, h.mp / h.maxMp, "#3b82f6");   // 魔力藍不變

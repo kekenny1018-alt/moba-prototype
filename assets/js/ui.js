@@ -1689,7 +1689,7 @@ document.querySelectorAll(".modal-close-btn").forEach(function (btn) {
 function updatePlayer(dt) {
   var p = G.player;
   if (!p.alive || isStunned(p) || isSleeping(p)) { input.moving = false; p.moving = false; return; }
-  if (kongLocked(p) || p.peachChannelR || p.samusBeam) { input.moving = false; p.moving = false; return; }   // E 前搖/R 發射器/碧姬吟唱/薩姆斯雷射鎖移動；蓄力/蓄能可慢移
+  if (kongLocked(p) || p.peachChannelR || p.samusBeam || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }   // 任務三十六涅槃鎖移動   // E 前搖/R 發射器/碧姬吟唱/薩姆斯雷射鎖移動；蓄力/蓄能可慢移
   var vx = input.joyX, vy = input.joyY;
   if (input.keys["KeyA"] || input.keys["ArrowLeft"]) vx -= 1;
   if (input.keys["KeyD"] || input.keys["ArrowRight"]) vx += 1;
@@ -1886,6 +1886,9 @@ window.MOBA_DEBUG = {
   sheikSmokeZone: sheikSmokeZone, sheikFireNeedle: sheikFireNeedle,
   // 任務三十四新增（只增不刪）：希克草叢式隱匿/現形驗證
   sheikIsStealthed: sheikIsStealthed, sheikReveal: sheikReveal,
+  // 任務三十六新增（只增不刪）：裝備穿透/韌性/無敵驗證
+  effectiveReduction: effectiveReduction, tenacityOf: tenacityOf,
+  itemInvincible: itemInvincible, armOmniWeapon: armOmniWeapon,
   recallDur: RECALL_DUR, recoveryCd: RECOVERY_CD, flickerCd: FLICKER_CD,
   flickerDist: FLICKER_DIST, blueBuffRespawn: BLUE_BUFF_RESPAWN,
   get selectedAiHeroId() { return selectedAiHeroId; },

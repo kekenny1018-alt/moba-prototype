@@ -51,7 +51,11 @@ function updateMinion(m, dt) {
     m.moving = false;
     m.facing = Math.atan2(target.y - m.y, target.x - m.x);
     if (m.atkCd <= 0) {
-      m.atkCd = m.type === "caster" ? 1.25 : 1.1;
+      // 任務三十六護衛軍降攻速/聖騎光環：攻速降低換算為攻擊間隔拉長
+      m.atkCd = (m.type === "caster" ? 1.25 : 1.1) *
+        (G.time < (m.atkSpdDownUntil || 0) ? 1 / 0.75 : 1) *
+        ((target.kind === "hero" && hasItem(target, "paladin_shield") &&
+          dist(m, target) <= 180) ? 1 / 0.80 : 1);
       var structMul = (G.time > 360) ? 1.8 : 1;   // 6 分鐘後決戰時刻
       if (m.type === "caster") {
         var cDmg = m.ad * ((target.kind === "tower" || target.kind === "nexus") ? structMul : 1);
@@ -62,7 +66,7 @@ function updateMinion(m, dt) {
         var dmg = m.ad;
         if (target.kind === "tower" || target.kind === "nexus")
           dmg *= (m.type === "siege" ? 2.1 : 0.85) * structMul;
-        damage(target, dmg, m, {});
+        damage(target, dmg, m, { basic: true });   // 任務三十六近戰小兵普攻旗標（護衛軍/物防鞋判定）
         addParticles(target.x, target.y, 3, "#e2e8f0", 90, 0.3, 3);
       }
     }

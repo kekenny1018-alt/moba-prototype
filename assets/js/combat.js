@@ -12,9 +12,52 @@ function isKongFlying(u) { return !!(u && u.kongLaunch && u.kongLaunch.phase ===
 /* 任務十二：移動鎖只剩 E 前搖與 R 發射器；Q 蓄力可慢移（heroStats 移速 x0.30）。
    普攻/其他技能在蓄力中仍由 basicAttack/castSkill 個別擋下。 */
 function kongLocked(h) { return !!(h && (h.kongWindup || h.kongLaunch)); }
+/* 任務三十六裝備共通：韌性（硬上限 40%）、死神無敵/涅槃停滯免疫、
+   穿透順序（防禦以點計：減傷 30% = 300 點；先百分比穿透、再扣固定穿透、非負）。
+   固定穿透 25 點約等於 2.5 個百分點，與本作百分比減傷尺度對齊。 */
+function tenacityOf(u) {
+  if (!u || u.kind !== "hero" || !G) return 0;
+  return Math.min(0.40, (u.bonusTenacity || 0) +
+    (G.time < (u.tenacityUntil || 0) ? 0.25 : 0));
+}
+function itemInvincible(u) {
+  return !!(u && u.kind === "hero" && G &&
+    (G.time < (u.itemInvincibleUntil || 0) || G.time < (u.nirvanaUntil || 0)));
+}
+function effectiveReduction(target, source, type) {
+  if (!target || target.kind !== "hero" || type === "true") return 0;
+  var ts = heroStats(target);
+  var base = type === "magic" ? ts.mr : ts.armor;
+  if (type === "phys" && G && G.time < (target.steelUntil || 0))
+    base *= 1 - 0.04 * Math.min(5, target.steelStacks || 0);   // 鋼鐵長槍破甲疊層
+  var pctPen = 0, flatPen = 0;
+  if (source && source.kind === "hero") {
+    var ss = heroStats(source);
+    pctPen = type === "magic" ? ss.magicPen : ss.armorPen;
+    flatPen = type === "magic" ? ss.flatMagicPen : ss.flatArmorPen;
+  }
+  var points = Math.max(0, base * 1000 * (1 - pctPen) - flatPen);
+  return Math.min(0.55, points / 1000);
+}
+function grantItemSpeed(h, factor, dur) {
+  if (!h || !G) return;
+  h.itemSpeedFactor = Math.max(
+    G.time < (h.itemSpeedUntil || 0) ? (h.itemSpeedFactor || 0) : 0, factor);
+  h.itemSpeedUntil = G.time + dur;
+}
+function addMagicShield(h, amt, dur) {
+  if (!h || amt <= 0) return;
+  var cur = (h.magicShield > 0 && G.time < (h.magicShieldUntil || 0)) ? h.magicShield : 0;
+  if (amt >= cur) { h.magicShield = amt; h.magicShieldUntil = G.time + dur; }
+}
+function armOmniWeapon(h) {
+  if (h && h.alive && G && hasItem(h, "omni_weapon") && G.time >= (h.omniCdUntil || 0))
+    h.omniArmed = true;
+}
 function applySlow(u, factor, dur) {
-  if (!u || u.kind === "tower" || u.kind === "nexus") return;
+  if (!u || u.kind === "tower" || u.kind === "nexus" || itemInvincible(u)) return;
   if (hasSuperArmor(u)) factor *= 0.5;
+  dur *= 1 - tenacityOf(u);   // 任務三十六韌性縮短緩速
   if (G.time >= (u.slowUntil || 0) || factor >= (u.slowFactor || 0)) {
     u.slowFactor = factor; u.slowUntil = G.time + dur;
   }
@@ -27,8 +70,9 @@ function safeAngleTo(from, to, fallback) {
   return (typeof fallback === "number" && isFinite(fallback)) ? fallback : 0;
 }
 function applyStun(u, dur) {
-  if (!u || u.kind === "tower" || u.kind === "nexus") return;
+  if (!u || u.kind === "tower" || u.kind === "nexus" || itemInvincible(u)) return;
   if (hasSuperArmor(u)) return;
+  dur *= 1 - tenacityOf(u);   // 任務三十六韌性縮短暈眩
   u.stunUntil = Math.max(u.stunUntil || 0, G.time + dur);
   if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); interruptSamusCharge(u); }   // 回城/碧姬吟唱/薩姆斯雷射與蓄能皆被暈眩中斷（蓄能取消寫冷卻）
 }
@@ -38,8 +82,9 @@ function isStunned(u) { return u && G.time < (u.stunUntil || 0); }
    睡眠本身視同硬控：中斷回城與碧姬 R 吟唱。 */
 function isSleeping(u) { return !!(u && G && G.time < (u.sleepUntil || 0)); }
 function applySleep(u, dur) {
-  if (!u || u.kind === "tower" || u.kind === "nexus" || !u.alive) return false;
+  if (!u || u.kind === "tower" || u.kind === "nexus" || !u.alive || itemInvincible(u)) return false;
   if (hasSuperArmor(u)) return false;
+  dur *= 1 - tenacityOf(u);   // 任務三十六韌性縮短睡眠
   u.sleepUntil = Math.max(u.sleepUntil || 0, G.time + dur);
   if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); interruptSamusCharge(u); }   // 任務二十九：睡眠中斷薩姆斯蓄能（取消寫冷卻）
   addParticles(u.x, u.y - 18, 10, "#a5b4fc", 90, 0.55, 4);
@@ -112,7 +157,7 @@ function foxFireTripleShot(h) {
   h.foxTripleShots -= 1;
   var s = heroStats(h);
   var crit = Math.random() < s.crit;
-  var dmg = (11 + 0.46 * s.ad) * (h.foxTripleRankMul || 1) * (crit ? 1.75 : 1);   // 任務三十五：12+0.48ad -> 11+0.46ad
+  var dmg = (11 + 0.46 * s.ad) * (h.foxTripleRankMul || 1) * (crit ? s.critDmg : 1);   // 任務三十六聖劍暴傷   // 任務三十五：12+0.48ad -> 11+0.46ad
   var target = h.foxTripleTarget;
   if (target && !target.alive) {
     target = pickAttackTarget(h, h.foxTripleAngle);
@@ -467,15 +512,28 @@ function damage(target, amount, source, opts) {
     if (source && source.isPlayer) addText(target.x, target.y, "🛡️ 無敵", "#bfe6ff");
     return 0;
   }
+  if (itemInvincible(target)) return 0;   // 任務三十六死神無敵/涅槃停滯免疫傷害
   var type = opts.dmgType || "phys";
   var dealt = amount;
+  var preHp = target.hp;
+  // 任務三十六鋼鐵長槍：物理傷害命中敵方英雄疊破甲（附傷/持續傷不重複疊）
+  if (type === "phys" && target.kind === "hero" && source && source.kind === "hero" &&
+      source.team !== target.team && hasItem(source, "steel_spear") &&
+      !opts.onHit && !opts.isDot && amount > 0) {
+    if (G.time >= (target.steelUntil || 0)) target.steelStacks = 0;
+    target.steelStacks = Math.min(5, (target.steelStacks || 0) + 1);
+    target.steelUntil = G.time + 3.0;
+  }
   // 任務八一：建築（tower/nexus，本專案 kind 無 "structure"）免疫爆擊——
   // 爆擊倍率 1.75 已在 basicAttack 烘進 amount，故在此除回並清除跳字旗標；
   // 強化普攻（1.45/1.35）與拆塔加成（1.15/1.25）等技能/狀態倍率保留。
   // 任務八二：無兵硬拆減傷——英雄打建築時，建築中心射程+30（塔 340 / 主堡 325）內
   // 無存活己方小兵 → 最終傷害 x0.25；有至少 1 隻 → x1.0。小兵/塔自身傷害不受影響。
   if (target.kind === "tower" || target.kind === "nexus") {
-    if (opts.crit) { dealt /= 1.75; opts.crit = false; }
+    if (opts.crit) {
+      dealt /= (source && source.kind === "hero") ? heroStats(source).critDmg : 1.75;
+      opts.crit = false;
+    }
     if (source && source.kind === "hero") {
       var hasAllyMinion = G.minions.some(function (m) {
         // 任務十二：坦塔半徑依建築射程（塔 340 / 主堡 325），與 AI hasMinionTank 一致
@@ -498,26 +556,76 @@ function damage(target, amount, source, opts) {
       // 任務十一 Q 蓄力減傷：蓄力中所有傷害 x0.65（-35%），放開立即失效；與被動乘算
       if (target.kongChargingQ) dealt *= 0.65;
     }
-    var ts = heroStats(target);
-    var red = type === "magic" ? ts.mr : (type === "true" ? 0 : ts.armor);
-    if (source && source.kind === "hero") {
-      var ss = heroStats(source);
-      red -= type === "magic" ? ss.magicPen : ss.armorPen;
-    }
-    dealt *= 1 - Math.max(0, red);
+    // 任務三十六王者之劍：對 <50% 血敵人 +30%（建築於上方分支不套用）
+    if (source && source.kind === "hero" && source.team !== target.team &&
+        hasItem(source, "king_sword") && target.maxHp > 0 && preHp / target.maxHp < 0.50)
+      dealt *= 1.30;
+    // 任務三十六神聖法典：每 100 法強 +0.5% 造成傷（上限 4%）
+    if (source && source.kind === "hero" && hasItem(source, "holy_codex"))
+      dealt *= 1 + Math.min(0.04, heroStats(source).ap / 100 * 0.005);
+    // 任務三十六物防鞋：物理普攻傷害 -12%
+    if (type === "phys" && opts.basic && hasItem(target, "armor_boots")) dealt *= 0.88;
+    // 任務三十六穿透順序：先百分比、後固定（effectiveReduction）
+    dealt *= 1 - effectiveReduction(target, source, type);
     // 任務三十四希克煙霧隱匿：煙霧內減傷 12%（真實傷害/泉水雷射除外）
     if (type !== "true" && !opts.fountain && sheikInSmoke(target)) dealt *= 0.88;
+    // 任務三十六神聖法典：每 100 法強 +0.5% 減傷（上限 4%）
+    if (hasItem(target, "holy_codex"))
+      dealt *= 1 - Math.min(0.04, heroStats(target).ap / 100 * 0.005);
+  } else if ((target.kind === "minion" || target.kind === "monster") &&
+      source && source.kind === "hero" && source.team !== target.team &&
+      hasItem(source, "king_sword") && target.maxHp > 0 && preHp / target.maxHp < 0.50) {
+    dealt *= 1.30;   // 任務三十六王者之劍對小兵/野怪亦生效（僅建築除外）
+    if (target.kind === "monster") dealt *= 1 - (type === "magic" ? 0.05 : 0.12);
   } else if (target.kind === "monster") {
     dealt *= 1 - (type === "magic" ? 0.05 : 0.12);
   }
   // 任務二十六：護盾吸收泛化至小兵/野怪（碧姬 E 群盾）；泉水雷射穿護盾不變。
   // 先捕捉奇諾比奧盾狀態供中毒反傷判定（護盾全吸收仍算命中）
   var toadShieldActive = (target.shield || 0) > 0 && G.time < (target.toadShieldUntil || 0);
+  var dealtBeforeShield = dealt;
+  // 任務三十六魔法護盾（御魔斬/仙靈吊綴）僅吸收魔法傷害，先於通用護盾
+  if (!opts.pierceShield && type === "magic" && target.kind === "hero" &&
+      target.magicShield > 0 && G.time < (target.magicShieldUntil || 0)) {
+    var mAbsorbed = Math.min(target.magicShield, dealt);
+    target.magicShield -= mAbsorbed; dealt -= mAbsorbed;
+  }
   if (!opts.pierceShield && target.shield > 0 && G.time < target.shieldUntil) {
     var absorbed = Math.min(target.shield, dealt);
     target.shield -= absorbed; dealt -= absorbed;
   }
+  // 任務三十六致命保命：死神鐮刀優先（1s 無敵保底 1HP、冷卻 120s），
+  // 其次涅槃（2s 復活吟唱含 1s 停滯、45% 血復活、冷卻 150s、整局限 2 次）；
+  // 泉水雷射致命不觸發（保留泉水防區致命性）
+  if (target.kind === "hero" && !opts.fountain && dealt > 0 && target.hp - dealt <= 0) {
+    if (hasItem(target, "death_scythe") && G.time >= (target.deathScytheCdUntil || 0)) {
+      dealt = Math.max(0, target.hp - 1);
+      target.deathScytheCdUntil = G.time + 120;
+      target.itemInvincibleUntil = G.time + 1.0;
+      grantItemSpeed(target, 0.15, 1.0);
+      addParticles(target.x, target.y - 12, 30, "#c084fc", 240, 0.6, 5);
+      addText(target.x, target.y, "💀 死神保命", "#d8b4fe", true);
+    } else if (hasItem(target, "nirvana") && G.time >= (target.nirvanaCdUntil || 0) &&
+        (target.reviveCount || 0) < 2) {
+      dealt = Math.max(0, target.hp - 1);
+      target.reviveCount = (target.reviveCount || 0) + 1;   // 跨死亡保留不清零
+      target.nirvanaCdUntil = G.time + 150;
+      target.nirvanaUntil = G.time + 2.0;
+      target.nirvanaStasisUntil = G.time + 1.0;
+      target.stunUntil = 0; target.slowUntil = 0; target.sleepUntil = 0;
+      interruptRecall(target); interruptPeachChannel(target); interruptSamusBeam(target);
+      if (target.kongChargingQ) { target.kongChargingQ = false; kongStartCooldown(target); }
+      if (target.samusChargingQ) interruptSamusCharge(target);
+      addParticles(target.x, target.y - 12, 34, "#f9a8d4", 220, 0.8, 5);
+      addText(target.x, target.y, "🪷 涅槃復活中", "#fbcfe8", true);
+    }
+  }
   target.hp -= dealt;
+  // 任務三十六脫戰計時：敵方傷害進出皆刷新 lastCombatAt（仙靈/長生判定）
+  if (amount > 0 && source && source.team && target.team && source.team !== target.team) {
+    if (source.kind === "hero") source.lastCombatAt = G.time;
+    if (target.kind === "hero") target.lastCombatAt = G.time;
+  }
   target.flash = 0.12;
   // 任務二十六睡眠驚醒：受下一次 dealt>0（護盾全吸收 dealt=0 不醒）立即醒
   if (dealt > 0 && isSleeping(target)) {
@@ -663,6 +771,95 @@ function damage(target, amount, source, opts) {
       target.kind !== "tower" && target.kind !== "nexus") {
     addParticles(target.x, target.y - 14, 8, "#fde047", 190, 0.3, 4);
     damage(target, 45, source, { dmgType: "magic", onHit: true });   // 任務十九：附傷 26 -> 45
+  }
+  /* ===== 任務三十六裝備命中被動（附傷 onHit/持續傷 isDot 不重複觸發） ===== */
+  if (source && source.kind === "hero" && source.alive && target.team !== source.team &&
+      amount > 0 && !opts.onHit && !opts.isDot) {
+    var srcStats = heroStats(source);
+    // 拘魂刀/拘魂錄重傷：普攻或技能命中敵方英雄 -40% 回復 3s（與斷罪之鐮刷新不疊）
+    if (target.kind === "hero" && (opts.basic || opts.skill) &&
+        (hasItem(source, "soul_blade") || hasItem(source, "soul_record")))
+      target.healCutUntil = G.time + 3;
+    if (opts.skill) {
+      // 寒心：技能命中英雄 22% 減速 1.5s、小兵/野怪減半（刷新不疊、取較強緩速）
+      if (hasItem(source, "frostheart") && target.kind !== "tower" && target.kind !== "nexus")
+        applySlow(target, target.kind === "hero" ? 0.22 : 0.11, 1.5);
+      // 惡魔的微笑：技能命中英雄 3s 灼燒（每秒 16+0.08AP、刷新不疊）
+      if (hasItem(source, "demon_smile") && target.kind === "hero" && target.alive) {
+        var wasBurning = G.time < (target.demonBurnUntil || 0);
+        target.demonBurnUntil = G.time + 3.0;
+        target.demonBurnDps = 16 + 0.08 * srcStats.ap;
+        target.demonBurnSource = source;
+        if (!wasBurning || !target.demonBurnTickAt || target.demonBurnTickAt <= G.time)
+          target.demonBurnTickAt = G.time + 0.5;
+        addParticles(target.x, target.y - 14, 8, "#f97316", 130, 0.4, 4);
+      }
+      // 爆裂法杖：技能命中敵方單位於目標周圍 85 爆炸（內建 5s，含目標本身）
+      if (hasItem(source, "burst_staff") && target.kind !== "tower" && target.kind !== "nexus" &&
+          G.time >= (source.burstCdUntil || 0)) {
+        source.burstCdUntil = G.time + 5.0;
+        var burstX = target.x, burstY = target.y;
+        var burstDmg = 45 + 0.25 * srcStats.ap;
+        G.aoes.push({ kind: "ring", x: burstX, y: burstY, r: 85, t: 0, dur: 0.35, team: source.team });
+        addParticles(burstX, burstY - 10, 18, "#fb923c", 240, 0.45, 5);
+        enemyUnitsOf(source.team).forEach(function (u) {
+          if (u.alive && distXY(burstX, burstY, u.x, u.y) <= 85 + u.r * 0.5)
+            damage(u, burstDmg, source, { dmgType: "magic", onHit: true, itemProc: true });
+        });
+      }
+    }
+    if (opts.basic) {
+      // 炎怒之錘：普攻命中疊攻速（5 層 +30%、2s 刷新）
+      if (hasItem(source, "fury_hammer")) {
+        if (G.time >= (source.furyUntil || 0)) source.furyStacks = 0;
+        source.furyStacks = Math.min(5, (source.furyStacks || 0) + 1);
+        source.furyUntil = G.time + 2.0;
+      }
+      // 聖劍暴擊加速 +12%/1.2s；颶風雙刀暴擊韌性 25%/2s
+      if (opts.crit && hasItem(source, "holy_sword")) grantItemSpeed(source, 0.12, 1.2);
+      if (opts.crit && hasItem(source, "hurricane")) source.tenacityUntil = G.time + 2.0;
+      if (target.alive && target.kind !== "tower" && target.kind !== "nexus") {
+        // 龍骨劍：普攻附當前生命 4% 物理（內建 0.3s、小兵/野怪上限 80）
+        if (hasItem(source, "dragon_sword") && G.time >= (source.dragonCdUntil || 0)) {
+          source.dragonCdUntil = G.time + 0.3;
+          var dragonDmg = preHp * 0.04;
+          if (target.kind === "minion" || target.kind === "monster")
+            dragonDmg = Math.min(80, dragonDmg);
+          damage(target, dragonDmg, source, { dmgType: "phys", onHit: true, itemProc: true });
+        }
+        // 全能武器：放技後下次普攻額外 0.65AD 物理（內建 1.5s）
+        if (target.alive && hasItem(source, "omni_weapon") && source.omniArmed) {
+          source.omniArmed = false;
+          source.omniCdUntil = G.time + 1.5;
+          addParticles(target.x, target.y - 14, 12, "#67e8f9", 200, 0.4, 4.5);
+          damage(target, 0.65 * srcStats.ad, source, { dmgType: "phys", onHit: true, itemProc: true });
+        }
+        // 晨星之弓：僅遠程（baseRange>=150）普攻附 28 物理
+        if (target.alive && hasItem(source, "morning_bow") &&
+            ARCHETYPES[source.archetype] && ARCHETYPES[source.archetype].range >= 150)
+          damage(target, 28, source, { dmgType: "phys", onHit: true, itemProc: true });
+      }
+    }
+  }
+  // 護衛軍戰盾：受普攻物理傷使攻擊者攻速 -25%/2s（英雄/小兵/野怪皆套用）
+  if (target.kind === "hero" && hasItem(target, "guard_shield") && opts.basic &&
+      type === "phys" && amount > 0 && source && source.alive &&
+      source.team !== target.team && !opts.onHit)
+    source.atkSpdDownUntil = G.time + 2.0;
+  // 反甲：受物理傷 5% 真傷反彈，僅攻擊者為英雄（reflect 旗標防遞迴）
+  if (target.kind === "hero" && hasItem(target, "thornmail") && type === "phys" &&
+      dealtBeforeShield > 0 && source && source.kind === "hero" && source.alive &&
+      source.team !== target.team && !opts.reflect)
+    damage(source, dealtBeforeShield * 0.05, target,
+      { dmgType: "true", onHit: true, reflect: true });
+  // 御魔斬：生命低於 40% 獲魔法盾 180+0.80AD/3s（冷卻 75s）
+  if (target.kind === "hero" && target.alive && hasItem(target, "demon_slash") &&
+      target.hp > 0 && target.hp < target.maxHp * 0.40 &&
+      G.time >= (target.demonSlashCdUntil || 0)) {
+    target.demonSlashCdUntil = G.time + 75;
+    addMagicShield(target, 180 + 0.80 * heroStats(target).ad, 3.0);
+    addParticles(target.x, target.y - 12, 20, "#a78bfa", 190, 0.5, 4.5);
+    addText(target.x, target.y, "🛡️ 御魔護盾", "#c4b5fd", true);
   }
   if (target.hp <= 0 && target.alive) killUnit(target, source, opts);
   return dealt;
@@ -839,6 +1036,9 @@ function nearestEnemyUnit(unit, maxDist, includeHero) {
   return best;
 }
 function moveToward(unit, tx, ty, dt, speed) {
+  if (unit.kind === "hero" && G && G.time < (unit.nirvanaUntil || 0)) {
+    unit.moving = false; return 0;   // 任務三十六涅槃吟唱鎖移動
+  }
   var dx = tx - unit.x, dy = ty - unit.y;
   var d = Math.sqrt(dx * dx + dy * dy);
   if (d < 4) { unit.moving = false; return d; }
@@ -978,8 +1178,10 @@ function updateMonster(mon, dt) {
     mon.moving = false;
     mon.facing = Math.atan2(target.y - mon.y, target.x - mon.x);
     if (mon.atkCd <= 0) {
-      mon.atkCd = 1.1;
-      damage(target, mon.ad, mon, { dmgType: "phys" });
+      mon.atkCd = 1.1 * (G.time < (mon.atkSpdDownUntil || 0) ? 1 / 0.75 : 1) *
+        ((target.kind === "hero" && hasItem(target, "paladin_shield") &&
+          dist(mon, target) <= 180) ? 1 / 0.80 : 1);   // 任務三十六降攻速/聖騎光環
+      damage(target, mon.ad, mon, { dmgType: "phys", basic: true });
       addParticles(target.x, target.y - 10, 9, "#93c5fd", 170, 0.35, 5);
       G.aoes.push({ kind: "slash", x: mon.x, y: mon.y, r: 92, angle: mon.facing, arc: 1.7, t: 0, dur: 0.2, team: "neutral" });
     }
@@ -1032,6 +1234,7 @@ function kongKnockback(h, u) { knockbackUnit(h, u, 45, null); }
    禁區保護同原 kongKnockback；建築/飛行目標不擊退；擊退中斷回城與碧姬吟唱。 */
 function knockbackUnit(h, u, distPx, angle) {
   if (!u || !u.alive || u.kind === "tower" || u.kind === "nexus" || isKongFlying(u)) return;
+  if (itemInvincible(u)) return;   // 任務三十六死神無敵/涅槃免疫擊退
   var dx = u.x - h.x, dy = u.y - h.y, d = Math.sqrt(dx * dx + dy * dy);
   var safeFacing = (h && typeof h.facing === "number" && isFinite(h.facing)) ? h.facing : 0;   // 任務二十九：重疊沿 facing、非有限值 (1,0)
   var ux = angle != null ? Math.cos(angle) : (d > 0.01 ? dx / d : Math.cos(safeFacing));
@@ -1068,6 +1271,7 @@ function knockbackUnit(h, u, distPx, angle) {
 }
 function basicAttack(h, aimAngle) {
   if (!h.alive || G.mode !== "playing" || isStunned(h) || isSleeping(h) || h.peachChannelR || h.samusBeam) return false;
+  if (G.time < (h.nirvanaUntil || 0)) return false;   // 任務三十六涅槃吟唱不可普攻
   if (h.kongChargingQ || kongLocked(h) || h.samusChargingQ) return false;   // 蓄力/雷射中不可普攻   // 蓄力中可慢移但不可普攻；前搖/發射器亦不可（放開 Q 後才強化下次普攻）
   interruptRecall(h);   // 任務二十四：普攻中斷回城（冷卻中按住普攻亦算出手意圖）
   if (h.atkCd > 0) return false;
@@ -1077,7 +1281,7 @@ function basicAttack(h, aimAngle) {
   h.atkCd = 1 / s.atkSpd;
   h.atkAnim = 0.26;
   var crit = h.archetype !== "mage" && h.archetype !== "samus" && Math.random() < s.crit;   // 法術彈普攻不爆擊
-  var dmg = basicDamageOf(h) * (h.empowered ? 1.35 : 1) * (crit ? 1.75 : 1);   // 任務九：empowered 僅刺客 W（1.35）
+  var dmg = basicDamageOf(h) * (h.empowered ? 1.35 : 1) * (crit ? s.critDmg : 1);   // 任務三十六聖劍暴傷 175%->200%   // 任務九：empowered 僅刺客 W（1.35）
   // 任務十三森喜鋼重拳：放開 Q 後下次普攻 1.25~3.70 倍（任務三十五，命中才消耗，揮空保留）；
   // dmg 保持未乘倍率的基礎值，近戰結算時單位乘 kongMul、建築夾 min(kongMul,2.0)，
   // 滿蓄（ratio>=0.99）命中非建築另觸發附傷/暈眩/擊退（見下方消耗處）
@@ -1285,6 +1489,7 @@ function kongStartCharge(h) {
   interruptRecall(h);   // 任務二十四：進入蓄力中斷回城
   // 任務十七：按下只扣魔、不進冷卻（cds.q 維持 0），放開才起算
   h.kongChargingQ = true; h.kongChargeTime = 0; h.kongHoldTime = 0; h.kongFullNotified = false;
+  armOmniWeapon(h);   // 任務三十六全能武器
   h.kongSuperArmorUntil = G.time + 0.12;   // 任務十一：僅蓄力中霸體（每幀刷新），不給殘留
   addParticles(h.x, h.y - 8, 16, "#fbbf24", 150, 0.4, 4);
   if (h.isPlayer) sfx("cast");
@@ -1345,6 +1550,7 @@ function samusStartCharge(h, aimAngle) {
   if (!freeMana) h.mp -= def.mana;
   interruptRecall(h);   // 進入蓄能中斷回城
   h.samusChargingQ = true; h.samusChargeTime = 0; h.samusHoldTime = 0;
+  armOmniWeapon(h);   // 任務三十六全能武器
   h.samusFullNotified = false;
   h.samusChargeAngle = (typeof aimAngle === "number" && isFinite(aimAngle))
     ? aimAngle : samusQAim(h).angle;
@@ -1389,6 +1595,7 @@ function interruptSamusCharge(h) {
 }
 function castSkill(h, key, aim) {
   if (!h.alive || G.mode !== "playing") return false;
+  if (G.time < (h.nirvanaUntil || 0)) return false;   // 任務三十六涅槃吟唱不可施放
   // 任務十：森喜鋼 Q 以 castSkill 切換蓄力開始/放開（AI 與除錯介面走此路；
   // 玩家按住/放開由 startAim/endAim 直接呼叫 kongStartCharge/kongReleaseCharge）
   if (key === "q" && h.archetype === "kong" && h.kongChargingQ)
@@ -1918,6 +2125,7 @@ function castSkill(h, key, aim) {
   if (arch === "melee") h.meleePassiveUntil = G.time + 4;
   // 任務三十二火狐被動：任一主動技能施放成功開啟 3 秒連攜窗
   if (arch === "fox") foxOpenCombo(h);
+  armOmniWeapon(h);   // 任務三十六全能武器：放技武裝下次普攻
   return true;
 }
 /* 任務二十六碧姬 W 爆炸（二十七擊退 50->100）：半徑 90 非建築/非飛行
@@ -2343,6 +2551,16 @@ function updateHeroCommon(h, dt) {
     h.utilCds.heal = Math.max(0, h.utilCds.heal - dt);
     h.utilCds.flicker = Math.max(0, h.utilCds.flicker - dt);
   }
+  // 任務三十六涅槃：2s 吟唱完成以 45% 生命原地復活（期間 damage/控制/移動/普攻/施放皆免疫或鎖定）
+  if (h.alive && h.nirvanaUntil && G.time >= h.nirvanaUntil) {
+    h.nirvanaUntil = 0; h.nirvanaStasisUntil = 0;
+    h.hp = Math.max(h.hp, h.maxHp * 0.45);
+    h.stunUntil = 0; h.slowUntil = 0; h.sleepUntil = 0;
+    addParticles(h.x, h.y - 12, 40, "#f9a8d4", 260, 0.8, 5);
+    addParticles(h.x, h.y - 12, 20, "#fde047", 180, 0.6, 4.5);
+    addText(h.x, h.y, "🪷 涅槃復活", "#fbcfe8", true);
+    if (h.isPlayer) sfx("level");
+  }
   if (!h.alive) {
     if (G.training && !h.isPlayer && G.train.aiMode === "off") return;   // AI 關閉：不復活
     h.respawn -= dt;
@@ -2358,6 +2576,7 @@ function updateHeroCommon(h, dt) {
         h.facing = h.team === "blue" ? LANE.angle : LANE.angle + Math.PI;
       }
       h.hp = h.maxHp; h.mp = h.maxMp; h.shield = 0;
+      h.magicShield = 0; h.magicShieldUntil = 0; h.lastCombatAt = G.time;   // 任務三十六復活清魔盾/脫戰計時
       h.stunUntil = 0; h.slowUntil = 0; h.healCutUntil = 0; h.blueBuffUntil = 0;
       h.fountainHealCutUntil = 0;   // 任務二十：復活清泉水禁療（技能等級/點數不重置）
       // 任務九：復活清 BUFF/標記/連段狀態，避免殘留
@@ -2413,6 +2632,40 @@ function updateHeroCommon(h, dt) {
   }
   updatePoison(h);   // 任務二十六：中毒每 0.5s 結算（可能致死，下方流程以 alive 把關）
   if (!h.alive) return;
+  /* 任務三十六裝備每幀結算：惡魔灼燒（0.5s 跳）、炎魔光環（0.5s）、
+     仙靈吊綴脫戰魔盾、長生脫戰 4%/戰鬥 1% 回復（受重傷/泉水禁療經 healHero） */
+  if (G.time < (h.demonBurnUntil || 0)) {
+    if (!h.demonBurnTickAt || h.demonBurnTickAt > h.demonBurnUntil)
+      h.demonBurnTickAt = G.time + 0.5;
+    var burnGuard = 0;
+    while (h.alive && G.time >= h.demonBurnTickAt &&
+           h.demonBurnTickAt <= h.demonBurnUntil && burnGuard++ < 6) {
+      h.demonBurnTickAt += 0.5;
+      damage(h, (h.demonBurnDps || 0) * 0.5, h.demonBurnSource || null,
+        { dmgType: "magic", isDot: true, itemProc: true });
+    }
+    if (!h.alive) return;
+  }
+  if (hasItem(h, "flame_armor") && G.time >= (h.flameTickAt || 0)) {
+    h.flameTickAt = G.time + 0.5;
+    var flameDmg = h.maxHp * 0.02;
+    enemyUnitsOf(h.team).forEach(function (u) {
+      if (u.alive && !isKongFlying(u) && dist(h, u) <= 135 + u.r * 0.5) {
+        var fd = (u.kind === "minion" || u.kind === "monster")
+          ? Math.min(60, flameDmg) : flameDmg;
+        damage(u, fd, h, { dmgType: "magic", isDot: true, itemProc: true });
+        addParticles(u.x, u.y - 10, 5, "#f97316", 140, 0.35, 4);
+      }
+    });
+  }
+  var outOfCombat = G.time - (h.lastCombatAt || 0) >= 4.0;
+  if (hasItem(h, "fairy_pendant") && outOfCombat &&
+      !(h.magicShield > 0 && G.time < (h.magicShieldUntil || 0))) {
+    addMagicShield(h, 160 + 0.6 * heroStats(h).ap, 5.0);
+    addParticles(h.x, h.y - 12, 14, "#a5f3fc", 160, 0.5, 4.5);
+  }
+  if (hasItem(h, "longevity") && h.hp < h.maxHp)
+    healHero(h, h.maxHp * (outOfCombat ? 0.04 : 0.01) * dt, null, { silent: true });
   /* 任務二十六碧姬 R 吟唱：1s 鎖移動（updatePlayer/updateAI 亦擋），
      普通傷害不中斷；完成睡眠+桃子（peachCompleteR） */
   if (h.peachChannelR) {
