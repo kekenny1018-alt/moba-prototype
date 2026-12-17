@@ -218,7 +218,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     // 任務二十八薩姆斯：被動冷卻/強化普攻（死亡重置）、Q 蓄能（獨立於森喜鋼）、R 雷射狀態
     samusPassiveCd: 0, samusEmpoweredAtk: false, samusEmpoweredUntil: 0,
     samusChargingQ: false, samusChargeTime: 0, samusHoldTime: 0, samusMaxCharge: 1.4,
-    samusChargeAngle: null, samusFullNotified: false, samusBeam: null,
+    samusChargeAngle: null, samusFullNotified: false, samusBeam: null, samusMissileSide: 1,   // 任務二十九：E 側弧左右交替
     sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     alive: true, respawn: 0, flash: 0,
@@ -256,7 +256,8 @@ function heroStats(h) {
       ((typeof G !== "undefined" && G && G.time < (h.speedBuffUntil || 0)) ? (h.speedBuffFactor || 0) : 0)) +
       (h.bonusSpeedFlat || 0)) *
       ((h.archetype === "kong" && h.kongChargingQ) ? 0.30 :
-       ((h.archetype === "samus" && h.samusChargingQ) ? 0.80 : 1)),   // 任務二十八：薩姆斯蓄能移速 0.80x
+       ((h.archetype === "samus" && h.samusChargingQ)
+         ? ((h.samusChargeTime || 0) >= (h.samusMaxCharge || 1.4) ? 0.75 : 0.80) : 1)),   // 任務二十九：薩姆斯蓄能移速 0.80x、蓄滿待機 0.75x
     range: arch.range + h.bonusRange +
       ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 35 : 0),
     armor: Math.min(0.55, arch.armor + h.bonusArmor),

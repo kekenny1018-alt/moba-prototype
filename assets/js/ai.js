@@ -143,7 +143,7 @@ function updateAI(h, dt) {
     if (!ai.kongReleaseAt) ai.kongReleaseAt = G.time + 0.4;
     if (G.time >= ai.kongReleaseAt) { kongReleaseCharge(h); ai.kongReleaseAt = 0; }
   }
-  // 任務二十八 AI 薩姆斯：Q 蓄能依難度/血量蓄 0.5~1.1s 後朝玩家放開
+  // 任務二十八 AI 薩姆斯（二十九不變）：Q 蓄能依難度/血量蓄 0.5~1.1s 後朝玩家放開
   // （玩家不在 520 內則朝蓄能起始角）；蓄能中可移動拉打（移速 0.80x）
   if (h.archetype === "samus" && h.samusChargingQ) {
     if (!ai.samusReleaseAt) ai.samusReleaseAt = G.time + 0.7;
@@ -157,7 +157,7 @@ function updateAI(h, dt) {
     }
   }
   if (isStunned(h) || isSleeping(h)) return;
-  // 任務二十八 AI 薩姆斯 R 雷射：鎖移動，以 2.2 rad/s（updateHeroCommon
+  // 任務二十八 AI 薩姆斯 R 雷射（二十九轉速 2.5）：鎖移動，以 2.5 rad/s（updateHeroCommon
   // 轉速上限）平滑轉向追蹤玩家，不放其他技能/普攻
   if (h.samusBeam) {
     h.moving = false;
@@ -549,14 +549,14 @@ function updateAI(h, dt) {
                                 x: healTarget.x, y: healTarget.y });
         }
       } else if (!noHeroAggro && arch === "samus" && !h.samusChargingQ) {
-        // 薩姆斯（任務二十八）：W 敵 <=165 且低血/貼身朝遠離方向翻滾留彈；
-        // R 敵 <=460 且 >180 安全距離施放（轉向追蹤在 updateAI 開頭）；
+        // 薩姆斯（任務二十八；二十九 R 縮短）：W 敵 <=165 且低血/貼身朝遠離方向翻滾留彈；
+        // R 敵 <=390 且 >140 安全距離施放（轉向追蹤在 updateAI 開頭）；
         // Q 敵 <=480 蓄能 0.5~1.1s（依難度，低血縮短）後朝玩家放開；
         // E 敵 <=430 追蹤導彈
         if (dP <= 165 && (hpRatio < 0.65 || dP <= 110) &&
             h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
           castSkill(h, "w", { angle: Math.atan2(h.y - player.y, h.x - player.x), x: h.x, y: h.y });
-        else if (dP <= 460 && dP > 180 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana)
+        else if (dP <= 390 && dP > 140 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana)
           castSkill(h, "r", aimAtPlayer());
         else if (dP <= 480 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
                  Math.random() < 0.88) {

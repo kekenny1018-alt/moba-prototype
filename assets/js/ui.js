@@ -629,7 +629,7 @@ function startAim(key, source, pointerId, btn, cx, cy) {
   if (isSleeping(G.player)) { skillFail(key, "睡眠中，無法施放"); return false; }
   if (G.player.peachChannelR) { skillFail(key, "吟唱中"); return false; }
   // 任務二十八：薩姆斯雷射發射期間按住 R 拖曳轉向（不重施放、不查冷卻/魔力；
-  // targetAngle 由 updateAimDrag/鍵盤迴圈更新，轉速上限 2.2 rad/s 在戰鬥層）
+  // targetAngle 由 updateAimDrag/鍵盤迴圈更新，轉速上限 2.5 rad/s 在戰鬥層）
   if (key === "r" && G.player.archetype === "samus" && G.player.samusBeam) {
     if (aiming) endAim(false);
     var brect = btn ? btn.getBoundingClientRect() : null;
@@ -640,8 +640,8 @@ function startAim(key, source, pointerId, btn, cx, cy) {
                cx: bcenter.x, cy: bcenter.y, kongCharge: false, samusCharge: false,
                samusBeamAim: true, maxDrag: 0, cancel: false,
                aim: { angle: G.player.samusBeam.targetAngle,
-                      x: G.player.x + Math.cos(G.player.samusBeam.targetAngle) * 560,
-                      y: G.player.y + Math.sin(G.player.samusBeam.targetAngle) * 560 } };
+                      x: G.player.x + Math.cos(G.player.samusBeam.targetAngle) * 440,
+                      y: G.player.y + Math.sin(G.player.samusBeam.targetAngle) * 440 } };   // 任務二十九雷射長 440
     if (btn) btn.classList.add("aiming");
     return true;
   }
@@ -1846,7 +1846,10 @@ window.MOBA_DEBUG = {
   // 任務二十八新增（只增不刪）：薩姆斯蓄能/被動/雷射驗證
   samusCharge: samusStartCharge, samusRelease: samusReleaseCharge,
   samusTriggerPassive: samusTriggerPassive, interruptSamusBeam: interruptSamusBeam,
-  samusQAim: samusQAim, samusMaxHold: SAMUS_MAX_HOLD,
+  // 任務二十九：Q 無自動發射（samusMaxHold 保留鍵名、值 null）、蓄能中斷/安全指向/分離驗證
+  samusQAim: samusQAim, samusMaxHold: null,
+  interruptSamusCharge: interruptSamusCharge, safeAngleTo: safeAngleTo,
+  separateUnits: separateUnits,
   recallDur: RECALL_DUR, recoveryCd: RECOVERY_CD, flickerCd: FLICKER_CD,
   flickerDist: FLICKER_DIST, blueBuffRespawn: BLUE_BUFF_RESPAWN,
   get selectedAiHeroId() { return selectedAiHeroId; },
