@@ -10,6 +10,9 @@
     --safe-right: env(safe-area-inset-right, 0px);
     --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
     --safe-left: env(safe-area-inset-left, 0px);
+    /* 任務三十八：邏輯舞台尺寸（長邊x短邊）由 index 早期腳本與 ui.js resize
+       同步寫入；字級等相對尺寸一律以邏輯寬計算，不用物理 vw/vh。 */
+    --stage-w: 844px; --stage-h: 390px; --phone-hud-scale: 1;
   }
   @media (orientation: portrait) {
     :root {
@@ -152,7 +155,7 @@
 
   #feed {
     top: calc(254px + var(--safe-top)); left: calc(10px + var(--safe-left));
-    display: flex; flex-direction: column; gap: 4px; max-width: 62vw;
+    display: flex; flex-direction: column; gap: 4px; max-width: 62%;
   }
   .feedItem {
     background: rgba(8,20,34,.72); border-radius: 8px; padding: 4px 10px;
@@ -162,13 +165,13 @@
   @keyframes feedIn { from { transform: translateX(-14px); opacity: 0; } }
 
   #announce {
-    top: 16%; left: 50%; transform: translateX(-50%); text-align: center; width: max-content; max-width: 92vw;
-    font-size: clamp(22px, 5.2vw, 40px); font-weight: 900; letter-spacing: .04em;
+    top: 16%; left: 50%; transform: translateX(-50%); text-align: center; width: max-content; max-width: 92%;
+    font-size: clamp(22px, calc(var(--stage-w) * .052), 40px); font-weight: 900; letter-spacing: .04em;
     color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 26px rgba(86,200,255,.75);
     opacity: 0; transition: opacity .3s;
   }
   #announce.show { opacity: 1; }
-  #announce .sub { display: block; font-size: clamp(13px, 2.6vw, 18px); font-weight: 700; color: #cfe9ff; margin-top: 2px; }
+  #announce .sub { display: block; font-size: clamp(13px, calc(var(--stage-w) * .026), 18px); font-weight: 700; color: #cfe9ff; margin-top: 2px; }
 
   /* Gemini 任務六：擊殺播報橫幅（頂部 HUD 正下方，不擋戰場中央，
      僅 transform+opacity 動畫、無 backdrop-filter、不干擾點擊） */
@@ -474,7 +477,7 @@
   }
   .overlay.show { display: flex; }
   .panel {
-    width: min(900px, 96vw); max-height: calc(100dvh - 96px); overflow-y: auto; touch-action: pan-y;
+    width: min(900px, 100%); max-height: 100%; overflow-y: auto; touch-action: pan-y;
     background: linear-gradient(165deg, rgba(16,42,68,.97), rgba(8,22,38,.97));
     border: 1.5px solid rgba(125,190,255,.5); border-radius: 20px;
     padding: 22px 24px; box-shadow: 0 24px 60px rgba(0,0,0,.6);
@@ -500,7 +503,7 @@
     cursor: pointer; touch-action: manipulation;
   }
   .modal-close-btn:active { background: rgba(248,113,113,.6); }
-  .panel h1 { margin: 0 0 2px; font-size: clamp(26px, 6vw, 38px); font-weight: 900; letter-spacing: .02em; }
+  .panel h1 { margin: 0 0 2px; font-size: clamp(26px, calc(var(--stage-w) * .06), 38px); font-weight: 900; letter-spacing: .02em; }
   .panel h1 .blue { color: #56c8ff; } .panel h1 .red { color: #ff7d8f; }
   .panel h2 { margin: 0 0 8px; font-size: 26px; font-weight: 900; }
   .panel .tagline { color: #b9dcf7; font-weight: 700; margin: 0 0 14px; font-size: 15px; line-height: 1.55; }
@@ -648,132 +651,142 @@
     font-variant-numeric: tabular-nums;
   }
   @media (hover: none) { #deskHint { display: none; } }
-  /* 手機橫向（844×390、640×360 等）：按鈕仍夠大，版面重新排布不重疊 */
-  @media (max-height: 560px), (max-width: 900px) and (orientation: landscape), (orientation: portrait) and (max-width: 560px) {
-    .iconBtn { width: 44px; height: 44px; font-size: 18px; border-radius: 12px; }
-    #settingsBtn { width: 44px; height: 44px; }
-    #shopBtn { min-width: 88px; font-size: 15px; padding: 0 10px; }
-    #minimap { width: 132px; height: 70px; }   /* 任務十五：手機旋轉/小尺寸，下緣距底約 306、與 R 上緣 230 淨空約 76 */
-    #scoreChip { right: calc(156px + var(--safe-right)); font-size: 11px; padding: 4px 8px; gap: 4px; }
-    /* 任務十八手機：小地圖下緣 88，top 94 間距 6；下緣 128 距 R 上緣 160 淨空 32；
-       靠右對齊小地圖，不與 scoreChip（right 156）重疊 */
-    .train-quick-btn {
-      top: calc(94px + var(--safe-top));
+  /* 任務三十八：手機 HUD 改由邏輯舞台尺寸判定的 :where(html.layout-phone) 驅動
+     （邏輯高<=560，或邏輯寬<=900 且邏輯高<620；邏輯寬=長邊、邏輯高=短邊）。
+     根因：v37 前以物理 viewport media query 判定，與旋轉後舞台邏輯長寬不一致——
+     直向內嵌（如 Muse 上下系統列使邏輯寬縮短）固定 px HUD 佔比放大，
+     且寬 561-619 直向、高 561-619 橫向等比例手機/平板皆漏套而落入桌面大尺寸。 */
+  :where(html.layout-phone) .iconBtn { width: 44px; height: 44px; font-size: 18px; border-radius: 12px; }
+  :where(html.layout-phone) #settingsBtn { width: 44px; height: 44px; }
+  :where(html.layout-phone) #shopBtn { min-width: 88px; font-size: 15px; padding: 0 10px; }
+  :where(html.layout-phone) #minimap { width: 132px; height: 70px; }   /* 任務三十八：橫長 132x70（寬>高），wrap 142x80 貼邏輯右上 */
+  :where(html.layout-phone) #scoreChip { right: calc(156px + var(--safe-right)); font-size: 11px; padding: 4px 8px; gap: 4px; }
+    /* 任務三十八手機訓練鈕：小地圖下緣 88，top 92 間距 4、高 32 下緣 124；
+       邏輯高 390 時 R 菱形+ 上緣距頂 132.6，淨空 8.6，不拉長條、不撞比分 */
+  :where(html.layout-phone) .train-quick-btn {
+      top: calc(92px + var(--safe-top));
       right: calc(8px + var(--safe-right));
-      height: 34px; min-width: 84px; font-size: 12px;
+      height: 32px; min-width: 80px; font-size: 12px;
     }
     /* 任務十七：手機彈窗 ✕ 40x40、head/body 緊湊 padding、資訊格縮小一屏看完 */
-    .modal-close-btn { width: 40px; height: 40px; font-size: 18px; }
-    .panel-head { padding: 8px 12px 4px; }
-    .panel-body { padding: 2px 14px 12px; }
-    .mi-head { font-size: 14px; }
-    .mi-meta { font-size: 12px; }
-    .mi-items { gap: 4px; margin-top: 5px; }
-    .mi-slot { min-height: 46px; padding: 3px 1px; }
-    .mi-ic { font-size: 16px; }
-    .mi-full { font-size: 10.5px; }
-    .mi-tag { font-size: 9.5px; }
-    .mi-row + .mi-row { margin-top: 8px; padding-top: 8px; }
+  :where(html.layout-phone) .modal-close-btn { width: 40px; height: 40px; font-size: 18px; }
+  :where(html.layout-phone) .panel-head { padding: 8px 12px 4px; }
+  :where(html.layout-phone) .panel-body { padding: 2px 14px 12px; }
+  :where(html.layout-phone) .mi-head { font-size: 14px; }
+  :where(html.layout-phone) .mi-meta { font-size: 12px; }
+  :where(html.layout-phone) .mi-items { gap: 4px; margin-top: 5px; }
+  :where(html.layout-phone) .mi-slot { min-height: 46px; padding: 3px 1px; }
+  :where(html.layout-phone) .mi-ic { font-size: 16px; }
+  :where(html.layout-phone) .mi-full { font-size: 10.5px; }
+  :where(html.layout-phone) .mi-tag { font-size: 9.5px; }
+  :where(html.layout-phone) .mi-row + .mi-row { margin-top: 8px; padding-top: 8px; }
     /* 任務十六：設定面板 6–7 項在手機舞台高度內盡量一屏顯示（仍可捲動） */
-    #pauseOverlay h2 { font-size: 19px; margin-bottom: 2px; }
-    #pauseOverlay .tagline { margin-bottom: 6px; }
-    #pauseOverlay .bigBtn { min-height: 42px; margin-top: 6px; font-size: 16px; }
-    #pauseOverlay .ghostBtn { min-height: 38px; margin-top: 6px; font-size: 14px; }
-    #shopGoldTag { font-size: 11px; padding: 1px 6px; margin-bottom: 3px; }
-    #quickRec { top: calc(84px + var(--safe-top)); left: calc(58px + var(--safe-left)); width: 128px; gap: 5px; }
-    .recBtn { height: 42px; min-height: 42px; padding: 4px 7px; border-radius: 11px; gap: 6px; }
-    .recBtn .ric { font-size: 16px; }
-    .recBtn .rnm { font-size: 12px; }
-    .recBtn .rpr { font-size: 10.5px; }
-    .recBtn .rtag { font-size: 10px; }
-    #feed { display: none; }
-    #announce { top: 20%; }
-    #deskHint { display: none; }
-    /* 任務三十手機：三鍵再右移至 +76（淨空 >=4 最大值，見上方註解）、
-       44x44、gap 10、bottom 10（旋轉舞台 758 寬 x 379..531，bottom 由
-       portrait 區塊降至 6 避 Q+）；狀態列橫向同中心 +76、bottom 60、
-       格 26（portrait 旋轉區塊左偏避 Q+，見下方） */
-    #utilBar { bottom: calc(10px + var(--safe-bottom)); left: calc(50% + 76px); gap: 10px; }
-    #statusBar { bottom: calc(60px + var(--safe-bottom)); left: calc(50% + 76px); max-width: 156px; gap: 4px; }
-    .status-cell { width: 26px; height: 26px; }
-    .status-cell .st-icon { font-size: 14px; }
-    .status-cell .st-sec { font-size: 9px; }
-    .util-btn { width: 44px; height: 44px; }
-    .util-btn .util-icon { font-size: 17px; }
-    .util-btn .util-label { font-size: 9.5px; }
-    .util-btn .util-key { display: none; }
-    .util-btn .util-cd-text { font-size: 14px; }
-    #joy { width: 118px; height: 118px; left: calc(12px + var(--safe-left));
+  :where(html.layout-phone) #pauseOverlay h2 { font-size: 19px; margin-bottom: 2px; }
+  :where(html.layout-phone) #pauseOverlay .tagline { margin-bottom: 6px; }
+  :where(html.layout-phone) #pauseOverlay .bigBtn { min-height: 42px; margin-top: 6px; font-size: 16px; }
+  :where(html.layout-phone) #pauseOverlay .ghostBtn { min-height: 38px; margin-top: 6px; font-size: 14px; }
+  :where(html.layout-phone) #shopGoldTag { font-size: 11px; padding: 1px 6px; margin-bottom: 3px; }
+  :where(html.layout-phone) #quickRec { top: calc(84px + var(--safe-top)); left: calc(58px + var(--safe-left)); width: 128px; gap: 5px; }
+  :where(html.layout-phone) .recBtn { height: 42px; min-height: 42px; padding: 4px 7px; border-radius: 11px; gap: 6px; }
+  :where(html.layout-phone) .recBtn .ric { font-size: 16px; }
+  :where(html.layout-phone) .recBtn .rnm { font-size: 12px; }
+  :where(html.layout-phone) .recBtn .rpr { font-size: 10.5px; }
+  :where(html.layout-phone) .recBtn .rtag { font-size: 10px; }
+  :where(html.layout-phone) #feed { display: none; }
+  :where(html.layout-phone) #announce { top: 20%; }
+  :where(html.layout-phone) #deskHint { display: none; }
+    /* 任務三十八手機三鍵/狀態列：改右緣錨定貼技能弧左側內緣，不隨邏輯寬
+       （758/844/915）漂移——三鍵 44x44、gap 10、總寬 152、bottom 10，
+       右緣距舞台右 238（Q 菱形+ 左緣距右 226.8，淨空 11.2；邏輯高<390 時
+       技能弧等比縮小，右緣隨 --phone-hud-scale 同步內縮）；狀態列同右緣、
+       bottom 62（與三鍵上緣淨空 8）、格 26、寬 152 與三鍵對齊。 */
+  :where(html.layout-phone) #utilBar { bottom: calc(10px + var(--safe-bottom)); left: auto; right: calc(238px * var(--phone-hud-scale) + var(--safe-right)); transform: none; gap: 10px; }
+  :where(html.layout-phone) #statusBar { bottom: calc(62px + var(--safe-bottom)); left: auto; right: calc(238px * var(--phone-hud-scale) + var(--safe-right)); transform: none; width: 152px; max-width: 152px; gap: 4px; }
+  :where(html.layout-phone) .status-cell { width: 26px; height: 26px; }
+  :where(html.layout-phone) .status-cell .st-icon { font-size: 14px; }
+  :where(html.layout-phone) .status-cell .st-sec { font-size: 9px; }
+  :where(html.layout-phone) .util-btn { width: 44px; height: 44px; }
+  :where(html.layout-phone) .util-btn .util-icon { font-size: 17px; }
+  :where(html.layout-phone) .util-btn .util-label { font-size: 9.5px; }
+  :where(html.layout-phone) .util-btn .util-key { display: none; }
+  :where(html.layout-phone) .util-btn .util-cd-text { font-size: 14px; }
+  :where(html.layout-phone) #joy { width: 118px; height: 118px; left: calc(12px + var(--safe-left));
       bottom: calc(12px + var(--safe-bottom)); }
-    #joyKnob { width: 52px; height: 52px; }
-    #skills { width: 212px; height: 198px;
-      right: calc(10px + var(--safe-right));
-      bottom: calc(8px + var(--safe-bottom)); }
-    .skillBtn .icon { font-size: 24px; }
-    .skillBtn .key { font-size: 9.5px; }
-    .skillBtn .cost { font-size: 9px; bottom: 22px; }
-    .skillBtn .sk-tag { font-size: 9px; bottom: 11px; }
-    .skillBtn .cdText { font-size: 17px; }
-    .skillBtn .skill-lock { font-size: 12px; }
-    .skillBtn .skill-rank-dots i { width: 5px; height: 5px; }
-    /* 任務二十二手機橫向：菱形 + 熱區 44x44，沿外弧左上推出
-       （中心距技能 72、邊緣淨空 16–19、四顆中心距 >=70；
-       R+ 上緣距小地圖下緣 70、距訓練鈕下緣 30，不重疊） */
-    .skill-up-hex { width: 44px; height: 44px; }
-    .skill-up-hex::before { inset: 7px; }
-    .skill-up-hex[data-up="r"]::after { inset: 4px; animation: none; }
-    .skill-up-hex[data-up="q"] { right: 169px; bottom: -3px; }
-    .skill-up-hex[data-up="w"] { right: 214px; bottom: 98px; }
-    .skill-up-hex[data-up="e"] { right: 174px; bottom: 155px; }
-    .skill-up-hex[data-up="r"] { right: 92px; bottom: 180px; }
-    #btnAtk { width: 84px; height: 84px; }
-    #btnAtk .icon { font-size: 35px; }
-    #btnQ { width: 62px; height: 62px; right: 90px; bottom: 2px; }
-    #btnW { width: 62px; height: 62px; right: 146px; bottom: 48px; }
-    #btnE { width: 62px; height: 62px; right: 110px; bottom: 100px; }
-    #btnR { width: 68px; height: 68px; right: 40px; bottom: 108px; }
-    #btnR .icon { font-size: 28px; }
-    .overlay { padding: calc(8px + var(--safe-top)) calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left)); }
-    .panel { padding: 10px 14px; max-height: calc(100dvh - 24px); }
-    .panel h1 { font-size: 23px; }
-    .panel h2 { font-size: 21px; }
-    .panel .tagline { font-size: 12.5px; margin-bottom: 4px; line-height: 1.35; }
-    .panel h3 { margin: 5px 0 3px; font-size: 13px; }
-    .panel ul { font-size: 12.5px; line-height: 1.55; }
-    .vsSummary { font-size: 13.5px; }
-    .heroTab { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
-    .menuHeadRow { margin: 2px 0 4px; gap: 6px; }
-    .heroPickWrap { height: 156px; gap: 8px; grid-template-columns: minmax(300px, 1.25fr) 1.2fr; }
-    .heroGrid { grid-template-columns: repeat(4, 1fr); gap: 5px; overflow-y: hidden; }
-    .heroCell { padding: 5px 6px; border-radius: 11px; min-height: 48px; }
-    .heroCell .hic { font-size: 16px; }
-    .heroCell .hnm { font-size: 12.5px; }
-    .heroCell .hrole { font-size: 10px; }
-    .heroDetail { padding: 7px 9px; }
-    .heroDetail .dTitle { font-size: 15px; }
-    .heroDetail .dStats { font-size: 11px; margin: 2px 0 5px; }
-    .passiveCard { font-size: 11.5px; padding: 6px 8px; margin-bottom: 6px; }
-    .passiveCard b { font-size: 12px; }
+  :where(html.layout-phone) #joyKnob { width: 52px; height: 52px; }
+    /* 任務三十八手機技能同心弧（邏輯高>=390 滿尺寸）：普攻 97、Q/W/E 65、
+       R 74，容器 260x264 貼右下安全區；相鄰技能邊緣淨空 5.4-9。
+       邏輯高<390（窄手機/內嵌）以 --phone-hud-scale 等比縮小整弧，
+       保證 R 菱形+ 不撞訓練鈕/小地圖（scale=(高-132)/258，上限 1）。 */
+  :where(html.layout-phone) #skills { width: 260px; height: 264px;
+      right: calc(8px + var(--safe-right));
+      bottom: calc(0px + var(--safe-bottom));
+      transform: scale(var(--phone-hud-scale));
+      transform-origin: bottom right; }
+  :where(html.layout-phone) .skillBtn .icon { font-size: 26px; }
+  :where(html.layout-phone) .skillBtn[data-skill] .key { display: none; }
+  :where(html.layout-phone) .skillBtn .cost { font-size: 9px; bottom: 22px; }
+  :where(html.layout-phone) .skillBtn .sk-tag { font-size: 9px; bottom: 11px; }
+  :where(html.layout-phone) .skillBtn .cdText { font-size: 17px; }
+  :where(html.layout-phone) .skillBtn .skill-lock { font-size: 12px; }
+  :where(html.layout-phone) .skillBtn .skill-rank-dots i { width: 5px; height: 5px; }
+    /* 任務三十八手機菱形 +：熱區 44x44，沿普攻中心徑向外推緊貼技能弧外緣
+       （與對應技能邊緣淨空 5、四顆中心距 >=98、與其他技能淨空 >=16；
+       邏輯高 390 時 R+ 上緣距頂 132.6，與訓練鈕下緣淨空 8.6） */
+  :where(html.layout-phone) .skill-up-hex { width: 44px; height: 44px; }
+  :where(html.layout-phone) .skill-up-hex::before { inset: 7px; }
+  :where(html.layout-phone) .skill-up-hex[data-up="r"]::after { inset: 4px; animation: none; }
+  :where(html.layout-phone) .skill-up-hex[data-up="q"] { right: 174.8px; bottom: 8.7px; }
+  :where(html.layout-phone) .skill-up-hex[data-up="w"] { right: 209.9px; bottom: 101.1px; }
+  :where(html.layout-phone) .skill-up-hex[data-up="e"] { right: 142.8px; bottom: 185.4px; }
+  :where(html.layout-phone) .skill-up-hex[data-up="r"] { right: 35.7px; bottom: 213.4px; }
+  :where(html.layout-phone) #btnAtk { width: 97px; height: 97px; }
+  :where(html.layout-phone) #btnAtk .icon { font-size: 40px; }
+  :where(html.layout-phone) #btnQ { width: 65px; height: 65px; right: 102px; bottom: 8px; }
+  :where(html.layout-phone) #btnW { width: 65px; height: 65px; right: 142px; bottom: 66px; }
+  :where(html.layout-phone) #btnE { width: 65px; height: 65px; right: 96px; bottom: 124px; }
+  :where(html.layout-phone) #btnR { width: 74px; height: 74px; right: 17.5px; bottom: 131.5px; }
+  :where(html.layout-phone) #btnR .icon { font-size: 30px; }
+  :where(html.layout-phone) .overlay { padding: calc(8px + var(--safe-top)) calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left)); }
+  :where(html.layout-phone) .panel { padding: 10px 14px; max-height: 100%; }
+  :where(html.layout-phone) .panel h1 { font-size: 23px; }
+  :where(html.layout-phone) .panel h2 { font-size: 21px; }
+  :where(html.layout-phone) .panel .tagline { font-size: 12.5px; margin-bottom: 4px; line-height: 1.35; }
+  :where(html.layout-phone) .panel h3 { margin: 5px 0 3px; font-size: 13px; }
+  :where(html.layout-phone) .panel ul { font-size: 12.5px; line-height: 1.55; }
+  :where(html.layout-phone) .vsSummary { font-size: 13.5px; }
+  :where(html.layout-phone) .heroTab { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
+  :where(html.layout-phone) .menuHeadRow { margin: 2px 0 4px; gap: 6px; }
+  :where(html.layout-phone) .heroPickWrap { height: 156px; gap: 8px; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.2fr); }
+  :where(html.layout-phone) .heroGrid { grid-template-columns: repeat(4, 1fr); gap: 5px; overflow-y: hidden; }
+  :where(html.layout-phone) .heroCell { padding: 5px 6px; border-radius: 11px; min-height: 48px; }
+  :where(html.layout-phone) .heroCell .hic { font-size: 16px; }
+  :where(html.layout-phone) .heroCell .hnm { font-size: 12.5px; }
+  :where(html.layout-phone) .heroCell .hrole { font-size: 10px; }
+  :where(html.layout-phone) .heroDetail { padding: 7px 9px; }
+  :where(html.layout-phone) .heroDetail .dTitle { font-size: 15px; }
+  :where(html.layout-phone) .heroDetail .dStats { font-size: 11px; margin: 2px 0 5px; }
+  :where(html.layout-phone) .passiveCard { font-size: 11.5px; padding: 6px 8px; margin-bottom: 6px; }
+  :where(html.layout-phone) .passiveCard b { font-size: 12px; }
 
-    .shopTab { min-height: 38px; font-size: 13.5px; min-width: 62px; }
-    .trainGrid { gap: 6px; }
-    .trainBtn { min-height: 44px; font-size: 13px; padding: 5px 6px; }
-    .trainBtn .sub { font-size: 10.5px; }
-    #trainStateLine { font-size: 12.5px; }
-    .skillList { gap: 6px; }
-    .skillCard { font-size: 12px; padding: 7px 9px; line-height: 1.45; }
-    .skillCard b { font-size: 13px; }
-    .diffBtn { min-height: 40px; font-size: 13.5px; padding: 0 4px; }
-    .menuPickRow { gap: 9px; }
-    .menuStartCol .bigBtn { min-height: 40px; font-size: 15.5px; }
-    .bigBtn { min-height: 48px; font-size: 17px; margin-top: 11px; }
-    #shopGrid { grid-template-columns: repeat(3, 1fr); gap: 7px; }
-    .shopItem { padding: 8px 9px; min-height: 0; }
-    .shopItem .nm { font-size: 13.5px; }
-    .shopItem .ds { font-size: 11.5px; line-height: 1.4; }
-    .shopItem .pr { font-size: 13px; }
-    #deathBanner .big { font-size: 23px; }
-  }
+  :where(html.layout-phone) .shopTab { min-height: 38px; font-size: 13.5px; min-width: 62px; }
+  :where(html.layout-phone) .trainGrid { gap: 6px; }
+  :where(html.layout-phone) .trainBtn { min-height: 44px; font-size: 13px; padding: 5px 6px; }
+  :where(html.layout-phone) .trainBtn .sub { font-size: 10.5px; }
+  :where(html.layout-phone) #trainStateLine { font-size: 12.5px; }
+  :where(html.layout-phone) .skillList { gap: 6px; }
+  :where(html.layout-phone) .skillCard { font-size: 12px; padding: 7px 9px; line-height: 1.45; }
+  :where(html.layout-phone) .skillCard b { font-size: 13px; }
+  :where(html.layout-phone) .diffBtn { min-height: 40px; font-size: 13.5px; padding: 0 4px; }
+  :where(html.layout-phone) .menuPickRow { gap: 9px; }
+  :where(html.layout-phone) .menuStartCol .bigBtn { min-height: 40px; font-size: 15.5px; }
+  :where(html.layout-phone) .bigBtn { min-height: 48px; font-size: 17px; margin-top: 11px; }
+  :where(html.layout-phone) #shopGrid { grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  :where(html.layout-phone) .shopItem { padding: 8px 9px; min-height: 0; }
+  :where(html.layout-phone) .shopItem .nm { font-size: 13.5px; }
+  :where(html.layout-phone) .shopItem .ds { font-size: 11.5px; line-height: 1.4; }
+  :where(html.layout-phone) .shopItem .pr { font-size: 13px; }
+  :where(html.layout-phone) #deathBanner .big { font-size: 23px; }
+  /* /layout-phone */
 /* 任務三十一平板橫向專屬斷點：寬 768–1280、高 >=620、landscape，
      觸控裝置（hover none + pointer coarse）或平板常見高度（<=900）皆適用；
      1440 桌面寬度超出上限不套用，手機橫向高度 <620 不套用（維持小尺寸版面），
@@ -784,80 +797,77 @@
      （與 Q+ 左緣淨空 17），狀態列同步 right 285 對齊三鍵上方（淨空 16）。
      左搖桿 132，跟手待機保留 0.30 透明度提示（觸控左半部出現跟手），
      固定模式全顯示；層級 joy 12 < skills 13 < 三鍵/狀態/比分。 */
-  @media (min-width: 768px) and (max-width: 1280px) and (min-height: 620px) and (orientation: landscape) and (hover: none) and (pointer: coarse),
-         (min-width: 768px) and (max-width: 1280px) and (min-height: 620px) and (max-height: 900px) and (orientation: landscape),
-         (min-height: 768px) and (max-height: 1280px) and (min-width: 620px) and (orientation: portrait) and (hover: none) and (pointer: coarse),
-         (min-height: 768px) and (max-height: 1280px) and (min-width: 620px) and (max-width: 900px) and (orientation: portrait) {
-    #topBtns { top: calc(8px + var(--safe-top)); left: calc(8px + var(--safe-left)); }
-    .iconBtn { width: 44px; height: 44px; font-size: 18px; border-radius: 12px; }
-    #settingsBtn { width: 44px; height: 44px; }
-    #shopBtn { min-width: 96px; height: 44px; font-size: 15px; padding: 0 12px; }
-    #shopGoldTag { font-size: 11px; padding: 1px 7px; margin-bottom: 3px; }
-    #quickRec { top: calc(90px + var(--safe-top)); left: calc(56px + var(--safe-left)); width: 140px; }
-    .recBtn { height: 44px; min-height: 44px; padding: 4px 7px; }
-    .recBtn .ric { font-size: 16px; }
-    .recBtn .rnm { font-size: 12px; }
-    .recBtn .rpr { font-size: 10.5px; }
-    .recBtn .rtag { font-size: 10px; }
-    #feed { top: calc(216px + var(--safe-top)); }
-    #minimap { width: 160px; height: 86px; }
-    #scoreChip { right: calc(186px + var(--safe-right)); font-size: 12px; padding: 5px 9px; }
-    .train-quick-btn { top: calc(110px + var(--safe-top)); height: 34px; min-width: 88px; font-size: 12.5px; }
-    #killBanner { top: calc(56px + var(--safe-top)); }
-    #joy { width: 132px; height: 132px; z-index: 12;
+  /* 任務三十八：平板 HUD 改由邏輯舞台尺寸判定的 :where(html.layout-tablet) 驅動
+     （768<=邏輯寬<=1280、620<=邏輯高<=900），不再以物理 viewport 的
+     orientation/寬高 media query 判定，直向旋轉與橫向直出同一套座標。 */
+  :where(html.layout-tablet) #topBtns { top: calc(8px + var(--safe-top)); left: calc(8px + var(--safe-left)); }
+  :where(html.layout-tablet) .iconBtn { width: 44px; height: 44px; font-size: 18px; border-radius: 12px; }
+  :where(html.layout-tablet) #settingsBtn { width: 44px; height: 44px; }
+  :where(html.layout-tablet) #shopBtn { min-width: 96px; height: 44px; font-size: 15px; padding: 0 12px; }
+  :where(html.layout-tablet) #shopGoldTag { font-size: 11px; padding: 1px 7px; margin-bottom: 3px; }
+  :where(html.layout-tablet) #quickRec { top: calc(90px + var(--safe-top)); left: calc(56px + var(--safe-left)); width: 140px; }
+  :where(html.layout-tablet) .recBtn { height: 44px; min-height: 44px; padding: 4px 7px; }
+  :where(html.layout-tablet) .recBtn .ric { font-size: 16px; }
+  :where(html.layout-tablet) .recBtn .rnm { font-size: 12px; }
+  :where(html.layout-tablet) .recBtn .rpr { font-size: 10.5px; }
+  :where(html.layout-tablet) .recBtn .rtag { font-size: 10px; }
+  :where(html.layout-tablet) #feed { top: calc(216px + var(--safe-top)); }
+  :where(html.layout-tablet) #minimap { width: 160px; height: 86px; }
+  :where(html.layout-tablet) #scoreChip { right: calc(186px + var(--safe-right)); font-size: 12px; padding: 5px 9px; }
+  :where(html.layout-tablet) .train-quick-btn { top: calc(110px + var(--safe-top)); height: 34px; min-width: 88px; font-size: 12.5px; }
+  :where(html.layout-tablet) #killBanner { top: calc(56px + var(--safe-top)); }
+  :where(html.layout-tablet) #joy { width: 132px; height: 132px; z-index: 12;
       left: calc(16px + var(--safe-left));
       bottom: calc(16px + var(--safe-bottom)); }
-    #joyKnob { width: 56px; height: 56px; }
-    #joy.floating-idle { opacity: .30; }
-    #joy.floating-active { opacity: .95; }
-    #skills { width: 260px; height: 264px; z-index: 13;
+  :where(html.layout-tablet) #joyKnob { width: 56px; height: 56px; }
+  :where(html.layout-tablet) #joy.floating-idle { opacity: .30; }
+  :where(html.layout-tablet) #joy.floating-active { opacity: .95; }
+  :where(html.layout-tablet) #skills { width: 260px; height: 264px; z-index: 13;
       right: calc(12px + var(--safe-right));
       bottom: calc(12px + var(--safe-bottom)); }
-    .skillBtn .icon { font-size: 24px; }
-    .skillBtn .key { font-size: 9.5px; }
-    .skillBtn .cost { font-size: 9px; bottom: 22px; }
-    .skillBtn .sk-tag { font-size: 9px; bottom: 11px; }
-    .skillBtn .cdText { font-size: 17px; }
-    .skillBtn .skill-rank-dots i { width: 5px; height: 5px; }
+  :where(html.layout-tablet) .skillBtn .icon { font-size: 24px; }
+  :where(html.layout-tablet) .skillBtn .key { font-size: 9.5px; }
+  :where(html.layout-tablet) .skillBtn .cost { font-size: 9px; bottom: 22px; }
+  :where(html.layout-tablet) .skillBtn .sk-tag { font-size: 9px; bottom: 11px; }
+  :where(html.layout-tablet) .skillBtn .cdText { font-size: 17px; }
+  :where(html.layout-tablet) .skillBtn .skill-rank-dots i { width: 5px; height: 5px; }
     /* 鎖定態分層：key 頂部、鎖頭/Lv6 中上、魔力中下、短標籤底部、圓點最底，互不重疊 */
-    .skillBtn.skill-locked .icon { opacity: .28; transform: translateY(-9px); }
-    .skillBtn .skill-lock { align-items: flex-start; padding-top: 15px; font-size: 12px; }
-    .skillBtn.skill-locked .cost { bottom: 21px; }
-    .skillBtn.skill-locked .sk-tag { bottom: 9px; }
-    #btnAtk { width: 82px; height: 82px; right: 0; bottom: 0; }
-    #btnAtk .icon { font-size: 36px; }
-    #btnQ { width: 64px; height: 64px; right: 137px; bottom: 1px; }
-    #btnW { width: 64px; height: 64px; right: 125px; bottom: 68px; }
-    #btnE { width: 64px; height: 64px; right: 73px; bottom: 120px; }
-    #btnR { width: 66px; height: 66px; right: 7px; bottom: 139px; }
-    #btnR .icon { font-size: 27px; }
-    .skill-up-hex { width: 44px; height: 44px; }
-    .skill-up-hex::before { inset: 7px; }
-    .skill-up-hex[data-up="r"]::after { inset: 4px; }
-    .skill-up-hex[data-up="q"] { right: 213px; bottom: 7px; }
-    .skill-up-hex[data-up="w"] { right: 194px; bottom: 108px; }
-    .skill-up-hex[data-up="e"] { right: 117px; bottom: 188px; }
-    .skill-up-hex[data-up="r"] { right: 17px; bottom: 217px; }
-    #utilBar { left: auto; right: calc(286px + var(--safe-right)); transform: none; bottom: calc(14px + var(--safe-bottom)); gap: 10px; }
-    .util-btn { width: 46px; height: 46px; }
-    .util-btn .util-icon { font-size: 18px; }
-    .util-btn .util-label { font-size: 9.5px; }
-    #statusBar { left: auto; right: calc(285px + var(--safe-right)); transform: none; bottom: calc(68px + var(--safe-bottom)); max-width: 160px; gap: 5px; }
-    .status-cell { width: 28px; height: 28px; }
-    .status-cell .st-icon { font-size: 15px; }
-    .status-cell .st-sec { font-size: 9px; }
-    #deskHint { display: none; }
+  :where(html.layout-tablet) .skillBtn.skill-locked .icon { opacity: .28; transform: translateY(-9px); }
+  :where(html.layout-tablet) .skillBtn .skill-lock { align-items: flex-start; padding-top: 15px; font-size: 12px; }
+  :where(html.layout-tablet) .skillBtn.skill-locked .cost { bottom: 21px; }
+  :where(html.layout-tablet) .skillBtn.skill-locked .sk-tag { bottom: 9px; }
+  :where(html.layout-tablet) #btnAtk { width: 82px; height: 82px; right: 0; bottom: 0; }
+  :where(html.layout-tablet) #btnAtk .icon { font-size: 36px; }
+  :where(html.layout-tablet) #btnQ { width: 64px; height: 64px; right: 137px; bottom: 1px; }
+  :where(html.layout-tablet) #btnW { width: 64px; height: 64px; right: 125px; bottom: 68px; }
+  :where(html.layout-tablet) #btnE { width: 64px; height: 64px; right: 73px; bottom: 120px; }
+  :where(html.layout-tablet) #btnR { width: 66px; height: 66px; right: 7px; bottom: 139px; }
+  :where(html.layout-tablet) #btnR .icon { font-size: 27px; }
+  :where(html.layout-tablet) .skill-up-hex { width: 44px; height: 44px; }
+  :where(html.layout-tablet) .skill-up-hex::before { inset: 7px; }
+  :where(html.layout-tablet) .skill-up-hex[data-up="r"]::after { inset: 4px; }
+  :where(html.layout-tablet) .skill-up-hex[data-up="q"] { right: 213px; bottom: 7px; }
+  :where(html.layout-tablet) .skill-up-hex[data-up="w"] { right: 194px; bottom: 108px; }
+  :where(html.layout-tablet) .skill-up-hex[data-up="e"] { right: 117px; bottom: 188px; }
+  :where(html.layout-tablet) .skill-up-hex[data-up="r"] { right: 17px; bottom: 217px; }
+  :where(html.layout-tablet) #utilBar { left: auto; right: calc(286px + var(--safe-right)); transform: none; bottom: calc(14px + var(--safe-bottom)); gap: 10px; }
+  :where(html.layout-tablet) .util-btn { width: 46px; height: 46px; }
+  :where(html.layout-tablet) .util-btn .util-icon { font-size: 18px; }
+  :where(html.layout-tablet) .util-btn .util-label { font-size: 9.5px; }
+  :where(html.layout-tablet) #statusBar { left: auto; right: calc(285px + var(--safe-right)); transform: none; bottom: calc(68px + var(--safe-bottom)); max-width: 160px; gap: 5px; }
+  :where(html.layout-tablet) .status-cell { width: 28px; height: 28px; }
+  :where(html.layout-tablet) .status-cell .st-icon { font-size: 15px; }
+  /* /:where(html.layout-tablet) */
+  :where(html.layout-tablet) #deskHint { display: none; }
   }
-  @media (max-width: 680px) and (orientation: landscape), (max-height: 680px) and (orientation: portrait) {
-    #killBanner { top: calc(48px + var(--safe-top)); }
-  }
+  :where(html.layout-phone) #killBanner { top: calc(48px + var(--safe-top)); }
   @media (prefers-reduced-motion: reduce) {
     .feedItem { animation: none; }
     .skill-up-hex[data-up="r"]::after { animation: none; }
     .util-btn.util-active { animation: none; }
   }
 
-  /* 直向視窗：舞台旋轉成橫向滿版。任務三十七起只做旋轉與 vw/vh 單位對調，
+  /* 直向視窗：舞台旋轉成橫向滿版。任務三十七起只做旋轉，任務三十八起尺寸判定改走邏輯舞台 class，
      不再覆寫手機/平板 HUD 尺寸——直向旋轉與橫向直出共用同一套邏輯版面
      （搖桿/技能弧/菱形+/三鍵/狀態列/小地圖/比分位置完全一致），
      安全區由上方 --safe-* 邏輯映射處理。 */
@@ -869,12 +879,7 @@
       transform: translate(-50%, -50%) rotate(-90deg);
       transform-origin: center center;
     }
-    #feed { max-width: 62vh; }
-    #announce { max-width: 92vh; font-size: clamp(22px, 5.2vh, 40px); }
-    #announce .sub { font-size: clamp(13px, 2.6vh, 18px); }
-    .panel { width: min(900px, 96vh); max-height: calc(100dvw - 24px); }
     .heroGrid, .heroDetail { touch-action: none; }
-    .panel h1 { font-size: clamp(22px, 4.5vh, 30px); }
     /* 旋轉舞台效能：停用 backdrop-filter（旋轉合成下 blur 成本高），
        改以較高不透明度維持可讀性；原生橫向維持原樣 */
     #minimapWrap, .recBtn, .overlay {

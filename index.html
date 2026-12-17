@@ -9,7 +9,24 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <link rel="icon" href="data:," />
 <title>單人 MOBA 原型</title>
-<link rel="stylesheet" href="assets/css/style.css?v=37" />
+<script>
+/* 任務三十八：CSS 載入前先依邏輯舞台尺寸（長邊x短邊）掛版面 class，
+   與 ui.js layoutModeFor 同一邏輯，避免旋轉/內嵌比例誤套平板桌面尺寸或閃爍。 */
+(function () {
+  var w = window.innerWidth, h = window.innerHeight;
+  var vw = Math.max(w, h), vh = Math.min(w, h);
+  var mode = (vh <= 560 || (vw <= 900 && vh < 620)) ? "phone"
+    : (vw >= 768 && vw <= 1280 && vh >= 620 && vh <= 900) ? "tablet" : "desktop";
+  var root = document.documentElement;
+  root.classList.add("layout-" + mode);
+  root.setAttribute("data-layout-mode", mode);
+  root.style.setProperty("--stage-w", vw + "px");
+  root.style.setProperty("--stage-h", vh + "px");
+  root.style.setProperty("--phone-hud-scale",
+    String(mode === "phone" ? Math.max(0.78, Math.min(1, (vh - 132) / 258)) : 1));
+})();
+</script>
+<link rel="stylesheet" href="assets/css/style.css?v=38" />
 </head>
 <body>
 <div id="stage">
@@ -308,12 +325,12 @@
 </div>
 
 </div><!-- /#stage -->
-<script src="assets/js/config.js?v=37"></script>
-<script src="assets/js/data.js?v=37"></script>
-<script src="assets/js/state.js?v=37"></script>
-<script src="assets/js/combat.js?v=37"></script>
-<script src="assets/js/ai.js?v=37"></script>
-<script src="assets/js/render.js?v=37"></script>
-<script src="assets/js/ui.js?v=37"></script>
+<script src="assets/js/config.js?v=38"></script>
+<script src="assets/js/data.js?v=38"></script>
+<script src="assets/js/state.js?v=38"></script>
+<script src="assets/js/combat.js?v=38"></script>
+<script src="assets/js/ai.js?v=38"></script>
+<script src="assets/js/render.js?v=38"></script>
+<script src="assets/js/ui.js?v=38"></script>
 </body>
 </html>

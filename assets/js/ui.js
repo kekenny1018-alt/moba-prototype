@@ -7,6 +7,40 @@ var mm = document.getElementById("minimap");
 var mmx = mm.getContext("2d");
 var DPR = 1, VW = 0, VH = 0;
 var LOW_FX = false;   // 邏輯手機尺寸低特效（resize 依邏輯舞台尺寸設定，直向/橫向一致）
+var currentLayoutMode = "desktop";   // 任務三十八：phone/tablet/desktop，resize 依邏輯舞台尺寸判定
+var phoneHudScale = 1;               // 邏輯高<390 時手機技能弧等比縮小係數（上限 1）
+
+/* 任務三十八版面判定：只看邏輯舞台尺寸（vw=長邊、vh=短邊，旋轉前後不變），
+   不看物理 viewport orientation/寬高，避免直向旋轉或 Muse/瀏覽器內嵌
+   系統列改變長寬比時誤套平板/桌面 HUD。手機：短邊<=560，或長邊<=900 且短邊<620（844x390、915x412、844x600 內嵌、
+   直向旋轉 758x390、722x430 皆是）；平板：768<=長邊<=1280 且 620<=短邊<=900
+   （1024x768、1180x820，含直向旋轉）；其餘桌面（1440x900）。index.html 早期
+   腳本用同一邏輯先掛 class 防閃爍，resize 再同步校正。 */
+function layoutModeFor(vw, vh) {
+  if (vh <= 560 || (vw <= 900 && vh < 620)) return "phone";
+  if (vw >= 768 && vw <= 1280 && vh >= 620 && vh <= 900) return "tablet";
+  return "desktop";
+}
+function applyLayoutMode(vw, vh) {
+  currentLayoutMode = layoutModeFor(vw, vh);
+  phoneHudScale = currentLayoutMode === "phone"
+    ? Math.max(0.78, Math.min(1, (vh - 132) / 258)) : 1;
+  var root = document.documentElement;
+  root.classList.toggle("layout-phone", currentLayoutMode === "phone");
+  root.classList.toggle("layout-tablet", currentLayoutMode === "tablet");
+  root.classList.toggle("layout-desktop", currentLayoutMode === "desktop");
+  root.setAttribute("data-layout-mode", currentLayoutMode);
+  root.style.setProperty("--stage-w", vw + "px");
+  root.style.setProperty("--stage-h", vh + "px");
+  root.style.setProperty("--phone-hud-scale", String(phoneHudScale));
+  if (typeof stageEl !== "undefined" && stageEl) {
+    stageEl.classList.toggle("layout-phone", currentLayoutMode === "phone");
+    stageEl.classList.toggle("layout-tablet", currentLayoutMode === "tablet");
+    stageEl.classList.toggle("layout-desktop", currentLayoutMode === "desktop");
+    stageEl.setAttribute("data-layout-mode", currentLayoutMode);
+  }
+  return currentLayoutMode;
+}
 
 var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -1777,6 +1811,7 @@ function resize() {
   // 橫向 viewport 直接橫向（VW=寬、VH=高）；同一裝置旋轉前後 VW/VH 不變。
   VW = rotated ? h : w;
   VH = rotated ? w : h;
+  applyLayoutMode(VW, VH);   // 任務三十八：手機/平板/桌面 class 由邏輯尺寸驅動
   LOW_FX = Math.max(VW, VH) <= 900 && Math.min(VW, VH) <= 560;
   DPR = LOW_FX ? Math.min(1.25, window.devicePixelRatio || 1)
                : Math.min(2, window.devicePixelRatio || 1);
@@ -1884,8 +1919,12 @@ window.MOBA_DEBUG = {
   resize: resize, scheduleResize: scheduleResize,
   stageViewport: function () {
     return { vw: VW, vh: VH, rotated: isRotated(), lowFx: LOW_FX, dpr: DPR,
-             innerWidth: window.innerWidth, innerHeight: window.innerHeight };
+             innerWidth: window.innerWidth, innerHeight: window.innerHeight,
+             layoutMode: currentLayoutMode, phoneHudScale: phoneHudScale };
   },
+  // 任務三十八新增（只增不刪）：版面模式判定驗證
+  layoutMode: function () { return currentLayoutMode; },
+  layoutModeFor: layoutModeFor,
   openTrain: openTrain, closeTrain: closeTrain, setAiMode: setAiMode,
   items: ITEMS, archetypes: ARCHETYPES, input: input,
   // 任務二十新增（只增不刪）：等級/技能點/塔泉水驗證
