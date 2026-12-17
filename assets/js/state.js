@@ -288,15 +288,25 @@ function heroStats(h) {
     (1 + (h.apPct || 0));   // 任務三十六皇冠：總法強 +30%
   // 極寒：法強 10% 轉雙防（百分點），各上限 22%（任務三十七收斂）
   var extremeDef = hasItem(h, "extreme_cold") ? Math.min(0.22, apNow * 0.0010) : 0;
-  // 任務三十六攻速修正：炎怒疊層／護衛軍降攻速／聖騎光環（敵方 180 內）
-  var itemAtkMul = 1;
+  // 任務四十五攻速加算化：裝備攻速、炎怒疊層與技能/被動攻速改為加算並夾上限 2.35，降攻速減益仍以乘算套用
+  var furyBonus = 0, atkDebuffMul = 1;
   if (typeof G !== "undefined" && G) {
-    if (G.time < (h.furyUntil || 0)) itemAtkMul *= 1 + 0.05 * Math.min(5, h.furyStacks || 0);
-    if (G.time < (h.atkSpdDownUntil || 0)) itemAtkMul *= 0.80;
+    if (G.time < (h.furyUntil || 0)) furyBonus = 0.05 * Math.min(5, h.furyStacks || 0);
+    if (G.time < (h.atkSpdDownUntil || 0)) atkDebuffMul *= 0.80;
     if (G.heroes && G.heroes.some(function (o) {
       return o !== h && o.alive && o.team !== h.team && hasItem(o, "paladin_shield") &&
         distXY(h.x, h.y, o.x, o.y) <= 180;
-    })) itemAtkMul *= 0.84;
+    })) atkDebuffMul *= 0.84;
+  }
+  var skillAtkBonus = 0;
+  if (typeof G !== "undefined" && G) {
+    if (G.time < (h.rapidUntil || 0))
+      skillAtkBonus += 0.13 + (Math.max(1, skillRankOf(h, "q")) - 1) * 0.03;
+    if (G.time < (h.overloadUntil || 0)) skillAtkBonus += 0.20;
+    if (h.archetype === "ranged" && G.time < (h.rangedStackUntil || 0))
+      skillAtkBonus += 0.03 * Math.min(5, h.rangedStacks || 0);
+    if (h.archetype === "fox" && G.time < (h.foxShieldUntil || 0))
+      skillAtkBonus += 0.24;
   }
   // 任務三十六生命法杖：每 10% 魔吸轉 3% 冷卻（比例換算、上限 +12%）
   var lifeCdr = hasItem(h, "life_staff") ? Math.min(0.12, (h.spellVamp || 0) * 0.3) : 0;
@@ -306,17 +316,7 @@ function heroStats(h) {
     ad: (arch.ad + arch.adGrowth * lvStep + h.bonusAd) * d.adMul,
     ap: apNow,
     // 任務九：遊俠 Q/R 攻速與 R 射程加成統一在此讀取（basicAttack/AI/HUD 同步）
-    atkSpd: arch.atkSpd * (1 + h.bonusAtkSpd) * itemAtkMul *
-      // 任務三十五遊俠後期收斂：Q 攻速 0.13+(rank-1)*0.05（Q1 +13% -> Q5 +33%）、
-      // R 攻速 +38%->+26%（任務四十三）、被動每層 +3.5%（滿層 +17.5%）
-      ((typeof G !== "undefined" && G && G.time < (h.rapidUntil || 0))
-        ? 1 + 0.13 + (Math.max(1, skillRankOf(h, "q")) - 1) * 0.05 : 1) *
-      ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 1.26 : 1) *
-      ((h.archetype === "ranged" && typeof G !== "undefined" && G &&
-        G.time < (h.rangedStackUntil || 0)) ? 1 + 0.035 * Math.min(5, h.rangedStacks || 0) : 1) *
-      // 火狐 E 反射罩：2.5 秒內攻速 +30%（任務四十二 +22%->+30%，移速 +25% 維持）
-      ((h.archetype === "fox" && typeof G !== "undefined" && G &&
-        G.time < (h.foxShieldUntil || 0)) ? 1.30 : 1),
+    atkSpd: Math.min(2.35, arch.atkSpd * (1 + h.bonusAtkSpd + furyBonus + skillAtkBonus)) * atkDebuffMul,
     // 任務十二：猩猩 Q 蓄力可慢移——蓄力中最終移速 x0.30（解除完全移動鎖）
     // 任務十九：散件/鞋子移速為固定值 bonusSpeedFlat（+22/+45），與百分比加成相加
     speed: (arch.speed * (1 + h.bonusSpeed +
@@ -338,14 +338,14 @@ function heroStats(h) {
          ? ((h.samusChargeTime || 0) >= (h.samusMaxCharge || 1.4) ? 0.75 : 0.80) : 1)),   // 任務二十九：薩姆斯蓄能移速 0.80x、蓄滿待機 0.75x
     range: arch.range +
       ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 35 : 0),
-    armor: Math.min(0.50, arch.armor + h.bonusArmor + extremeDef),
-    mr: Math.min(0.50, (arch.mr || 0) + h.bonusMr + extremeDef),
+    armor: Math.min(0.50, arch.armor + (arch.armorGrowth || 0) * lvStep + h.bonusArmor + extremeDef),
+    mr: Math.min(0.50, (arch.mr || 0) + (arch.mrGrowth || 0) * lvStep + h.bonusMr + extremeDef),
     armorPen: Math.min(0.45, h.armorPen),
     magicPen: Math.min(0.45, h.magicPen),
     flatArmorPen: h.flatArmorPen || 0,
     flatMagicPen: h.flatMagicPen || 0,
     crit: Math.min(0.75, h.bonusCrit),
-    critDmg: 1.70 + (h.bonusCritDmg || 0),   // 任務四十四：基礎暴擊 1.75->1.70，聖劍暴傷疊加（+12% 共 182%）,
+    critDmg: 1.55 + (h.bonusCritDmg || 0),   // 任務四十五：基礎暴擊 1.70->1.55，聖劍暴傷疊加（+10% 共 165%）
     // 任務三十六韌性：裝備韌性＋颶風暴擊臨時 25%，硬上限 40%
     tenacity: Math.min(0.40, (h.bonusTenacity || 0) +
       ((typeof G !== "undefined" && G && G.time < (h.tenacityUntil || 0)) ? 0.25 : 0)),
