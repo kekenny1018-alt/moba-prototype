@@ -93,6 +93,41 @@ function drawBar(x, y, w, h, ratio, color, now) {
     }
   }
 }
+/* 任務三十一：英雄血條每 100 最大血一刻（500 大刻貫穿、其餘小刻深白搭配），
+   繪製順序為底色→血量→護盾→刻度（呼叫端在護盾段之後呼叫本函式，刻度最上層）；
+   LOW_FX 且刻度 >40 條時僅畫 500 大刻。小兵/野怪/塔/主堡不呼叫、無刻度。 */
+function drawHeroHpTicks(x, y, w, h, maxHp) {
+  if (!(maxHp > 100)) return;
+  var count = Math.ceil(maxHp / 100) - 1;
+  var majorOnly = LOW_FX && count > 40;
+  ctx.lineCap = "butt";
+  for (var v = 100; v < maxHp; v += 100) {
+    var major = (v % 500 === 0);
+    if (majorOnly && !major) continue;
+    var tx = x - w / 2 + w * (v / maxHp);
+    if (major) {
+      ctx.strokeStyle = "rgba(255,255,255,.68)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(tx, y); ctx.lineTo(tx, y + h); ctx.stroke();
+    } else {
+      ctx.strokeStyle = "rgba(255,255,255,.32)"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(tx, y + h * 0.18); ctx.lineTo(tx, y + h * 0.82); ctx.stroke();
+      ctx.strokeStyle = "rgba(15,23,42,.45)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(tx, y + h * 0.18); ctx.lineTo(tx, y + h * 0.82); ctx.stroke();
+    }
+  }
+}
+/* 任務三十一：剩餘血量整數數字僅防禦塔/主堡（英雄僅刻度、小兵野怪皆無）；
+   血條中央 9.5px 粗白字＋黑描邊，LOW_FX 無陰影濾鏡。 */
+function drawStructureHpNumber(x, y, hp) {
+  ctx.font = "900 9.5px 'PingFang TC','Microsoft JhengHei',sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.lineWidth = 3; ctx.strokeStyle = "rgba(2,8,16,.9)";
+  var txt = String(Math.max(0, Math.ceil(hp)));
+  ctx.strokeText(txt, x, y);
+  ctx.fillStyle = "#fff";
+  ctx.fillText(txt, x, y);
+  ctx.textBaseline = "alphabetic";
+}
 /* Gemini 任務四：地圖離屏快取 + 視野裁剪。
    適配：viewScale 實際是函式（非數值變數）；動態虛線依 render 傳入的
    now（非 G.time）；roundRect 綁全域 ctx，靜態繪圖改用 roundRectOn；
@@ -476,6 +511,7 @@ function drawStructure(s, now) {
   var bw = s.kind === "nexus" ? 128 : 92;
   var by = s.y - (s.kind === "nexus" ? 132 : 118);
   drawBar(s.x, by, bw, 11, s.hp / s.maxHp, hpBarColor(s.team, "structure"), now);   // 任務十八：我方塔/主堡綠 #22c55e、敵方紅 #ef4444
+  drawStructureHpNumber(s.x, by + 5.5, s.hp);   // 任務三十一：塔/主堡剩餘血量數字（無刻度）
   ctx.font = "800 14px 'PingFang TC','Microsoft JhengHei',sans-serif";
   ctx.textAlign = "center";
   ctx.fillStyle = "rgba(4,12,22,.65)";
@@ -1152,6 +1188,7 @@ function drawHero(h, now) {
     var sw = 72 * clamp(h.shield / h.maxHp, 0, 1);
     roundRect(h.x - 36 + 72 * clamp(h.hp / h.maxHp, 0, 1), h.y - 52, Math.min(sw, 72), 9, 4); ctx.fill();
   }
+  drawHeroHpTicks(h.x, h.y - 52, 72, 9, h.maxHp);   // 任務三十一：護盾後疊每 100 刻度（英雄不顯示數字）
   drawBar(h.x, h.y - 40, 72, 5.5, h.mp / h.maxMp, "#3b82f6");   // 魔力藍不變
   if (isStunned(h)) {
     ctx.font = "23px sans-serif"; ctx.textAlign = "center";
