@@ -35,8 +35,8 @@ function recalcHeroItems(h) {
   if (!h) return;
   h.bonusAd = 0; h.bonusAp = 0; h.bonusAtkSpd = 0; h.bonusSpeed = 0; h.bonusSpeedFlat = 0;
   h.bonusHp = 0; h.bonusMp = 0; h.bonusCdr = 0; h.lifesteal = 0; h.spellVamp = 0;
-  h.armorPen = 0; h.magicPen = 0; h.healPower = 0; h.bonusCrit = 0;
-  h.bonusArmor = 0; h.bonusMr = 0; h.bonusRegen = 0; h.bonusMpRegen = 0; h.bonusRange = 0;
+  h.armorPen = 0; h.magicPen = 0; h.bonusCrit = 0;
+  h.bonusArmor = 0; h.bonusMr = 0;
   // 任務三十六新屬性欄位（暴傷/固定穿透/韌性/總法強%）
   h.bonusCritDmg = 0; h.flatArmorPen = 0; h.flatMagicPen = 0;
   h.bonusTenacity = 0; h.apPct = 0;
@@ -67,7 +67,7 @@ function recommendedItems(h) {
     foe = G.heroes.filter(function (o) { return o !== h; })[0];
   if (foe) {
     var counter = null;
-    // 任務三十六克制推薦改新裝：對法師魔防鞋/仙靈、對坦克混沌/鋼鐵長槍、對物理物防鞋/護衛軍
+    // 克制推薦（新裝池）：對法師魔防鞋/仙靈、對坦克混沌/鋼鐵長槍、對物理物防鞋/護衛軍
     if (foe.archetype === "mage" || foe.archetype === "peach" || foe.archetype === "samus")
       counter = (h.archetype === "tank" || h.archetype === "melee" || h.archetype === "kong")
         ? "fairy_pendant" : "mr_boots";
@@ -78,9 +78,8 @@ function recommendedItems(h) {
       counter = (h.archetype === "tank" || h.archetype === "kong") ? "guard_shield" : "armor_boots";
     if (counter && h.items.indexOf(counter) < 0) {
       order = order.filter(function (id) { return id !== counter; });
-      // 任務三十六：克制鞋取代推薦序中的鞋位，避免買兩雙鞋佔格
-      var shoeIds = ["atkspd_boots", "mpen_boots", "cdr_boots", "mr_boots",
-                     "armor_boots", "boots", "mageboots", "steelboots"];
+      // 克制鞋取代推薦序中的鞋位，避免買兩雙鞋佔格
+      var shoeIds = ["atkspd_boots", "mpen_boots", "cdr_boots", "mr_boots", "armor_boots"];
       var shoeIdx = -1;
       if (shoeIds.indexOf(counter) >= 0)
         for (var si = 0; si < order.length; si++)
@@ -89,7 +88,17 @@ function recommendedItems(h) {
       else order.splice(Math.min(1, order.length), 0, counter);   // 插在第 2 位，快速推薦看得到
     }
   }
-  // 任務十九：依 REC_ORDER 找下一件未擁有的目標大裝（6 大裝滿了就隱藏）。
+  // 任務三十七：已持有任一雙鞋時，推薦序移除其他鞋，避免克制鞋買完後
+  // 又照原 REC_ORDER 買第二雙鞋佔格（AI/訓練滿裝同樣受益）。
+  var allShoeIds = ["atkspd_boots", "mpen_boots", "cdr_boots", "mr_boots", "armor_boots"];
+  var ownedShoe = null;
+  for (var oi = 0; oi < h.items.length; oi++)
+    if (allShoeIds.indexOf(h.items[oi]) >= 0) { ownedShoe = h.items[oi]; break; }
+  if (ownedShoe)
+    order = order.filter(function (id) {
+      return allShoeIds.indexOf(id) < 0 || id === ownedShoe;
+    });
+  // 依 REC_ORDER 找下一件未擁有的目標大裝（6 大裝滿了就隱藏）。
   // 滿 6 格時只選持有對應散件（可合成進展）的目標，避免克制插入的目標
   // 與持有散件不符造成推薦/AI 死鎖（第 6 大裝滿格合成不卡格）。
   var target = null;
@@ -202,8 +211,8 @@ function makeHero(team, archetype, x, y, isPlayer) {
     recoveryUntil: 0, recoveryRate: 0, recoveryFxAt: 0,
     hp: 1, mp: 1, maxHp: 1, maxMp: 1,
     bonusAd: 0, bonusAp: 0, bonusAtkSpd: 0, bonusSpeed: 0, bonusSpeedFlat: 0, bonusHp: 0, bonusMp: 0,
-    bonusCdr: 0, lifesteal: 0, spellVamp: 0, armorPen: 0, magicPen: 0, healPower: 0,
-    bonusCrit: 0, bonusArmor: 0, bonusMr: 0, bonusRegen: 0, bonusMpRegen: 0, bonusRange: 0,
+    bonusCdr: 0, lifesteal: 0, spellVamp: 0, armorPen: 0, magicPen: 0,
+    bonusCrit: 0, bonusArmor: 0, bonusMr: 0,
     bonusCritDmg: 0, flatArmorPen: 0, flatMagicPen: 0, bonusTenacity: 0, apPct: 0,
     items: [], shield: 0, shieldUntil: 0,
     // 任務三十六裝備被動狀態：魔法盾/脫戰計時/疊層與內建冷卻；
@@ -219,12 +228,12 @@ function makeHero(team, archetype, x, y, isPlayer) {
     itemSpeedUntil: 0, itemSpeedFactor: 0,
     cds: { q: 0, w: 0, e: 0, r: 0 }, atkCd: 0, atkAnim: 0, atkAnimAngle: 0,
     slowUntil: 0, slowFactor: 0, stunUntil: 0, healCutUntil: 0,
-    blueBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99, lowShieldUntil: 0,
+    blueBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99,
     dashTime: 0, dashVx: 0, dashVy: 0, empowered: false, dashHitDone: false, trainHpBonus: 0,
     speedBuffUntil: 0, speedBuffFactor: 0,   // 任務七：刺客幽影步短暫加速計時器（遊俠翻滾加速共用）
     // 任務九 BUFF/標記計時器（makeHero 初始化清零、復活時亦清零，避免狀態殘留）
     rapidUntil: 0,        // 遊俠 Q 疾射連弩：攻速隨 Q 等級 +13%~+33%、普攻附傷（任務三十五收斂）
-    overloadUntil: 0,     // 遊俠 R 狂熱齊射：攻速+42%、射程+35、普攻1.15x（任務三十五收斂）
+    overloadUntil: 0,     // 遊俠 R 狂熱齊射：攻速+38%、射程+35、普攻1.15x（任務三十七收斂）
     rollShotUntil: 0,     // 遊俠 E 翻滾後 2.5s 內下次普攻附帶移速
     armorBreakUntil: 0, armorBreakBy: null,   // 遊俠 W 破甲標記（掛在目標身上）
     comboBoostUntil: 0,   // 劍士 E 連段強化：下一次 Q/普攻 +20%（3s，用後消耗）
@@ -277,17 +286,17 @@ function heroStats(h) {
   var lvStep = (h.level - 1) * 0.72;
   var apNow = (arch.ap + arch.apGrowth * lvStep + h.bonusAp) * d.skillMul *
     (1 + (h.apPct || 0));   // 任務三十六皇冠：總法強 +30%
-  // 任務三十六極寒：法強 12% 轉雙防（百分點），各上限 28%
-  var extremeDef = hasItem(h, "extreme_cold") ? Math.min(0.28, apNow * 0.0012) : 0;
+  // 極寒：法強 10% 轉雙防（百分點），各上限 22%（任務三十七收斂）
+  var extremeDef = hasItem(h, "extreme_cold") ? Math.min(0.22, apNow * 0.0010) : 0;
   // 任務三十六攻速修正：炎怒疊層／護衛軍降攻速／聖騎光環（敵方 180 內）
   var itemAtkMul = 1;
   if (typeof G !== "undefined" && G) {
-    if (G.time < (h.furyUntil || 0)) itemAtkMul *= 1 + 0.06 * Math.min(5, h.furyStacks || 0);
-    if (G.time < (h.atkSpdDownUntil || 0)) itemAtkMul *= 0.75;
+    if (G.time < (h.furyUntil || 0)) itemAtkMul *= 1 + 0.05 * Math.min(5, h.furyStacks || 0);
+    if (G.time < (h.atkSpdDownUntil || 0)) itemAtkMul *= 0.80;
     if (G.heroes && G.heroes.some(function (o) {
       return o !== h && o.alive && o.team !== h.team && hasItem(o, "paladin_shield") &&
         distXY(h.x, h.y, o.x, o.y) <= 180;
-    })) itemAtkMul *= 0.80;
+    })) itemAtkMul *= 0.84;
   }
   // 任務三十六生命法杖：每 10% 魔吸轉 3% 冷卻（比例換算、上限 +12%）
   var lifeCdr = hasItem(h, "life_staff") ? Math.min(0.12, (h.spellVamp || 0) * 0.3) : 0;
@@ -299,15 +308,15 @@ function heroStats(h) {
     // 任務九：遊俠 Q/R 攻速與 R 射程加成統一在此讀取（basicAttack/AI/HUD 同步）
     atkSpd: arch.atkSpd * (1 + h.bonusAtkSpd) * itemAtkMul *
       // 任務三十五遊俠後期收斂：Q 攻速 0.13+(rank-1)*0.05（Q1 +13% -> Q5 +33%）、
-      // R 攻速 +50%->+42%、被動每層 +4%->+3.5%（滿層 +17.5%），乘算總量約 -11%
+      // R 攻速 +42%->+38%（任務三十七）、被動每層 +3.5%（滿層 +17.5%）
       ((typeof G !== "undefined" && G && G.time < (h.rapidUntil || 0))
         ? 1 + 0.13 + (Math.max(1, skillRankOf(h, "q")) - 1) * 0.05 : 1) *
-      ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 1.42 : 1) *
+      ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 1.38 : 1) *
       ((h.archetype === "ranged" && typeof G !== "undefined" && G &&
         G.time < (h.rangedStackUntil || 0)) ? 1 + 0.035 * Math.min(5, h.rangedStacks || 0) : 1) *
-      // 任務三十二火狐 E 反射罩：2.5 秒內攻速 +26%（任務三十五 +30%->+26%）
+      // 火狐 E 反射罩：2.5 秒內攻速 +22%（任務三十七 +26%->+22%）
       ((h.archetype === "fox" && typeof G !== "undefined" && G &&
-        G.time < (h.foxShieldUntil || 0)) ? 1.26 : 1),
+        G.time < (h.foxShieldUntil || 0)) ? 1.22 : 1),
     // 任務十二：猩猩 Q 蓄力可慢移——蓄力中最終移速 x0.30（解除完全移動鎖）
     // 任務十九：散件/鞋子移速為固定值 bonusSpeedFlat（+22/+45），與百分比加成相加
     speed: (arch.speed * (1 + h.bonusSpeed +
@@ -327,10 +336,10 @@ function heroStats(h) {
       ((h.archetype === "kong" && h.kongChargingQ) ? 0.30 :
        ((h.archetype === "samus" && h.samusChargingQ)
          ? ((h.samusChargeTime || 0) >= (h.samusMaxCharge || 1.4) ? 0.75 : 0.80) : 1)),   // 任務二十九：薩姆斯蓄能移速 0.80x、蓄滿待機 0.75x
-    range: arch.range + h.bonusRange +
+    range: arch.range +
       ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 35 : 0),
-    armor: Math.min(0.55, arch.armor + h.bonusArmor + extremeDef),
-    mr: Math.min(0.55, (arch.mr || 0) + h.bonusMr + extremeDef),
+    armor: Math.min(0.50, arch.armor + h.bonusArmor + extremeDef),
+    mr: Math.min(0.50, (arch.mr || 0) + h.bonusMr + extremeDef),
     armorPen: Math.min(0.45, h.armorPen),
     magicPen: Math.min(0.45, h.magicPen),
     flatArmorPen: h.flatArmorPen || 0,
@@ -516,15 +525,15 @@ function spawnWave() {
     var spawnS = team === "blue" ? 275 : LANE.len - 275;
     comp.forEach(function (type, i) {
       var laneOff = [-52, -26, 0, 26, 52, -38, 38, 0][i % 8];
-      // 任務十七小兵 AD 砍半（10/12/21 不變）；任務十九金錢 45/34/110 不變。
+      // 小兵 AD 10/12/21；任務三十七補刀金錢 40/30/95（原 45/34/110，配合跳錢下修）。
       // 任務二十一 HP 小幅回調：melee 360->420、caster 250->290、siege 980->1120。
       // 經驗重校：基準 melee 52 / caster 44（2+2 隻假設）依實際隻數
       // 3 近戰+2 遠程等比調整為 42 / 37，單波 200 XP（規格 185–210，
       // 原 34/30 單波 162），> 升 2 等 150，清第一波必升 2；siege 125（原 70）
       // 隨時間 x(1+min(10,分鐘)*0.06) 成長（下方 xpScale，10 分鐘封頂 x1.6）
-      var base = type === "melee" ? { hp: 420, ad: 10, range: 42, r: 17, speed: 92, gold: 45, xp: 42 }
-               : type === "caster" ? { hp: 290, ad: 12, range: 155, r: 15, speed: 92, gold: 34, xp: 37 }
-               : { hp: 1120, ad: 21, range: 52, r: 26, speed: 78, gold: 110, xp: 125 };
+      var base = type === "melee" ? { hp: 420, ad: 10, range: 42, r: 17, speed: 92, gold: 40, xp: 42 }
+               : type === "caster" ? { hp: 290, ad: 12, range: 155, r: 15, speed: 92, gold: 30, xp: 37 }
+               : { hp: 1120, ad: 21, range: 52, r: 26, speed: 78, gold: 95, xp: 125 };
       var sp = lanePoint(spawnS + pushSign * (i % 3) * 34, laneOff);
       G.minions.push({
         kind: "minion", type: type, team: team,

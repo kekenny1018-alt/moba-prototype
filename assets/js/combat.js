@@ -20,6 +20,12 @@ function tenacityOf(u) {
   return Math.min(0.40, (u.bonusTenacity || 0) +
     (G.time < (u.tenacityUntil || 0) ? 0.25 : 0));
 }
+function clearDotEffects(u) {
+  // 任務三十七保命互動：死神/涅槃觸發與復活完成時清除灼燒/中毒，
+  // 避免無敵/吟唱期間累積的 DOT tick 在結束瞬間追趕結算致死或卡死。
+  u.demonBurnUntil = 0; u.demonBurnDps = 0; u.demonBurnSource = null; u.demonBurnTickAt = 0;
+  u.poisonUntil = 0; u.poisonDps = 0; u.poisonSource = null; u.poisonTickAt = 0;
+}
 function itemInvincible(u) {
   return !!(u && u.kind === "hero" && G &&
     (G.time < (u.itemInvincibleUntil || 0) || G.time < (u.nirvanaUntil || 0)));
@@ -29,7 +35,7 @@ function effectiveReduction(target, source, type) {
   var ts = heroStats(target);
   var base = type === "magic" ? ts.mr : ts.armor;
   if (type === "phys" && G && G.time < (target.steelUntil || 0))
-    base *= 1 - 0.04 * Math.min(5, target.steelStacks || 0);   // 鋼鐵長槍破甲疊層
+    base *= 1 - 0.035 * Math.min(5, target.steelStacks || 0);   // 鋼鐵長槍破甲疊層（任務三十七 3.5%/層）
   var pctPen = 0, flatPen = 0;
   if (source && source.kind === "hero") {
     var ss = heroStats(source);
@@ -37,7 +43,7 @@ function effectiveReduction(target, source, type) {
     flatPen = type === "magic" ? ss.flatMagicPen : ss.flatArmorPen;
   }
   var points = Math.max(0, base * 1000 * (1 - pctPen) - flatPen);
-  return Math.min(0.55, points / 1000);
+  return Math.min(0.50, points / 1000);   // 任務三十七雙防減傷上限 55%->50%
 }
 function grantItemSpeed(h, factor, dur) {
   if (!h || !G) return;
@@ -148,7 +154,7 @@ function foxBasicHitPassive(source, target) {
    basicAttack 啟動連射（第一發立即射出，updateHeroCommon 以
    foxTripleTimer 每 0.11 秒補射，0.22 秒內共 3 發）。每發走既有普攻
    投射物管線（kind basic/basicStraight、basic 結算）：物理傷害
-   (11+0.46ad)*Q等級倍率（任務三十五微調）、逐發暴擊、雷霆附傷與物理吸血照常，
+   (10+0.43ad)*Q等級倍率（任務三十七微調）、逐發暴擊、普攻附傷與物理吸血照常，
    對建築 0.65 倍（updateProjectiles 判定 foxTriple，不吃普攻拆塔
    1.25 倍）。目標死亡時重新挑選射程內目標，無目標朝原角度直射。 */
 function foxFireTripleShot(h) {
@@ -157,7 +163,7 @@ function foxFireTripleShot(h) {
   h.foxTripleShots -= 1;
   var s = heroStats(h);
   var crit = Math.random() < s.crit;
-  var dmg = (11 + 0.46 * s.ad) * (h.foxTripleRankMul || 1) * (crit ? s.critDmg : 1);   // 任務三十六聖劍暴傷   // 任務三十五：12+0.48ad -> 11+0.46ad
+  var dmg = (10 + 0.43 * s.ad) * (h.foxTripleRankMul || 1) * (crit ? s.critDmg : 1);   // 任務三十六聖劍暴傷   // 任務三十五：12+0.48ad -> 11+0.46ad
   var target = h.foxTripleTarget;
   if (target && !target.alive) {
     target = pickAttackTarget(h, h.foxTripleAngle);
@@ -196,7 +202,7 @@ function foxFireTripleShot(h) {
    {stacks, until, target}（上限 4 層、持續 4.5s、Q 命中刷新）；
    單次 Q 對同一目標最多疊 2 層（castCounts 由同次 Q 三針共用）。
    普攻/W/R 命中帶印記者引爆（任務三十四移除百分比真傷）：消耗 n 層
-   造成 n*(22+0.24ad)*Q等級倍率額外魔法傷害；滿 4 層額外多 1 倍層數
+   造成 n*(20+0.22ad)*Q等級倍率額外魔法傷害；滿 4 層額外多 1 倍層數
    （即 5 倍單層），W 以 fullBonus:false 只引爆基礎層數、R 最後一斬
    以 mul:1.35 引爆；引爆後移速 +25%/1.5s。
    目標死亡由 killUnit 清除、希克死亡由 resetPassiveState 清空。 */
@@ -241,7 +247,7 @@ function sheikDetonate(h, target, opts) {
   delete h.sheikMarks[sheikUidOf(target)];
   opts = opts || {};
   var layers = n + ((n >= 4 && opts.fullBonus !== false) ? 1 : 0);
-  var dmg = layers * (22 + 0.24 * heroStats(h).ad) * skillRankMul(h, "q") *
+  var dmg = layers * (20 + 0.22 * heroStats(h).ad) * skillRankMul(h, "q") *
     (opts.mul || 1);
   damage(target, dmg, h, { skill: true, dmgType: "magic", onHit: true });
   h.speedBuffFactor = Math.max(
@@ -282,7 +288,7 @@ function sheikReveal(h) {
 }
 /* 任務三十三希克 Q 飛針（任務三十五穿透）：castSkill 立即射第 1 針、
    其餘 2 針由 updateHeroCommon 每 0.06s 補射（微扇角 -0.045/0/+0.045）；
-   每針 (24+0.28ad)*Q等級倍率物理（施放時鎖定 ad/rm），穿透敵我小兵
+   每針 (22+0.26ad)*Q等級倍率物理（施放時鎖定 ad/rm），穿透敵我小兵
    與野怪不消失（敵方小兵/野怪 50% 傷不疊印記、友方小兵不受傷，
    hitIds 防重複），命中第一個敵方英雄 100% 傷＋疊 1 層印記並消失
    （updateProjectiles sheikNeedle 分支依投影順序結算）。 */
@@ -292,7 +298,7 @@ function sheikFireNeedle(h, angle, rm, ad, castCounts) {
   G.projectiles.push({ kind: "sheikNeedle", team: h.team, source: h, target: null,
     x: h.x + Math.cos(angle) * 24, y: h.y - 12 + Math.sin(angle) * 24,
     vx: Math.cos(angle) * 950, vy: Math.sin(angle) * 950, angle: angle,
-    dmg: (24 + 0.28 * ad) * rm, radius: 9, life: 340 / 950,   // 任務三十四 Q 射程 420->340
+    dmg: (22 + 0.26 * ad) * rm, radius: 9, life: 340 / 950,   // 任務三十四 Q 射程 420->340
     color: "#a855f7", castCounts: castCounts, hitIds: {},
     skill: true, dmgType: "phys" });
   addParticles(h.x + Math.cos(angle) * 30, h.y - 12 + Math.sin(angle) * 30,
@@ -312,14 +318,13 @@ var samusUidSeq = 0;   // 任務二十八：Q 穿透 hitIds 單位序號（懶�
 /* 任務二十七碧姬被動皇室庇護（純輔助，移除 +18% 移速/強化普攻）：
    以技能對敵施加控制（緩速/擊退/暈眩/睡眠）或對友治療/護盾，且內建
    冷卻就緒時觸發——自身與 260 內 1 名最低血量比例友方（優先英雄、
-   其次小兵）各得 (38+0.22ap) 護盾 2.5s（與 E 盾取大不疊：已有更大
+   其次小兵）各得 (34+0.18ap) 護盾 2.5s（與 E 盾取大不疊：已有更大
    護盾時保留原護盾與到期時間，不縮短），自身回 12 MP，冷卻 4.5s。
    同一次技能最多觸發 1 次由呼叫端保證（Q 以 passiveTriggered 旗標、
    W/E/R 單次結算）；死亡由 resetPassiveState 重置冷卻。 */
 var peachTurnipUidSeq = 0;   // 任務二十七：Q 穿透 hitIds 單位序號（懶賦值）
 function peachPassiveShield(u, amt, source) {
-  var mul = (source && source.kind === "hero") ? 1 + (source.healPower || 0) : 1;
-  var val = amt * mul;
+  var val = amt;
   var cur = (u.shield > 0 && G.time < (u.shieldUntil || 0)) ? u.shield : 0;
   if (val >= cur) { u.shield = val; u.shieldUntil = G.time + 2.5; }
   addParticles(u.x, u.y - 14, 10, "#fbcfe8", 130, 0.45, 4);
@@ -330,7 +335,7 @@ function peachTriggerPassive(h) {
   if ((h.peachPassiveCd || 0) > 0) return false;
   h.peachPassiveCd = 4.5;
   var s = heroStats(h);
-  var shieldAmt = 38 + 0.22 * s.ap;
+  var shieldAmt = 34 + 0.18 * s.ap;
   peachPassiveShield(h, shieldAmt, h);
   var ally = null, allyRatio = 1e9;
   G.heroes.forEach(function (o) {
@@ -354,6 +359,7 @@ function peachTriggerPassive(h) {
 function updatePoison(u) {
   if (!u || !u.alive || !G || G.time >= (u.poisonUntil || 0)) return;
   if (!u.poisonTickAt || u.poisonTickAt > u.poisonUntil) u.poisonTickAt = G.time + 0.5;
+  if (u.poisonTickAt < G.time - 0.5) u.poisonTickAt = G.time;   // 落後只補一跳，不追趕爆發
   var guard = 0;
   while (u.alive && G.time >= u.poisonTickAt && u.poisonTickAt <= u.poisonUntil && guard++ < 6) {
     u.poisonTickAt += 0.5;
@@ -365,7 +371,6 @@ function healHero(h, amt, source, opts) {
   if (!h.alive || amt <= 0) return 0;
   if (G.time < (h.fountainHealCutUntil || 0)) return 0;   // 任務二十：泉水禁療期間治療無效
   var mul = 1;
-  if (source && source.kind === "hero") mul *= 1 + (source.healPower || 0);
   if (G.time < h.healCutUntil) mul *= 0.6;   // 重傷：回復 -40%
   var healed = Math.min(h.maxHp - h.hp, amt * mul);
   if (healed > 0) {
@@ -377,8 +382,7 @@ function healHero(h, amt, source, opts) {
   return healed;
 }
 function addShield(h, amt, dur, source) {
-  var mul = (source && source.kind === "hero") ? 1 + (source.healPower || 0) : 1;
-  h.shield = Math.max(h.shield, amt * mul);
+  h.shield = Math.max(h.shield, amt);
   h.shieldUntil = G.time + dur;
 }
 /* ---------- 特效 / 浮字 / 音效 ---------- */
@@ -543,10 +547,10 @@ function damage(target, amount, source, opts) {
     }
   }
   if (target.kind === "hero") {
-    // 任務十一刺客被動暗影獵殺：對 <40% 血敵方英雄所有傷害 x1.12（以受擊前血量判定）
+    // 任務十一刺客被動暗影獵殺：對 <40% 血敵方英雄所有傷害 x1.10（任務三十七）（以受擊前血量判定）
     if (source && source.kind === "hero" && source.archetype === "assassin" &&
         source.team !== target.team && target.maxHp > 0 && target.hp / target.maxHp < 0.40)
-      dealt *= 1.12;
+      dealt *= 1.10;
     if (target.archetype === "kong" && !opts.fountain) {   // 任務十二：泉水真傷無視被動/蓄力減傷
       // 任務十一猩猩被動鋼鐵蠻力：missingRatio 夾 0~0.8，物理傷害 x(1-missing*0.25)，最高 -20%
       if (type === "phys") {
@@ -560,18 +564,18 @@ function damage(target, amount, source, opts) {
     if (source && source.kind === "hero" && source.team !== target.team &&
         hasItem(source, "king_sword") && target.maxHp > 0 && preHp / target.maxHp < 0.50)
       dealt *= 1.30;
-    // 任務三十六神聖法典：每 100 法強 +0.5% 造成傷（上限 4%）
+    // 任務三十六神聖法典：每 100 法強 +0.5% 造成傷（上限 3.5%）
     if (source && source.kind === "hero" && hasItem(source, "holy_codex"))
-      dealt *= 1 + Math.min(0.04, heroStats(source).ap / 100 * 0.005);
-    // 任務三十六物防鞋：物理普攻傷害 -12%
-    if (type === "phys" && opts.basic && hasItem(target, "armor_boots")) dealt *= 0.88;
+      dealt *= 1 + Math.min(0.035, heroStats(source).ap / 100 * 0.005);
+    // 物防鞋：物理普攻傷害 -10%（任務三十七）
+    if (type === "phys" && opts.basic && hasItem(target, "armor_boots")) dealt *= 0.90;
     // 任務三十六穿透順序：先百分比、後固定（effectiveReduction）
     dealt *= 1 - effectiveReduction(target, source, type);
     // 任務三十四希克煙霧隱匿：煙霧內減傷 12%（真實傷害/泉水雷射除外）
     if (type !== "true" && !opts.fountain && sheikInSmoke(target)) dealt *= 0.88;
-    // 任務三十六神聖法典：每 100 法強 +0.5% 減傷（上限 4%）
+    // 任務三十六神聖法典：每 100 法強 +0.5% 減傷（上限 3.5%）
     if (hasItem(target, "holy_codex"))
-      dealt *= 1 - Math.min(0.04, heroStats(target).ap / 100 * 0.005);
+      dealt *= 1 - Math.min(0.035, heroStats(target).ap / 100 * 0.005);
   } else if ((target.kind === "minion" || target.kind === "monster") &&
       source && source.kind === "hero" && source.team !== target.team &&
       hasItem(source, "king_sword") && target.maxHp > 0 && preHp / target.maxHp < 0.50) {
@@ -602,6 +606,7 @@ function damage(target, amount, source, opts) {
       dealt = Math.max(0, target.hp - 1);
       target.deathScytheCdUntil = G.time + 120;
       target.itemInvincibleUntil = G.time + 1.0;
+      clearDotEffects(target);
       grantItemSpeed(target, 0.15, 1.0);
       addParticles(target.x, target.y - 12, 30, "#c084fc", 240, 0.6, 5);
       addText(target.x, target.y, "💀 死神保命", "#d8b4fe", true);
@@ -613,6 +618,7 @@ function damage(target, amount, source, opts) {
       target.nirvanaUntil = G.time + 2.0;
       target.nirvanaStasisUntil = G.time + 1.0;
       target.stunUntil = 0; target.slowUntil = 0; target.sleepUntil = 0;
+      clearDotEffects(target); target.healCutUntil = 0;
       interruptRecall(target); interruptPeachChannel(target); interruptSamusBeam(target);
       if (target.kongChargingQ) { target.kongChargingQ = false; kongStartCooldown(target); }
       if (target.samusChargingQ) interruptSamusCharge(target);
@@ -680,12 +686,6 @@ function damage(target, amount, source, opts) {
     if (opts.skill && source.spellVamp > 0 && source.alive && target.kind !== "tower" && target.kind !== "nexus" &&
         G.time >= (source.fountainHealCutUntil || 0))
       source.hp = Math.min(source.maxHp, source.hp + dealt * source.spellVamp);
-    // 裝備被動：重傷 / 技能緩速
-    if (target.kind === "hero" && (opts.basic || opts.skill) && hasItem(source, "reaper"))
-      target.healCutUntil = G.time + 3;
-    if (opts.skill && hasItem(source, "frost") &&
-        target.kind !== "tower" && target.kind !== "nexus")
-      applySlow(target, 0.25, 1.5);
   }
   // 任務十一法師被動秘法共鳴：技能命中敵方英雄（冷卻 3s）回 5% 最大魔力 + 移速 12%/1.5s
   if (opts.skill && source && source.kind === "hero" && source.archetype === "mage" &&
@@ -698,22 +698,13 @@ function damage(target, amount, source, opts) {
     source.speedBuffUntil = G.time + 1.5;
     if (source.isPlayer) addText(source.x, source.y, "🔮 秘法共鳴", "#c4b5fd");
   }
-  // 任務十一坦克被動堅毅護壁（任務三十五 8%->7%）：受敵方英雄實際傷害（冷卻 14s）立即護盾 maxHp 7%/3s
+  // 坦克被動堅毅護壁（任務三十七 7%->8%）：受敵方英雄實際傷害（冷卻 14s）立即護盾 maxHp 8%/3s
   if (target.kind === "hero" && target.alive && target.archetype === "tank" &&
       source && source.kind === "hero" && source.team !== target.team && dealt > 0 &&
       G.time >= (target.tankPassiveCdUntil || 0)) {
     target.tankPassiveCdUntil = G.time + 14;
-    addShield(target, Math.round(target.maxHp * 0.07), 3.0, target);
+    addShield(target, Math.round(target.maxHp * 0.08), 3.0, target);
     addText(target.x, target.y, "🛡️ 堅毅護壁", "#a5f3fc", true);
-  }
-  // 裝備被動：低血量護盾
-  if (target.kind === "hero" && target.alive && target.hp > 0 &&
-      target.hp < target.maxHp * 0.35 && hasItem(target, "unyielding") &&
-      G.time >= target.lowShieldUntil) {
-    target.lowShieldUntil = G.time + 50;
-    addShield(target, 320 + 24 * (target.level - 1), 3.5, target);   // 任務十九：低血盾強化
-    addText(target.x, target.y, "💖 不屈護盾", "#fda4af", true);
-    addParticles(target.x, target.y - 10, 22, "#fda4af", 170, 0.55, 5);
   }
   // 塔仇恨：英雄在塔下打敵方英雄，塔轉火
   if (source && source.kind === "hero" && target.kind === "hero" && source.team !== target.team) {
@@ -765,30 +756,23 @@ function damage(target, amount, source, opts) {
       damage(target, 20 + 0.25 * heroStats(source).ap, source,
         { dmgType: "magic", onHit: true });
   }
-  // 裝備被動：普攻附傷（雷霆之刃）
-  if (opts.basic && !opts.onHit && source && source.kind === "hero" &&
-      hasItem(source, "thunder") && target.alive &&
-      target.kind !== "tower" && target.kind !== "nexus") {
-    addParticles(target.x, target.y - 14, 8, "#fde047", 190, 0.3, 4);
-    damage(target, 45, source, { dmgType: "magic", onHit: true });   // 任務十九：附傷 26 -> 45
-  }
   /* ===== 任務三十六裝備命中被動（附傷 onHit/持續傷 isDot 不重複觸發） ===== */
   if (source && source.kind === "hero" && source.alive && target.team !== source.team &&
       amount > 0 && !opts.onHit && !opts.isDot) {
     var srcStats = heroStats(source);
-    // 拘魂刀/拘魂錄重傷：普攻或技能命中敵方英雄 -40% 回復 3s（與斷罪之鐮刷新不疊）
+    // 拘魂刀/拘魂錄重傷：普攻或技能命中敵方英雄 -40% 回復 3s（共用刷新不疊）
     if (target.kind === "hero" && (opts.basic || opts.skill) &&
         (hasItem(source, "soul_blade") || hasItem(source, "soul_record")))
       target.healCutUntil = G.time + 3;
     if (opts.skill) {
-      // 寒心：技能命中英雄 22% 減速 1.5s、小兵/野怪減半（刷新不疊、取較強緩速）
+      // 寒心：技能命中英雄 20% 減速 1.5s、小兵/野怪減半（任務三十七）（刷新不疊、取較強緩速）
       if (hasItem(source, "frostheart") && target.kind !== "tower" && target.kind !== "nexus")
-        applySlow(target, target.kind === "hero" ? 0.22 : 0.11, 1.5);
-      // 惡魔的微笑：技能命中英雄 3s 灼燒（每秒 16+0.08AP、刷新不疊）
+        applySlow(target, target.kind === "hero" ? 0.20 : 0.10, 1.5);
+      // 惡魔的微笑：技能命中英雄 3s 灼燒（每秒 14+0.07AP、刷新不疊）
       if (hasItem(source, "demon_smile") && target.kind === "hero" && target.alive) {
         var wasBurning = G.time < (target.demonBurnUntil || 0);
         target.demonBurnUntil = G.time + 3.0;
-        target.demonBurnDps = 16 + 0.08 * srcStats.ap;
+        target.demonBurnDps = 14 + 0.07 * srcStats.ap;
         target.demonBurnSource = source;
         if (!wasBurning || !target.demonBurnTickAt || target.demonBurnTickAt <= G.time)
           target.demonBurnTickAt = G.time + 0.5;
@@ -799,7 +783,7 @@ function damage(target, amount, source, opts) {
           G.time >= (source.burstCdUntil || 0)) {
         source.burstCdUntil = G.time + 5.0;
         var burstX = target.x, burstY = target.y;
-        var burstDmg = 45 + 0.25 * srcStats.ap;
+        var burstDmg = 40 + 0.22 * srcStats.ap;
         G.aoes.push({ kind: "ring", x: burstX, y: burstY, r: 85, t: 0, dur: 0.35, team: source.team });
         addParticles(burstX, burstY - 10, 18, "#fb923c", 240, 0.45, 5);
         enemyUnitsOf(source.team).forEach(function (u) {
@@ -819,25 +803,25 @@ function damage(target, amount, source, opts) {
       if (opts.crit && hasItem(source, "holy_sword")) grantItemSpeed(source, 0.12, 1.2);
       if (opts.crit && hasItem(source, "hurricane")) source.tenacityUntil = G.time + 2.0;
       if (target.alive && target.kind !== "tower" && target.kind !== "nexus") {
-        // 龍骨劍：普攻附當前生命 4% 物理（內建 0.3s、小兵/野怪上限 80）
+        // 龍骨劍：普攻附當前生命 3.2% 物理（任務三十七）（內建 0.3s、小兵/野怪上限 80）
         if (hasItem(source, "dragon_sword") && G.time >= (source.dragonCdUntil || 0)) {
           source.dragonCdUntil = G.time + 0.3;
-          var dragonDmg = preHp * 0.04;
+          var dragonDmg = preHp * 0.032;
           if (target.kind === "minion" || target.kind === "monster")
             dragonDmg = Math.min(80, dragonDmg);
           damage(target, dragonDmg, source, { dmgType: "phys", onHit: true, itemProc: true });
         }
-        // 全能武器：放技後下次普攻額外 0.65AD 物理（內建 1.5s）
+        // 全能武器：放技後下次普攻額外 0.55AD 物理（任務三十七）（內建 1.5s）
         if (target.alive && hasItem(source, "omni_weapon") && source.omniArmed) {
           source.omniArmed = false;
           source.omniCdUntil = G.time + 1.5;
           addParticles(target.x, target.y - 14, 12, "#67e8f9", 200, 0.4, 4.5);
-          damage(target, 0.65 * srcStats.ad, source, { dmgType: "phys", onHit: true, itemProc: true });
+          damage(target, 0.55 * srcStats.ad, source, { dmgType: "phys", onHit: true, itemProc: true });
         }
-        // 晨星之弓：僅遠程（baseRange>=150）普攻附 28 物理
+        // 晨星之弓：僅遠程（baseRange>=150）普攻附 22 物理（任務三十七）
         if (target.alive && hasItem(source, "morning_bow") &&
             ARCHETYPES[source.archetype] && ARCHETYPES[source.archetype].range >= 150)
-          damage(target, 28, source, { dmgType: "phys", onHit: true, itemProc: true });
+          damage(target, 22, source, { dmgType: "phys", onHit: true, itemProc: true });
       }
     }
   }
@@ -846,18 +830,18 @@ function damage(target, amount, source, opts) {
       type === "phys" && amount > 0 && source && source.alive &&
       source.team !== target.team && !opts.onHit)
     source.atkSpdDownUntil = G.time + 2.0;
-  // 反甲：受物理傷 5% 真傷反彈，僅攻擊者為英雄（reflect 旗標防遞迴）
+  // 反甲：受物理傷 4% 真傷反彈（任務三十七），僅攻擊者為英雄（reflect 旗標防遞迴）
   if (target.kind === "hero" && hasItem(target, "thornmail") && type === "phys" &&
       dealtBeforeShield > 0 && source && source.kind === "hero" && source.alive &&
       source.team !== target.team && !opts.reflect)
-    damage(source, dealtBeforeShield * 0.05, target,
+    damage(source, dealtBeforeShield * 0.04, target,
       { dmgType: "true", onHit: true, reflect: true });
-  // 御魔斬：生命低於 40% 獲魔法盾 180+0.80AD/3s（冷卻 75s）
+  // 御魔斬：生命低於 40% 獲魔法盾 160+0.70AD/3s（任務三十七）（冷卻 75s）
   if (target.kind === "hero" && target.alive && hasItem(target, "demon_slash") &&
       target.hp > 0 && target.hp < target.maxHp * 0.40 &&
       G.time >= (target.demonSlashCdUntil || 0)) {
     target.demonSlashCdUntil = G.time + 75;
-    addMagicShield(target, 180 + 0.80 * heroStats(target).ad, 3.0);
+    addMagicShield(target, 160 + 0.70 * heroStats(target).ad, 3.0);
     addParticles(target.x, target.y - 12, 20, "#a78bfa", 190, 0.5, 4.5);
     addText(target.x, target.y, "🛡️ 御魔護盾", "#c4b5fd", true);
   }
@@ -885,7 +869,7 @@ function killUnit(target, source, opts) {
     addParticles(target.x, target.y, 60, "#60a5fa", 300, 1.0, 6);
     addParticles(target.x, target.y, 30, "#dbeafe", 200, 0.8, 5);
     if (source && source.kind === "hero") {
-      gainGold(source, 170, target);
+      gainGold(source, 160, target);
       gainXp(source, 160);
       source.blueBuffUntil = G.time + 75;
       addText(source.x, source.y, "🔵 藍 buff！", "#7dd3fc", true);
@@ -901,7 +885,6 @@ function killUnit(target, source, opts) {
     });
     if (source && source.kind === "hero" && source.team !== target.team) {
       gainGold(source, target.goldValue, target);
-      if (hasItem(source, "healbadge")) healHero(source, 8, source);
     }
   } else if (target.kind === "hero") {
     target.deaths++;
@@ -944,12 +927,11 @@ function killUnit(target, source, opts) {
       target.blueBuffUntil = 0;
     }
     if (killer) {
-      killer.kills++; gainGold(killer, 300, target); gainXp(killer, 190);
-      if (hasItem(killer, "healbadge")) healHero(killer, killer.maxHp * 0.12, killer);
+      killer.kills++; gainGold(killer, 280, target); gainXp(killer, 190);
     }
     else {
       var other = G.heroes.filter(function (h) { return h.team === killerTeam; })[0];
-      if (other) { gainGold(other, 200, target); gainXp(other, 140); }
+      if (other) { gainGold(other, 180, target); gainXp(other, 140); }
     }
     // 任務十一刺客被動暗影獵殺：擊殺敵方英雄移速 +25%/2s（與幽影步加速取較大值）
     if (killer && killer.archetype === "assassin") {
@@ -995,10 +977,10 @@ function killUnit(target, source, opts) {
     if (!reducedMotion) G.cam.shake = Math.max(G.cam.shake, 5);
   } else if (target.kind === "tower") {
     announce(target.team === "red" ? "摧毀敵方防禦塔！" : "我方防禦塔被摧毀",
-      target.team === "red" ? "+250 金錢" : "守住主堡！");
+      target.team === "red" ? "+230 金錢" : "守住主堡！");
     feed(TEAM[target.team].name + "方" + target.name + "被摧毀");
     var hero = G.heroes.filter(function (h) { return h.team !== target.team; })[0];
-    if (hero) { gainGold(hero, 250, target); gainXp(hero, 130); }
+    if (hero) { gainGold(hero, 230, target); gainXp(hero, 130); }
     addParticles(target.x, target.y, 70, "#cbd5e1", 300, 1.1, 7);
     addParticles(target.x, target.y, 40, col, 240, 0.9, 6);
     sfx("tower");
@@ -1282,7 +1264,7 @@ function basicAttack(h, aimAngle) {
   h.atkAnim = 0.26;
   var crit = h.archetype !== "mage" && h.archetype !== "samus" && Math.random() < s.crit;   // 法術彈普攻不爆擊
   var dmg = basicDamageOf(h) * (h.empowered ? 1.35 : 1) * (crit ? s.critDmg : 1);   // 任務三十六聖劍暴傷 175%->200%   // 任務九：empowered 僅刺客 W（1.35）
-  // 任務十三森喜鋼重拳：放開 Q 後下次普攻 1.25~3.70 倍（任務三十五，命中才消耗，揮空保留）；
+  // 任務十三森喜鋼重拳：放開 Q 後下次普攻 1.25~3.51 倍（任務三十七，命中才消耗，揮空保留）；
   // dmg 保持未乘倍率的基礎值，近戰結算時單位乘 kongMul、建築夾 min(kongMul,2.0)，
   // 滿蓄（ratio>=0.99）命中非建築另觸發附傷/暈眩/擊退（見下方消耗處）
   var kongRatio = (h.archetype === "kong" && h.kongChargedAtkReady) ? (h.kongChargeRatio || 0) : 0;
@@ -1301,7 +1283,7 @@ function basicAttack(h, aimAngle) {
   var onHitDmg = 0;
   if (h.archetype === "ranged") {
     if (G.time < (h.overloadUntil || 0)) dmg *= 1.15;   // 任務三十五：R 普攻 1.20x -> 1.15x
-    if (G.time < (h.rapidUntil || 0)) onHitDmg = (9 + 0.18 * s.ad) * skillRankMul(h, "q");   // 任務三十五附傷 10+0.20ad -> 9+0.18ad
+    if (G.time < (h.rapidUntil || 0)) onHitDmg = (8 + 0.15 * s.ad) * skillRankMul(h, "q");   // 任務三十七附傷 9+0.18ad -> 8+0.15ad
     if (G.time < (h.rollShotUntil || 0)) {
       h.rollShotUntil = 0;
       h.speedBuffFactor = 0.15; h.speedBuffUntil = G.time + 1.2;
@@ -1350,13 +1332,13 @@ function basicAttack(h, aimAngle) {
     }
     // 任務十：重拳命中（單位或建築）才消耗強化；揮空保留至下次普攻（不逾時）
     if (hitAny && kongMul > 1) {
-      // 任務十三滿蓄專屬（ratio>=0.99 命中非建築）：附加 6% 最大生命物理傷害
+      // 任務十三滿蓄專屬（ratio>=0.99 命中非建築）：附加 5% 最大生命物理傷害（任務三十七）
       // （藍紋魔像上限 180）、0.45s 暈眩（applyStun 尊重霸體）、45px 擊退（kongKnockback
       // 夾邊界/避建築與敵泉水禁區）、鏡頭震動/沉重音效/金色粒子/💥重拳! 浮字
       if (kongFull && nearestHitUnit) {
         var fu = nearestHitUnit;
         if (fu.alive) {
-          var extra = Math.round(fu.maxHp * 0.06);
+          var extra = Math.round(fu.maxHp * 0.05);
           if (fu.kind === "monster") extra = Math.min(extra, 180);
           damage(fu, extra, h, { dmgType: "phys" });
           if (fu.alive) { applyStun(fu, 0.45); kongKnockback(h, fu); }
@@ -1455,16 +1437,16 @@ function kongEAim(h) {
 }
 /* 任務十森喜鋼 Q「重拳蓄力」按住/放開；任務十一霸體僅蓄力中＋減傷 35%；
    任務十二蓄力可慢移（heroStats 移速 x0.30）、蓄滿一次性音效/金色粒子回饋（kongFullNotified）。
-   任務十三倍率曲線（任務三十五滿蓄 3.80->3.70）mul=1.25+maxAdd*pow(ratio,1.45)，
+   任務十三倍率曲線（任務三十七滿蓄 3.70->3.51）mul=1.25+maxAdd*pow(ratio,1.45)，
    滿蓄（ratio>=0.99）命中非建築另有附傷/暈眩/擊退，打建築倍率夾 2.0（basicAttack）。
    任務十七冷卻改放開起算（cd 6.5->6.0 補償）：按下立即扣魔 35、不設 cds.q；
    放開（手動/2.4s 自動/失焦暫停/AI 0.4s 全走 kongReleaseCharge）才統一寫冷卻；
    最長按住 KONG_MAX_HOLD=2.4s（1.4 蓄滿＋1.0 緩衝）自動放開，防無限霸體。
    放開轉強化下次普攻保留不逾時，命中才消耗；蓄力/蓄滿/放開皆無倍率浮字。 */
 /* 任務二十：蓄力倍率隨 Q 等級成長（任務三十五微調）
-   maxAdd=1.65+(rank-1)*0.20（Q1 滿蓄 2.90x、Q5 滿蓄 3.70x、輕點 1.25x） */
+   maxAdd=1.50+(rank-1)*0.19（Q1 滿蓄 2.75x、Q5 滿蓄 3.51x、輕點 1.25x；任務三十七） */
 function kongChargeMul(ratio, rank) {
-  var maxAdd = 1.65 + (Math.max(1, rank || 1) - 1) * 0.20;
+  var maxAdd = 1.50 + (Math.max(1, rank || 1) - 1) * 0.19;
   return 1.25 + maxAdd * Math.pow(clamp(ratio || 0, 0, 1), 1.45);
 }
 function kongStartCooldown(h) {
@@ -1513,7 +1495,7 @@ function kongReleaseCharge(h) {
    蓄力移速 0.80x、蓄滿待機 0.75x 見 heroStats），不可普攻/放其他技能。
    放開（手動/失焦/開選單經 endAim）統一進冷卻（吃 CDR 與訓練 cdMul）
    並發射能量球：速度 720、最遠 440（任務三十 520->440）、半徑 10+18*ratio、傷害
-   (75+0.50ap+ratio*(165+0.85ap))*rankMul 魔法（滿蓄 240+1.35ap），
+   (70+0.46ap+ratio*(150+0.78ap))*rankMul 魔法（滿蓄 220+1.24ap），
    穿透敵方小兵 60%（hitIds 防重）、命中第一個敵方英雄消失，
    命中英雄觸發被動、滿蓄命中 shake 5（尊重 reducedMotion）。
    暈眩/睡眠/死亡走 interruptSamusCharge/死亡清理：取消不發射、寫冷卻不卡。 */
@@ -1572,7 +1554,7 @@ function samusReleaseCharge(h, aimAngle) {
   G.projectiles.push({ kind: "samusCharge", team: h.team, source: h, target: null,
     x: h.x + Math.cos(angle) * 28, y: h.y - 10 + Math.sin(angle) * 28,
     vx: Math.cos(angle) * 720, vy: Math.sin(angle) * 720, angle: angle,
-    dmg: (75 + 0.50 * s.ap + ratio * (165 + 0.85 * s.ap)) * rm,   // 任務二十九傷害上調（滿蓄 240+1.35ap）
+    dmg: (70 + 0.46 * s.ap + ratio * (150 + 0.78 * s.ap)) * rm,   // 任務三十七收斂（滿蓄 220+1.24ap）
     radius: 10 + 18 * ratio, ratio: ratio, fullCharge: ratio >= 0.99,
     life: 440 / 720, traveled: 0, maxDist: 440, hitIds: {},   // 任務三十 Q 最遠 440
     color: "#38bdf8", skill: true, dmgType: "magic" });
@@ -1673,7 +1655,7 @@ function castSkill(h, key, aim) {
     G.projectiles.push({ kind: "q", team: h.team, source: h, target: null,
       x: h.x + Math.cos(aim.angle) * 24, y: h.y - 12 + Math.sin(aim.angle) * 24,
       vx: Math.cos(aim.angle) * 840, vy: Math.sin(aim.angle) * 840,
-      dmg: (88 + 0.68 * s.ap) * rm,   // 任務十九：90+0.78ap -> 88+0.68ap（法裝收斂、防滿血瞬秒）
+      dmg: (84 + 0.62 * s.ap) * rm,   // 任務三十七：88+0.68ap -> 84+0.62ap
       radius: 15, life: 0.495,   // 任務八：840*0.495≈416，與 aimLength 415 同步
       color: "#c4b5fd", pierce: true, hitSet: [],
       skill: true, dmgType: "magic" });
@@ -1697,7 +1679,7 @@ function castSkill(h, key, aim) {
       x: h.x + Math.cos(aim.angle) * 24, y: h.y - 12 + Math.sin(aim.angle) * 24,
       vx: Math.cos(aim.angle) * 780, vy: Math.sin(aim.angle) * 780,
       angle: aim.angle, radius: 14, life: 420 / 780,
-      dmg: (65 + 0.50 * s.ap) * rm, heal: (55 + 0.35 * s.ap) * rm,
+      dmg: (65 + 0.50 * s.ap) * rm, heal: (50 + 0.30 * s.ap) * rm,   // 任務三十七碧姬治療收斂
       pierceMinions: true, hitIds: {}, passiveTriggered: false,
       color: "#ffffff", skill: true, dmgType: "magic" });
     if (h.isPlayer) sfx("cast");
@@ -1720,9 +1702,9 @@ function castSkill(h, key, aim) {
     G.aoes.push({ kind: "slash", x: h.x, y: h.y, r: 160, angle: aim.angle, arc: 2.0, t: 0, dur: 0.26, team: h.team });
     if (h.isPlayer) sfx("cast");
   } else if (key === "q" && arch === "tank") {
-    // 盾擊（任務九）：65+0.65ad + 35% 緩速 1.2s（原英雄暈眩 0.7s 依規格改為緩速，開戰控制交給 E 撞暈/R）
+    // 盾擊：72+0.72ad（任務三十七） + 35% 緩速 1.2s（原英雄暈眩 0.7s 依規格改為緩速，開戰控制交給 E 撞暈/R）
     h.facing = aim.angle; h.atkAnim = 0.3; h.atkAnimAngle = aim.angle;
-    var bashDmg = (65 + 0.65 * s.ad) * rm;
+    var bashDmg = (72 + 0.72 * s.ad) * rm;   // 任務三十七坦克傷害補強
     enemyUnitsOf(h.team).forEach(function (u) {
       if (dist(h, u) - u.r > 130) return;   // 任務八：實際判定 155->130（瞄準 aimRadius 165->140，等幅收斂）
       var ad = Math.abs(angDiff(Math.atan2(u.y - h.y, u.x - h.x), aim.angle));
@@ -1739,7 +1721,7 @@ function castSkill(h, key, aim) {
     var dd = distXY(h.x, h.y, tx, ty);
     if (dd > def.castRange) { tx = h.x + (tx - h.x) / dd * def.castRange; ty = h.y + (ty - h.y) / dd * def.castRange; }   // 任務八：castRange 430->350，讀 ARCHETYPES 與指示器同步
     h.facing = Math.atan2(ty - h.y, tx - h.x);
-    var novaDmg = (78 + 0.60 * s.ap) * rm;   // 任務十九：80+0.68ap -> 78+0.60ap（中心 96 定身 0.9s / 外圈 150 緩速 45% 2s 不變）
+    var novaDmg = (74 + 0.55 * s.ap) * rm;   // 任務三十七：78+0.60ap -> 74+0.55ap
     enemyUnitsOf(h.team).forEach(function (u) {
       var du = distXY(tx, ty, u.x, u.y);
       if (du <= def.aimRadius + u.r * 0.5) {   // 任務八：外圈 175->150（中心定身 96 不變）
@@ -1794,7 +1776,7 @@ function castSkill(h, key, aim) {
     // updateAoes 結算爆炸＋25% 緩速 1.2s、命中英雄觸發被動）
     h.facing = aim.angle;
     G.aoes.push({ kind: "samusBomb", x: h.x, y: h.y, r: 95, t: 0, dur: 0.50,   // 任務三十引信 0.75->0.50
-      team: h.team, source: h, dmg: (115 + 0.68 * s.ap) * rm, fired: false });   // 任務二十九 W 傷害上調
+      team: h.team, source: h, dmg: (105 + 0.62 * s.ap) * rm, fired: false });   // 任務三十七 W 收斂
     h.dashTime = 0.22; h.dashVx = Math.cos(aim.angle) * (175 / 0.22);
     h.dashVy = Math.sin(aim.angle) * (175 / 0.22);
     h.dashHitDone = false;
@@ -1859,7 +1841,7 @@ function castSkill(h, key, aim) {
   } else if (key === "e" && arch === "assassin") {
     // 旋刃割喉：扇形半徑 132（任務八），目標 <35% 血額外 +30%
     h.facing = aim.angle; h.atkAnim = 0.3; h.atkAnimAngle = aim.angle;
-    var eDmg = (85 + 0.90 * s.ad) * rm;
+    var eDmg = (80 + 0.82 * s.ad) * rm;   // 任務三十七刺客爆發收斂
     enemyUnitsOf(h.team).forEach(function (u) {
       if (dist(h, u) - u.r > 132) return;
       var ad = Math.abs(angDiff(Math.atan2(u.y - h.y, u.x - h.x), aim.angle));
@@ -1884,7 +1866,7 @@ function castSkill(h, key, aim) {
     if (h.isPlayer) sfx("cast");
   } else if (key === "e" && arch === "peach") {
     // 奇諾比奧防禦（任務二十六）：自身+190 內友英雄/小兵護盾 3s＋中毒反傷標記
-    var toadShield = (75 + 0.45 * s.ap) * rm;
+    var toadShield = (68 + 0.38 * s.ap) * rm;   // 任務三十七碧姬群盾收斂
     var toadDps = (14 + 0.12 * s.ap) * rm;
     var toadTargets = [h].concat(G.heroes.filter(function (o) {
       return o !== h && o.alive && o.team === h.team && dist(h, o) <= 190;
@@ -1917,16 +1899,16 @@ function castSkill(h, key, aim) {
       lockTarget: null, side: missileSide, aimAngle: aim.angle, launchAngle: launchAngle,
       x: missileX, y: missileY,
       vx: Math.cos(launchAngle) * 300, vy: Math.sin(launchAngle) * 300,
-      angle: launchAngle, speed: 300, age: 0, dmg: (125 + 0.75 * s.ap) * rm,
+      angle: launchAngle, speed: 300, age: 0, dmg: (115 + 0.68 * s.ap) * rm,   // 任務三十七導彈收斂
       radius: 10, life: 1.8, traveled: 0, maxDist: 460, trail: [{ x: missileX, y: missileY }],
       color: "#fb923c", skill: true, dmgType: "magic" });   // 任務二十九 E 傷害上調
     addParticles(h.x, h.y - 10, 14, "#fb923c", 170, 0.4, 4);
     if (h.isPlayer) sfx("cast");
   } else if (key === "e" && arch === "fox") {
-    // 反射罩（任務三十二；三十五微調）：護盾 (65+0.65ad)*rm、2.5 秒移速 +25%/攻速 +26%
+    // 反射罩（任務三十七）：護盾 (60+0.58ad)*rm、2.5 秒移速 +25%/攻速 +22%
     // （heroStats 讀 foxShieldUntil；護盾先破加成仍持續至到期）
     h.foxShieldUntil = G.time + 2.5;
-    addShield(h, (65 + 0.65 * s.ad) * rm, 2.5, h);
+    addShield(h, (60 + 0.58 * s.ad) * rm, 2.5, h);
     addParticles(h.x, h.y - 8, 30, "#38bdf8", 220, 0.55, 5);
     addParticles(h.x, h.y - 8, 14, "#fb923c", 160, 0.45, 4);
     G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: def.aimRadius, t: 0, dur: 0.45, team: h.team });
@@ -1957,7 +1939,7 @@ function castSkill(h, key, aim) {
     addParticles(h.x, h.y, 16, "#c4b5fd", 160, 0.4, 4);
     if (h.isPlayer) sfx("dash");
   } else if (key === "r" && arch === "ranged") {
-    // 狂熱齊射（任務九；三十五收斂）：5s 攻速+42%（heroStats）、射程+35、普攻 1.15x（basicAttack）
+    // 狂熱齊射（任務三十七收斂）：5s 攻速+38%（heroStats）、射程+35、普攻 1.15x（basicAttack）
     h.overloadUntil = G.time + 5.0;
     addParticles(h.x, h.y - 8, 44, "#fb923c", 300, 0.6, 6);
     G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: def.aimRadius, t: 0, dur: 0.5, team: h.team });
@@ -1969,12 +1951,12 @@ function castSkill(h, key, aim) {
     if (d2 > def.castRange) { tx2 = h.x + (tx2 - h.x) / d2 * def.castRange; ty2 = h.y + (ty2 - h.y) / d2 * def.castRange; }   // 任務八：castRange 520->420
     h.facing = Math.atan2(ty2 - h.y, tx2 - h.x);
     G.aoes.push({ kind: "meteor", x: tx2, y: ty2, r: def.aimRadius, t: 0, dur: 0.65, team: h.team,   // 半徑 180 / 延遲 0.65
-      source: h, dmg: (255 + 1.40 * s.ap) * rm, fired: false,   // 任務三十五：265+1.45ap -> 255+1.40ap
+      source: h, dmg: (235 + 1.25 * s.ap) * rm, fired: false,   // 任務三十七：255+1.40ap -> 235+1.25ap
       dmgType: "magic", icon: "🌟" });
     if (h.isPlayer) sfx("cast");
   } else if (key === "r" && arch === "melee") {
-    // 千刃連擊（任務九）：210+1.45ad，目標緩速/控制中 +20%（原 R 自帶緩速依規格移除，靠 E/W 銜接）
-    var rDmg = (210 + 1.45 * s.ad) * rm;
+    // 千刃連擊：200+1.35ad（任務三十七），目標緩速/控制中 +20%（原 R 自帶緩速依規格移除，靠 E/W 銜接）
+    var rDmg = (200 + 1.35 * s.ad) * rm;   // 任務三十七劍士爆發收斂
     enemyUnitsOf(h.team).forEach(function (u) {
       if (dist(h, u) <= def.aimRadius + u.r * 0.5) {   // 190
         var controlled = G.time < (u.slowUntil || 0) || isStunned(u);
@@ -1987,7 +1969,7 @@ function castSkill(h, key, aim) {
     if (!reducedMotion && dist(h, G.player) < 700) G.cam.shake = Math.max(G.cam.shake, 8);
   } else if (key === "r" && arch === "tank") {
     // 聖光領域：範圍傷害+緩速，同時大護盾+回復
-    var holyDmg = (165 + 1.0 * s.ad + 0.6 * s.ap) * rm;
+    var holyDmg = (175 + 1.05 * s.ad + 0.65 * s.ap) * rm;   // 任務三十七坦克傷害補強
     enemyUnitsOf(h.team).forEach(function (u) {
       if (dist(h, u) <= def.aimRadius + u.r * 0.5) {   // 任務八：245->200
         damage(u, holyDmg, h, { skill: true, dmgType: "magic" });
@@ -2019,7 +2001,7 @@ function castSkill(h, key, aim) {
         h.y = clamp(st.y + sny * smin, 60, WORLD.h - 60);
       }
     });
-    var rDmgA = (230 + 1.60 * s.ad) * rm;   // 任務三十五影刃斬殺微升
+    var rDmgA = (215 + 1.45 * s.ad) * rm;   // 任務三十七影刃斬殺收斂
     enemyUnitsOf(h.team).forEach(function (u) {
       if (dist(h, u) <= def.aimRadius + u.r * 0.5) {
         damage(u, rDmgA, h, { skill: true, dmgType: "phys", assassinR: true });
@@ -2201,7 +2183,7 @@ function peachCompleteR(h, channel) {
   for (var i = 0; i < 3; i++) {
     var pos = peachPickupPos(h, baseAngle + i * Math.PI * 2 / 3);
     G.pickups.push({ kind: "peachPickup", team: h.team, x: pos.x, y: pos.y, r: 26,
-      heal: (160 + 0.72 * channel.ap) * channel.rm, source: h,   // 任務二十七桃子強化 (110+0.55ap)->(160+0.72ap)
+      heal: (145 + 0.62 * channel.ap) * channel.rm, source: h,   // 任務三十七桃子治療收斂
       born: G.time, expires: G.time + 8.0, alive: true });
     addParticles(pos.x, pos.y - 10, 14, "#f9a8d4", 150, 0.5, 4);
   }
@@ -2262,7 +2244,7 @@ function updateProjectiles(dt) {
           if (p.towerTrueDmg > 0 && p.target.alive)
             damage(p.target, p.towerTrueDmg, p.source, { dmgType: "true" });
           if (p.kind === "basic") rangedStackOnHit(p.source);   // 任務十一遊俠被動疊專注
-          // 任務九連弩附傷：分開結算（onHit 防雷霆之刃遞迴；建築走 damage() 防爆擊/無兵減傷閘門）
+          // 任務九連弩附傷：分開結算（onHit 防附傷遞迴；建築走 damage() 防爆擊/無兵減傷閘門）
           if (p.onHitDmg > 0 && p.target.alive)
             damage(p.target, p.onHitDmg, p.source, { dmgType: "phys", onHit: true });
           addParticles(tx, ty, p.kind === "tower" ? 10 : 6, p.color, 140, 0.35, 4);
@@ -2555,6 +2537,7 @@ function updateHeroCommon(h, dt) {
   if (h.alive && h.nirvanaUntil && G.time >= h.nirvanaUntil) {
     h.nirvanaUntil = 0; h.nirvanaStasisUntil = 0;
     h.hp = Math.max(h.hp, h.maxHp * 0.45);
+    clearDotEffects(h); h.healCutUntil = 0;
     h.stunUntil = 0; h.slowUntil = 0; h.sleepUntil = 0;
     addParticles(h.x, h.y - 12, 40, "#f9a8d4", 260, 0.8, 5);
     addParticles(h.x, h.y - 12, 20, "#fde047", 180, 0.6, 4.5);
@@ -2616,9 +2599,9 @@ function updateHeroCommon(h, dt) {
     if (h.isPlayer && h.hp < h.maxHp && Math.random() < dt * 1.1)
       addText(h.x, h.y, "💚 泉水回復中", "#4ade80");
   } else {
-    if (!healCut) h.hp = Math.min(h.maxHp, h.hp + (1.6 + h.bonusRegen) * dt);
+    if (!healCut) h.hp = Math.min(h.maxHp, h.hp + 1.6 * dt);
     var buffRegen = G.time < h.blueBuffUntil ? 7 + h.maxMp * 0.012 : 0;
-    h.mp = Math.min(h.maxMp, h.mp + (3.4 + h.bonusMpRegen + buffRegen) * dt);
+    h.mp = Math.min(h.maxMp, h.mp + (3.4 + buffRegen) * dt);
   }
   if (h.isPlayer && trainOn("infMana")) h.mp = h.maxMp;
   /* 任務二十四恢復：5 秒每秒回 2% 最大生命（healHero silent 不跳字，
@@ -2633,10 +2616,11 @@ function updateHeroCommon(h, dt) {
   updatePoison(h);   // 任務二十六：中毒每 0.5s 結算（可能致死，下方流程以 alive 把關）
   if (!h.alive) return;
   /* 任務三十六裝備每幀結算：惡魔灼燒（0.5s 跳）、炎魔光環（0.5s）、
-     仙靈吊綴脫戰魔盾、長生脫戰 4%/戰鬥 1% 回復（受重傷/泉水禁療經 healHero） */
+     仙靈吊綴脫戰魔盾、長生脫戰 3.2%/戰鬥 0.8% 回復（受重傷/泉水禁療經 healHero） */
   if (G.time < (h.demonBurnUntil || 0)) {
     if (!h.demonBurnTickAt || h.demonBurnTickAt > h.demonBurnUntil)
       h.demonBurnTickAt = G.time + 0.5;
+    if (h.demonBurnTickAt < G.time - 0.5) h.demonBurnTickAt = G.time;   // 落後只補一跳
     var burnGuard = 0;
     while (h.alive && G.time >= h.demonBurnTickAt &&
            h.demonBurnTickAt <= h.demonBurnUntil && burnGuard++ < 6) {
@@ -2648,7 +2632,7 @@ function updateHeroCommon(h, dt) {
   }
   if (hasItem(h, "flame_armor") && G.time >= (h.flameTickAt || 0)) {
     h.flameTickAt = G.time + 0.5;
-    var flameDmg = h.maxHp * 0.02;
+    var flameDmg = h.maxHp * 0.017;
     enemyUnitsOf(h.team).forEach(function (u) {
       if (u.alive && !isKongFlying(u) && dist(h, u) <= 135 + u.r * 0.5) {
         var fd = (u.kind === "minion" || u.kind === "monster")
@@ -2661,11 +2645,11 @@ function updateHeroCommon(h, dt) {
   var outOfCombat = G.time - (h.lastCombatAt || 0) >= 4.0;
   if (hasItem(h, "fairy_pendant") && outOfCombat &&
       !(h.magicShield > 0 && G.time < (h.magicShieldUntil || 0))) {
-    addMagicShield(h, 160 + 0.6 * heroStats(h).ap, 5.0);
+    addMagicShield(h, 145 + 0.5 * heroStats(h).ap, 5.0);
     addParticles(h.x, h.y - 12, 14, "#a5f3fc", 160, 0.5, 4.5);
   }
   if (hasItem(h, "longevity") && h.hp < h.maxHp)
-    healHero(h, h.maxHp * (outOfCombat ? 0.04 : 0.01) * dt, null, { silent: true });
+    healHero(h, h.maxHp * (outOfCombat ? 0.032 : 0.008) * dt, null, { silent: true });
   /* 任務二十六碧姬 R 吟唱：1s 鎖移動（updatePlayer/updateAI 亦擋），
      普通傷害不中斷；完成睡眠+桃子（peachCompleteR） */
   if (h.peachChannelR) {
@@ -2703,17 +2687,17 @@ function updateHeroCommon(h, dt) {
     }
   }
   // 任務十二：舊敵方主堡灼傷移除，改由 updateFountains 泉水雷射（真傷）+ 主堡攻擊處理
-  // 被動金錢（任務十九經濟微調：大裝漲價至 1700–2400，原 2.3/s＋補刀
-  // 8 分鐘僅約 4000g 買不到 4–5 大裝；被動 2.3 -> 9.0/s、小兵金錢同步上調，
-  // 8 分鐘約 500+4320+補刀70%3550+擊殺/塔/buff ≈ 8900g，可買 4 大裝＋第 5 件散件）
-  var goldRate = 9.0 * (h.isPlayer ? 1 : G.diff.goldMul);
+  // 被動金錢（任務三十七經濟收斂：9.0 -> 7.5/s；配合補刀 40/30/95、
+  // 擊殺 280、拆塔 230、藍 buff 160，75% 補刀約 8 分鐘 8.3k、10 分鐘 10.4k，
+  // 滿 6 裝約 12 分鐘前後，避免裝備節奏遠快於等級）
+  var goldRate = 7.5 * (h.isPlayer ? 1 : G.diff.goldMul);
   h.gold += goldRate * dt; h.goldEarned += goldRate * dt;
   // 任務二十一被動經驗：3.5/s（每分 210），僅存活（死亡分支上方已 return）
   gainXp(h, 3.5 * dt);
   /* 任務二十八薩姆斯狀態機（二十九調校）：Q 蓄能累積（可移動、蓄力
      0.80x/蓄滿待機 0.75x、滿蓄回饋、無自動發射直到放開）與 R 雷射
      （2.6s 鎖移動、angle 以 2.5 rad/s 轉向 targetAngle、每 0.2s
-     矩形 440x80 OBB 結算共 13 跳、每跳 42+0.21ap、命中英雄觸發被動；
+     矩形 440x80 OBB 結算共 13 跳、每跳 36+0.17ap、命中英雄觸發被動；
      暈眩/睡眠在此亦中斷雷射，普通傷害不中斷） */
   if (h.samusChargingQ) {
     h.samusChargeTime = Math.min(h.samusMaxCharge || 1.4, h.samusChargeTime + dt);
@@ -2741,7 +2725,7 @@ function updateHeroCommon(h, dt) {
       while (beam.tickT <= 0 && beam.ticks < 13) {
         beam.tickT += 0.2;
         beam.ticks++;
-        var beamDmg = (42 + 0.21 * beam.ap) * beam.rm;   // 任務二十九 R 單跳上調（13 跳 546+2.73ap）
+        var beamDmg = (36 + 0.17 * beam.ap) * beam.rm;   // 任務三十七 R 收斂（13 跳 468+2.21ap）
         var bCos = Math.cos(beam.angle), bSin = Math.sin(beam.angle);
         var beamHitHero = false;
         enemyUnitsOf(h.team).forEach(function (u) {
@@ -2780,7 +2764,7 @@ function updateHeroCommon(h, dt) {
   if (h.archetype === "fox" && h.foxSquadron) {
     // 任務三十五五段三輪轟炸：460x120 切 5 段（重疊 8），每輪
     // 0/.16/.32/.48/.64s 由近到遠、輪間隔 1s，共 15 段；每段
-    // (14+0.114ad)*rm 物理＋30% 緩速 1.2s（15 段全吃 210+1.71ad）；
+    // (13+0.105ad)*rm 物理＋30% 緩速 1.2s（15 段全吃 195+1.575ad）；
     // 下一段預警/落彈/段爆光由 render 繪製，期間可自由移動與普攻，
     // 3.0s 後狀態清除（最後一段 2.64s）
     var squad = h.foxSquadron;
@@ -2790,7 +2774,7 @@ function updateHeroCommon(h, dt) {
            squadGuard++ < 16) {
       var seg = squad.segments[squad.waves];
       squad.waves++;
-      var squadDmg = (14 + 0.114 * squad.ad) * squad.rm;
+      var squadDmg = (13 + 0.105 * squad.ad) * squad.rm;
       var sqCos = Math.cos(squad.angle), sqSin = Math.sin(squad.angle);
       enemyUnitsOf(h.team).forEach(function (u) {
         if (isKongFlying(u)) return;
@@ -2869,7 +2853,7 @@ function updateHeroCommon(h, dt) {
         G.aoes.push({ kind: "sheikSlash", x: h.x, y: h.y, angle: slashAng,
                       final: rush.slashes >= 3, t: 0, dur: 0.24, team: h.team });
         if (slashTarget) {
-          damage(slashTarget, (90 + 0.86 * rush.ad) * rush.rm, h,   // 任務三十五 R 每斬微升
+          damage(slashTarget, (84 + 0.80 * rush.ad) * rush.rm, h,   // 任務三十五 R 每斬微升
             { skill: true, dmgType: "phys" });
           addParticles(slashTarget.x, slashTarget.y - 10, 14, "#a855f7", 220, 0.4, 5);
           addParticles(slashTarget.x, slashTarget.y - 10, 8, "#2dd4bf", 170, 0.35, 4);

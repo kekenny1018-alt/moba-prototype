@@ -53,9 +53,9 @@ function updateMinion(m, dt) {
     if (m.atkCd <= 0) {
       // 任務三十六護衛軍降攻速/聖騎光環：攻速降低換算為攻擊間隔拉長
       m.atkCd = (m.type === "caster" ? 1.25 : 1.1) *
-        (G.time < (m.atkSpdDownUntil || 0) ? 1 / 0.75 : 1) *
+        (G.time < (m.atkSpdDownUntil || 0) ? 1 / 0.80 : 1) *
         ((target.kind === "hero" && hasItem(target, "paladin_shield") &&
-          dist(m, target) <= 180) ? 1 / 0.80 : 1);
+          dist(m, target) <= 180) ? 1 / 0.84 : 1);
       var structMul = (G.time > 360) ? 1.8 : 1;   // 6 分鐘後決戰時刻
       if (m.type === "caster") {
         var cDmg = m.ad * ((target.kind === "tower" || target.kind === "nexus") ? structMul : 1);
@@ -85,7 +85,7 @@ function updateMinion(m, dt) {
 
 /* ---------- AI 英雄 ---------- */
 function aiBuy(h, force) {
-  if (G.time < 18 && !force) return;   // 開局先讓玩家有時間買第一件散件（訓練 +12000 force 立即買）
+  if (G.time < 18 && !force) return;   // 開局先讓玩家有時間買第一件散件（訓練 +14000 force 立即買）
   // 任務十九：AI 依 REC_ORDER 目標大裝走散件合成（recommendedItems 已判定：
   // 買得起大裝先合成、否則買得起的散件；第 6 大裝時 5 大+1 空先買散件
   // 填滿、存夠差價後滿格合成，不跳買大裝、不卡格）

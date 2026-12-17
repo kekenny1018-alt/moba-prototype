@@ -1295,7 +1295,7 @@ function drawHero(h, now) {
     ctx.lineTo(hx + Math.cos(swordAng) * 44, hy + Math.sin(swordAng) * 44);
     ctx.stroke();
   }
-  // 任務十二：蓄力進度弧（金色，滿圈 = 3.70 倍，任務三十五；蓄滿亮金橘脈動）
+  // 任務十二：蓄力進度弧（金色，滿圈 = 3.51 倍，任務三十七；蓄滿亮金橘脈動）
   if (h.kongChargingQ) {
     var cr = clamp(h.kongChargeTime / (h.kongMaxCharge || 1.4), 0, 1);
     ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 5; ctx.lineCap = "round";

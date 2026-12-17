@@ -6,7 +6,7 @@ var ctx = cv.getContext("2d");
 var mm = document.getElementById("minimap");
 var mmx = mm.getContext("2d");
 var DPR = 1, VW = 0, VH = 0;
-var LOW_FX = false;   // 手機旋轉舞台低特效模式（resize 時依 isRotated() 設定）
+var LOW_FX = false;   // 邏輯手機尺寸低特效（resize 依邏輯舞台尺寸設定，直向/橫向一致）
 
 var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -583,7 +583,7 @@ function playerCast(key) {
 
 /* ---------- 技能瞄準（按住顯示指示器、拖曳瞄準、放開施放） ---------- */
 var aiming = null;
-function isRotated() { return window.innerHeight > window.innerWidth; }
+function isRotated() { return window.innerHeight >= window.innerWidth; }   // 與 CSS orientation:portrait（含正方形）一致，依 viewport 長寬比而非裝置方向
 /* 直向視窗時舞台旋轉 -90 度：把螢幕座標換算成舞台（橫向）座標，
    搖桿/瞄準的相對位移才會正確。旋轉 -90 度時螢幕位移 (dx,dy)
    對應舞台位移 (-dy, dx)。 */
@@ -1598,7 +1598,7 @@ function trainAction(act) {
   else if (act === "refill") { p.hp = p.maxHp; p.mp = p.maxMp; }
   else if (act === "reviveNow") { if (!p.alive) p.respawn = 0.01; }
   else if (act === "gold2000") p.gold += 2000;
-  else if (act === "gold12000") p.gold += 12000;
+  else if (act === "gold12000") p.gold += 14000;
   else if (act === "clearItems") clearItems(p);
   else if (act === "resetGold") p.gold = 500;
   else if (act === "levelUp") setLevel(p, p.level + 1);
@@ -1609,12 +1609,12 @@ function trainAction(act) {
   }
   else if (act === "level1") setLevel(p, 1);
   // 任務二十對手控制：升級同步 aiSpendSkillPoints（setLevel 內）、
-  // +12000 立即迴圈 aiBuy(force) 買齊合成 6 大裝、清空對手裝備
+  // +14000 立即迴圈（任務三十七新裝滿裝價最高約 12950） aiBuy(force) 買齊合成 6 大裝、清空對手裝備
   else if (act === "aiLevelUp") setLevel(ai, ai.level + 1);
   else if (act === "aiLevelMax") setLevel(ai, MAX_LEVEL);
   else if (act === "aiGold2000") ai.gold += 2000;
   else if (act === "aiGold12000") {
-    ai.gold += 12000;
+    ai.gold += 14000;
     for (var bi = 0; bi < 12; bi++) {
       var before = ai.items.join(",") + "|" + Math.floor(ai.gold);
       aiBuy(ai, true);
@@ -1768,18 +1768,48 @@ function updateFx(dt) {
 }
 
 /* ---------- 主迴圈 / 初始化 ---------- */
+var lastViewportW = 0, lastViewportH = 0, lastRotated = null;
 function resize() {
-  LOW_FX = isRotated();
+  var w = window.innerWidth, h = window.innerHeight;
+  var rotated = h >= w;
+  var flipped = lastRotated !== null && rotated !== lastRotated;
+  // 邏輯舞台永遠橫向：直向 viewport 旋轉舞台（VW=高、VH=寬），
+  // 橫向 viewport 直接橫向（VW=寬、VH=高）；同一裝置旋轉前後 VW/VH 不變。
+  VW = rotated ? h : w;
+  VH = rotated ? w : h;
+  LOW_FX = Math.max(VW, VH) <= 900 && Math.min(VW, VH) <= 560;
   DPR = LOW_FX ? Math.min(1.25, window.devicePixelRatio || 1)
                : Math.min(2, window.devicePixelRatio || 1);
-  if (LOW_FX) { VW = window.innerHeight; VH = window.innerWidth; }
-  else { VW = window.innerWidth; VH = window.innerHeight; }
   cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
-  if (joyTouchId !== null) resetFloatingJoy();   // 旋轉/尺寸變化時避免原點失效
+  document.documentElement.classList.toggle("stage-rotated", rotated);
+  document.documentElement.setAttribute("data-stage-orientation",
+    rotated ? "portrait-viewport" : "landscape-viewport");
+  if (flipped || w !== lastViewportW || h !== lastViewportH) {
+    if (joyTouchId !== null) resetFloatingJoy();   // 方向/尺寸變化時避免搖桿原點失效
+    if (flipped) input.mouseActive = false;   // 舊舞台座標滑鼠瞄準失效，避免旋轉後誤瞄
+    if (aiming && aiming.btn) {
+      var ar = aiming.btn.getBoundingClientRect();
+      var ac = toStagePoint(ar.left + ar.width / 2, ar.top + ar.height / 2);
+      aiming.cx = ac.x; aiming.cy = ac.y;   // 瞄準原點同步新版面，不取消蓄力/蓄能
+    }
+  }
   joyRectCache = joyEl.getBoundingClientRect();
+  lastViewportW = w; lastViewportH = h; lastRotated = rotated;
 }
-window.addEventListener("resize", resize);
-window.addEventListener("orientationchange", function () { setTimeout(resize, 60); });
+var resizeRaf = 0;
+function scheduleResize() {
+  // iOS standalone / Muse 旋轉時 innerWidth 可能分段更新：
+  // rAF 立即同步一次，再於 60/250ms 校正，避免 canvas/HUD 停在舊尺寸。
+  if (!resizeRaf) resizeRaf = requestAnimationFrame(function () {
+    resizeRaf = 0; resize();
+  });
+  setTimeout(resize, 60);
+  setTimeout(resize, 250);
+}
+window.addEventListener("resize", scheduleResize);
+window.addEventListener("orientationchange", scheduleResize);
+window.addEventListener("pageshow", scheduleResize);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", scheduleResize);
 resize();
 
 var lastTs = performance.now();
@@ -1850,6 +1880,12 @@ window.MOBA_DEBUG = {
   recommendedFor: recommendedItems,
   trainSettings: trainSettings, trainAction: trainAction,
   isRotated: isRotated, toStagePoint: toStagePoint,
+  // 任務三十七新增（只增不刪）：方向鎖定/resize 驗證
+  resize: resize, scheduleResize: scheduleResize,
+  stageViewport: function () {
+    return { vw: VW, vh: VH, rotated: isRotated(), lowFx: LOW_FX, dpr: DPR,
+             innerWidth: window.innerWidth, innerHeight: window.innerHeight };
+  },
   openTrain: openTrain, closeTrain: closeTrain, setAiMode: setAiMode,
   items: ITEMS, archetypes: ARCHETYPES, input: input,
   // 任務二十新增（只增不刪）：等級/技能點/塔泉水驗證

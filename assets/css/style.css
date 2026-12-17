@@ -1,5 +1,24 @@
 /* assets/css/style.css — 任務二十三純搬家拆分（原 index.html <style> 逐字搬移，零樣式修改） */
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  /* 任務三十七方向鎖定：HUD 一律使用「邏輯舞台」安全區。
+     橫向 viewport：邏輯上下左右 = 物理上下左右；
+     直向 viewport 舞台 rotate(-90deg)：邏輯上=物理左、右=物理上、
+     下=物理右、左=物理下（Muse 底部列 --bottom-padding 亦映射到邏輯左）。
+     如此直向旋轉與橫向直出共用同一套 HUD 座標，裝置旋轉不跑版。 */
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    --safe-left: env(safe-area-inset-left, 0px);
+  }
+  @media (orientation: portrait) {
+    :root {
+      --safe-top: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-right, 0px);
+      --safe-left: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    }
+  }
   html, body {
     margin: 0; padding: 0; height: 100%; overflow: hidden;
     background: #0b1622; color: #eef6ff;
@@ -22,8 +41,8 @@
      不用 backdrop-filter，LOW_FX 亦無成本。 */
   #scoreChip {
     position: absolute; z-index: 26; pointer-events: auto; cursor: pointer;
-    top: calc(6px + env(safe-area-inset-top, 0px));
-    right: calc(204px + env(safe-area-inset-right, 0px));
+    top: calc(6px + var(--safe-top));
+    right: calc(204px + var(--safe-right));
     display: flex; align-items: center; gap: 5px;
     padding: 5px 10px; border-radius: 999px;
     background: rgba(8, 20, 34, .9); border: 1px solid rgba(125, 190, 255, .4);
@@ -42,7 +61,7 @@
      pointer-events none 不攔觸控、無 backdrop-filter；無狀態時 JS 隱藏。 */
   #statusBar {
     position: absolute; z-index: 24; pointer-events: none;
-    bottom: 72px; left: calc(50% + 125px); transform: translateX(-50%);
+    bottom: calc(72px + var(--safe-bottom)); left: calc(50% + 125px); transform: translateX(-50%);
     max-width: 180px; display: none; justify-content: center; align-items: center; gap: 6px;
   }
   .status-cell {
@@ -93,7 +112,7 @@
   .mi-slot.empty .mi-full, .mi-slot.empty .mi-tag { color: #94a3b8; }
 
   #topBtns {
-    top: calc(8px + env(safe-area-inset-top, 0px)); left: calc(8px + env(safe-area-inset-left, 0px));
+    top: calc(8px + var(--safe-top)); left: calc(8px + var(--safe-left));
     display: flex; gap: 6px; align-items: flex-end;
   }
   #shopCol { display: flex; flex-direction: column; align-items: center; }
@@ -108,7 +127,7 @@
   #shopBtn { width: auto; min-width: 104px; padding: 0 16px; font-size: 17px; gap: 5px; color: #ffd97a; border-color: rgba(255,217,122,.55); }
 
   #minimapWrap {
-    top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px));
+    top: calc(8px + var(--safe-top)); right: calc(8px + var(--safe-right));
     background: rgba(8,20,34,.78); border: 1px solid rgba(125,190,255,.35);
     border-radius: 12px; padding: 4px; backdrop-filter: blur(6px);
   }
@@ -119,8 +138,8 @@
      不用 backdrop-filter（LOW_FX 無額外成本），深底＋亮青邊維持可讀性。 */
   .train-quick-btn {
     position: absolute; z-index: 25; pointer-events: auto; cursor: pointer;
-    top: calc(114px + env(safe-area-inset-top, 0px));
-    right: calc(10px + env(safe-area-inset-right, 0px));
+    top: calc(114px + var(--safe-top));
+    right: calc(10px + var(--safe-right));
     height: 36px; min-width: 96px; padding: 0 10px;
     font-family: inherit; font-size: 13px; font-weight: 700; line-height: 1;
     color: #cffafe; background: rgba(12, 18, 30, .88);
@@ -132,7 +151,7 @@
   .train-quick-btn.hidden { display: none; }
 
   #feed {
-    top: calc(254px + env(safe-area-inset-top, 0px)); left: calc(10px + env(safe-area-inset-left, 0px));
+    top: calc(254px + var(--safe-top)); left: calc(10px + var(--safe-left));
     display: flex; flex-direction: column; gap: 4px; max-width: 62vw;
   }
   .feedItem {
@@ -155,7 +174,7 @@
      僅 transform+opacity 動畫、無 backdrop-filter、不干擾點擊） */
   #killBanner {
     position: absolute;
-    top: 64px;
+    top: calc(64px + var(--safe-top));
     left: 50%;
     transform: translate(-50%, -10px) scale(0.96);
     opacity: 0;
@@ -200,8 +219,8 @@
   /* ---------- 快速推薦購買（商店按鈕正下方） ---------- */
   /* 任務十二：只顯示買得起的推薦（最多 2 件、0 件整區隱藏），緊湊小圖示＋4 字 shortTag */
   #quickRec {
-    top: calc(98px + max(env(safe-area-inset-top, 0px), 0px));
-    left: calc(60px + env(safe-area-inset-left, 0px));
+    top: calc(98px + var(--safe-top));
+    left: calc(60px + var(--safe-left));
     display: flex; flex-direction: column; gap: 5px; width: 150px;
   }
   .recBtn {
@@ -224,8 +243,8 @@
 
   /* ---------- joystick ---------- */
   #joy {
-    bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
-    left: calc(16px + env(safe-area-inset-left, 0px));
+    bottom: calc(16px + var(--safe-bottom));
+    left: calc(16px + var(--safe-left));
     width: 148px; height: 148px; border-radius: 50%;
     background: radial-gradient(circle, rgba(125,190,255,.10), rgba(8,20,34,.55) 70%);
     border: 2px solid rgba(125,190,255,.4); pointer-events: auto; touch-action: none;
@@ -252,8 +271,8 @@
 
   /* ---------- skill buttons ---------- */
   #skills {
-    bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
-    right: calc(12px + env(safe-area-inset-right, 0px));
+    bottom: calc(12px + var(--safe-bottom));
+    right: calc(12px + var(--safe-right));
     width: 270px; height: 252px;
   }
   .skillBtn {
@@ -380,7 +399,7 @@
 
   #deskHint {
     /* 任務二十五：三鍵＋狀態列佔至 bottom 102，提示上移至 110 避免重疊 */
-    bottom: calc(110px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    bottom: calc(110px + var(--safe-bottom));
     left: 50%; transform: translateX(-50%);
     font-size: 12px; font-weight: 700; color: rgba(207,233,255,.65); white-space: nowrap;
     text-shadow: 0 1px 3px rgba(0,0,0,.8);
@@ -398,7 +417,7 @@
      無 backdrop-filter（LOW_FX 無額外成本）。 */
   #utilBar {
     position: absolute; z-index: 25; pointer-events: none;
-    bottom: 14px; left: calc(50% + 125px); transform: translateX(-50%);
+    bottom: calc(14px + var(--safe-bottom)); left: calc(50% + 125px); transform: translateX(-50%);
     display: flex; gap: 12px;
   }
   .util-btn {
@@ -448,9 +467,10 @@
   /* ---------- overlays ---------- */
   .overlay {
     position: fixed; inset: 0; z-index: 30; display: none;
-    align-items: center; justify-content: center; padding: 14px;
+    align-items: center; justify-content: center;
+    padding: calc(14px + var(--safe-top)) calc(14px + var(--safe-right))
+             calc(14px + max(var(--safe-bottom), 64px)) calc(14px + var(--safe-left));
     background: rgba(4, 12, 22, .62); backdrop-filter: blur(4px);
-    padding-bottom: calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px), 64px));
   }
   .overlay.show { display: flex; }
   .panel {
@@ -634,12 +654,12 @@
     #settingsBtn { width: 44px; height: 44px; }
     #shopBtn { min-width: 88px; font-size: 15px; padding: 0 10px; }
     #minimap { width: 132px; height: 70px; }   /* 任務十五：手機旋轉/小尺寸，下緣距底約 306、與 R 上緣 230 淨空約 76 */
-    #scoreChip { right: calc(156px + env(safe-area-inset-right, 0px)); font-size: 11px; padding: 4px 8px; gap: 4px; }
+    #scoreChip { right: calc(156px + var(--safe-right)); font-size: 11px; padding: 4px 8px; gap: 4px; }
     /* 任務十八手機：小地圖下緣 88，top 94 間距 6；下緣 128 距 R 上緣 160 淨空 32；
        靠右對齊小地圖，不與 scoreChip（right 156）重疊 */
     .train-quick-btn {
-      top: calc(94px + env(safe-area-inset-top, 0px));
-      right: calc(8px + env(safe-area-inset-right, 0px));
+      top: calc(94px + var(--safe-top));
+      right: calc(8px + var(--safe-right));
       height: 34px; min-width: 84px; font-size: 12px;
     }
     /* 任務十七：手機彈窗 ✕ 40x40、head/body 緊湊 padding、資訊格縮小一屏看完 */
@@ -660,7 +680,7 @@
     #pauseOverlay .bigBtn { min-height: 42px; margin-top: 6px; font-size: 16px; }
     #pauseOverlay .ghostBtn { min-height: 38px; margin-top: 6px; font-size: 14px; }
     #shopGoldTag { font-size: 11px; padding: 1px 6px; margin-bottom: 3px; }
-    #quickRec { top: calc(84px + env(safe-area-inset-top, 0px)); left: calc(58px + env(safe-area-inset-left, 0px)); width: 128px; gap: 5px; }
+    #quickRec { top: calc(84px + var(--safe-top)); left: calc(58px + var(--safe-left)); width: 128px; gap: 5px; }
     .recBtn { height: 42px; min-height: 42px; padding: 4px 7px; border-radius: 11px; gap: 6px; }
     .recBtn .ric { font-size: 16px; }
     .recBtn .rnm { font-size: 12px; }
@@ -673,8 +693,8 @@
        44x44、gap 10、bottom 10（旋轉舞台 758 寬 x 379..531，bottom 由
        portrait 區塊降至 6 避 Q+）；狀態列橫向同中心 +76、bottom 60、
        格 26（portrait 旋轉區塊左偏避 Q+，見下方） */
-    #utilBar { bottom: 10px; left: calc(50% + 76px); gap: 10px; }
-    #statusBar { bottom: 60px; left: calc(50% + 76px); max-width: 156px; gap: 4px; }
+    #utilBar { bottom: calc(10px + var(--safe-bottom)); left: calc(50% + 76px); gap: 10px; }
+    #statusBar { bottom: calc(60px + var(--safe-bottom)); left: calc(50% + 76px); max-width: 156px; gap: 4px; }
     .status-cell { width: 26px; height: 26px; }
     .status-cell .st-icon { font-size: 14px; }
     .status-cell .st-sec { font-size: 9px; }
@@ -683,12 +703,12 @@
     .util-btn .util-label { font-size: 9.5px; }
     .util-btn .util-key { display: none; }
     .util-btn .util-cd-text { font-size: 14px; }
-    #joy { width: 118px; height: 118px; left: calc(12px + env(safe-area-inset-left, 0px));
-      bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+    #joy { width: 118px; height: 118px; left: calc(12px + var(--safe-left));
+      bottom: calc(12px + var(--safe-bottom)); }
     #joyKnob { width: 52px; height: 52px; }
     #skills { width: 212px; height: 198px;
-      right: calc(10px + env(safe-area-inset-right, 0px));
-      bottom: calc(8px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+      right: calc(10px + var(--safe-right));
+      bottom: calc(8px + var(--safe-bottom)); }
     .skillBtn .icon { font-size: 24px; }
     .skillBtn .key { font-size: 9.5px; }
     .skillBtn .cost { font-size: 9px; bottom: 22px; }
@@ -701,7 +721,7 @@
        R+ 上緣距小地圖下緣 70、距訓練鈕下緣 30，不重疊） */
     .skill-up-hex { width: 44px; height: 44px; }
     .skill-up-hex::before { inset: 7px; }
-    .skill-up-hex[data-up="r"]::after { inset: 4px; }
+    .skill-up-hex[data-up="r"]::after { inset: 4px; animation: none; }
     .skill-up-hex[data-up="q"] { right: 169px; bottom: -3px; }
     .skill-up-hex[data-up="w"] { right: 214px; bottom: 98px; }
     .skill-up-hex[data-up="e"] { right: 174px; bottom: 155px; }
@@ -713,7 +733,7 @@
     #btnE { width: 62px; height: 62px; right: 110px; bottom: 100px; }
     #btnR { width: 68px; height: 68px; right: 40px; bottom: 108px; }
     #btnR .icon { font-size: 28px; }
-    .overlay { padding: 8px; padding-bottom: calc(8px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+    .overlay { padding: calc(8px + var(--safe-top)) calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left)); }
     .panel { padding: 10px 14px; max-height: calc(100dvh - 24px); }
     .panel h1 { font-size: 23px; }
     .panel h2 { font-size: 21px; }
@@ -723,9 +743,9 @@
     .vsSummary { font-size: 13.5px; }
     .heroTab { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
     .menuHeadRow { margin: 2px 0 4px; gap: 6px; }
-    .heroPickWrap { height: 156px; gap: 8px; grid-template-columns: minmax(150px, 0.92fr) 1.45fr; }
-    .heroGrid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 5px; }
-    .heroCell { padding: 5px 7px; border-radius: 11px; }
+    .heroPickWrap { height: 156px; gap: 8px; grid-template-columns: minmax(300px, 1.25fr) 1.2fr; }
+    .heroGrid { grid-template-columns: repeat(4, 1fr); gap: 5px; overflow-y: hidden; }
+    .heroCell { padding: 5px 6px; border-radius: 11px; min-height: 48px; }
     .heroCell .hic { font-size: 16px; }
     .heroCell .hnm { font-size: 12.5px; }
     .heroCell .hrole { font-size: 10px; }
@@ -765,32 +785,34 @@
      左搖桿 132，跟手待機保留 0.30 透明度提示（觸控左半部出現跟手），
      固定模式全顯示；層級 joy 12 < skills 13 < 三鍵/狀態/比分。 */
   @media (min-width: 768px) and (max-width: 1280px) and (min-height: 620px) and (orientation: landscape) and (hover: none) and (pointer: coarse),
-         (min-width: 768px) and (max-width: 1280px) and (min-height: 620px) and (max-height: 900px) and (orientation: landscape) {
-    #topBtns { top: calc(8px + env(safe-area-inset-top, 0px)); left: calc(8px + env(safe-area-inset-left, 0px)); }
+         (min-width: 768px) and (max-width: 1280px) and (min-height: 620px) and (max-height: 900px) and (orientation: landscape),
+         (min-height: 768px) and (max-height: 1280px) and (min-width: 620px) and (orientation: portrait) and (hover: none) and (pointer: coarse),
+         (min-height: 768px) and (max-height: 1280px) and (min-width: 620px) and (max-width: 900px) and (orientation: portrait) {
+    #topBtns { top: calc(8px + var(--safe-top)); left: calc(8px + var(--safe-left)); }
     .iconBtn { width: 44px; height: 44px; font-size: 18px; border-radius: 12px; }
     #settingsBtn { width: 44px; height: 44px; }
     #shopBtn { min-width: 96px; height: 44px; font-size: 15px; padding: 0 12px; }
     #shopGoldTag { font-size: 11px; padding: 1px 7px; margin-bottom: 3px; }
-    #quickRec { top: calc(90px + env(safe-area-inset-top, 0px)); left: calc(56px + env(safe-area-inset-left, 0px)); width: 140px; }
+    #quickRec { top: calc(90px + var(--safe-top)); left: calc(56px + var(--safe-left)); width: 140px; }
     .recBtn { height: 44px; min-height: 44px; padding: 4px 7px; }
     .recBtn .ric { font-size: 16px; }
     .recBtn .rnm { font-size: 12px; }
     .recBtn .rpr { font-size: 10.5px; }
     .recBtn .rtag { font-size: 10px; }
-    #feed { top: calc(216px + env(safe-area-inset-top, 0px)); }
+    #feed { top: calc(216px + var(--safe-top)); }
     #minimap { width: 160px; height: 86px; }
-    #scoreChip { right: calc(186px + env(safe-area-inset-right, 0px)); font-size: 12px; padding: 5px 9px; }
-    .train-quick-btn { top: calc(110px + env(safe-area-inset-top, 0px)); height: 34px; min-width: 88px; font-size: 12.5px; }
-    #killBanner { top: 56px; }
+    #scoreChip { right: calc(186px + var(--safe-right)); font-size: 12px; padding: 5px 9px; }
+    .train-quick-btn { top: calc(110px + var(--safe-top)); height: 34px; min-width: 88px; font-size: 12.5px; }
+    #killBanner { top: calc(56px + var(--safe-top)); }
     #joy { width: 132px; height: 132px; z-index: 12;
-      left: calc(16px + env(safe-area-inset-left, 0px));
-      bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+      left: calc(16px + var(--safe-left));
+      bottom: calc(16px + var(--safe-bottom)); }
     #joyKnob { width: 56px; height: 56px; }
     #joy.floating-idle { opacity: .30; }
     #joy.floating-active { opacity: .95; }
     #skills { width: 260px; height: 264px; z-index: 13;
-      right: calc(12px + env(safe-area-inset-right, 0px));
-      bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+      right: calc(12px + var(--safe-right));
+      bottom: calc(12px + var(--safe-bottom)); }
     .skillBtn .icon { font-size: 24px; }
     .skillBtn .key { font-size: 9.5px; }
     .skillBtn .cost { font-size: 9px; bottom: 22px; }
@@ -816,18 +838,18 @@
     .skill-up-hex[data-up="w"] { right: 194px; bottom: 108px; }
     .skill-up-hex[data-up="e"] { right: 117px; bottom: 188px; }
     .skill-up-hex[data-up="r"] { right: 17px; bottom: 217px; }
-    #utilBar { left: auto; right: calc(286px + env(safe-area-inset-right, 0px)); transform: none; bottom: 14px; gap: 10px; }
+    #utilBar { left: auto; right: calc(286px + var(--safe-right)); transform: none; bottom: calc(14px + var(--safe-bottom)); gap: 10px; }
     .util-btn { width: 46px; height: 46px; }
     .util-btn .util-icon { font-size: 18px; }
     .util-btn .util-label { font-size: 9.5px; }
-    #statusBar { left: auto; right: calc(285px + env(safe-area-inset-right, 0px)); transform: none; bottom: 68px; max-width: 160px; gap: 5px; }
+    #statusBar { left: auto; right: calc(285px + var(--safe-right)); transform: none; bottom: calc(68px + var(--safe-bottom)); max-width: 160px; gap: 5px; }
     .status-cell { width: 28px; height: 28px; }
     .status-cell .st-icon { font-size: 15px; }
     .status-cell .st-sec { font-size: 9px; }
     #deskHint { display: none; }
   }
-  @media (max-width: 680px) and (orientation: landscape) {
-    #killBanner { top: 48px; }
+  @media (max-width: 680px) and (orientation: landscape), (max-height: 680px) and (orientation: portrait) {
+    #killBanner { top: calc(48px + var(--safe-top)); }
   }
   @media (prefers-reduced-motion: reduce) {
     .feedItem { animation: none; }
@@ -835,7 +857,10 @@
     .util-btn.util-active { animation: none; }
   }
 
-  /* 直向視窗：舞台旋轉成橫向滿版（等效橫向版面），vw/vh 單位對調修正 */
+  /* 直向視窗：舞台旋轉成橫向滿版。任務三十七起只做旋轉與 vw/vh 單位對調，
+     不再覆寫手機/平板 HUD 尺寸——直向旋轉與橫向直出共用同一套邏輯版面
+     （搖桿/技能弧/菱形+/三鍵/狀態列/小地圖/比分位置完全一致），
+     安全區由上方 --safe-* 邏輯映射處理。 */
   @media (orientation: portrait) {
     #stage {
       inset: auto; left: 50%; top: 50%;
@@ -847,107 +872,20 @@
     #feed { max-width: 62vh; }
     #announce { max-width: 92vh; font-size: clamp(22px, 5.2vh, 40px); }
     #announce .sub { font-size: clamp(13px, 2.6vh, 18px); }
-    .panel { width: min(900px, 96vh); max-height: calc(100dvw - 96px); }
-    /* 任務十一：手機旋轉雙欄選角（左列表/右詳情各自捲動，enableRotatedScroll 接管） */
-    .heroPickWrap { height: 176px; }
-    /* 任務三十二：9 英雄（對手 10 格）3 欄 x 4 列緊湊格，176px 內全數可見不裁切 */
-    .heroGrid { grid-template-columns: repeat(3, 1fr); gap: 5px; }
-    .heroCell { padding: 3px 5px; border-radius: 11px; line-height: 1.15; }
-    .heroCell .hic { font-size: 14px; margin-right: 3px; }
-    .heroCell .hnm { font-size: 11px; }
-    .heroCell .hrole { font-size: 9px; margin-top: 1px; }
-    .heroDetail .skillList { grid-template-columns: 1fr; }
+    .panel { width: min(900px, 96vh); max-height: calc(100dvw - 24px); }
     .heroGrid, .heroDetail { touch-action: none; }
     .panel h1 { font-size: clamp(22px, 4.5vh, 30px); }
-    .overlay { padding-bottom: 10px; padding-left: calc(10px + var(--bottom-padding, 0px)); }
-    #topBtns, #feed { left: calc(8px + max(env(safe-area-inset-left, 0px), var(--bottom-padding, 0px))); }
-    #joy { left: calc(12px + max(env(safe-area-inset-left, 0px), var(--bottom-padding, 0px))); }
-    #minimapWrap { right: calc(8px + env(safe-area-inset-top, 0px)); }
-    /* #skills 容器 right/bottom 歸零，
-       按鈕 right/bottom 即為相對舞台右下角的座標（見下方同心弧配置） */
-    #skills { right: 0; bottom: 0; }
     /* 旋轉舞台效能：停用 backdrop-filter（旋轉合成下 blur 成本高），
-       改以較高不透明度維持可讀性；原生橫向（平板）維持原樣 */
+       改以較高不透明度維持可讀性；原生橫向維持原樣 */
     #minimapWrap, .recBtn, .overlay {
       backdrop-filter: none; -webkit-backdrop-filter: none;
     }
     #minimapWrap { background: rgba(8, 20, 34, .92); }
     .recBtn { background: rgba(8, 20, 34, .94); }
-    #shopGoldTag { font-size: 11px; padding: 1px 6px; margin-bottom: 3px; }
-    /* 任務十六：旋轉舞台右側安全區來自物理上方，比分同步偏移 */
-    #scoreChip { right: calc(156px + env(safe-area-inset-top, 0px)); }
-    /* 任務十八：訓練按鈕右緣與小地圖（right 8 + inset-top）對齊 */
-    .train-quick-btn { right: calc(8px + env(safe-area-inset-top, 0px)); }
     .overlay { background: rgba(4, 12, 22, .82); }
-    /* Gemini 任務三：旋轉舞台面板捲動改由 JS 慣性控制器接管，
-       停用瀏覽器原生 pan 手勢避免軸向錯位搶手勢（平板橫向維持 pan-y）；
-       任務十七彈窗捲動容器改 .panel-body */
+    /* 旋轉舞台面板捲動改由 JS 慣性控制器接管（enableRotatedScroll），
+       停用瀏覽器原生 pan 手勢避免軸向錯位搶手勢；橫向維持 pan-y */
     .panel, .panel-body { touch-action: none; }
-    /* Gemini 任務三：手機旋轉模式按鈕放大（平板橫向尺寸維持原樣）。
-       技能/普攻鍵定位在 #skills 容器內，容器已歸零（見上），
-       按鈕座標即相對舞台右下角（任務三再改版同心弧，間距 >=9px）。 */
-    .iconBtn { width: 50px; height: 48px; font-size: 20px; }
-    #settingsBtn { width: 44px; height: 44px; }
-    #shopBtn { min-width: 104px; font-size: 16px; padding: 0 12px; }
-    #quickRec { top: calc(86px + env(safe-area-inset-top, 0px));
-      left: calc(58px + max(env(safe-area-inset-left, 0px), var(--bottom-padding, 0px))); width: 128px; }
-    .recBtn { height: 42px; min-height: 42px; padding: 4px 7px; }
-    .recBtn .ric { font-size: 16px; }
-    .recBtn .rnm { font-size: 12px; }
-    .recBtn .rpr { font-size: 10.5px; }
-    .recBtn .rtag { font-size: 10px; }
-    /* 任務十六：頂部群組已移除，擊殺播報置中於比分下方不碰撞 */
-    #killBanner { top: 48px; padding: 4px 11px; }
-    .kb-title { font-size: 12px; }
-    #joy { width: 136px; height: 136px; }
-    #joyKnob { width: 58px; height: 58px; }
-    #joyLabel { bottom: 5px; }
-    /* Gemini 任務三再改版：傳說對決式 4 技能同心弧（取代任務三補充下移版）。
-       普攻 98 貼右下角，Q/W/E 縮為 66、R 維持 76（技能中最大），
-       四技能中心距普攻中心約 134px 構成單一同心弧，相鄰間距 >=9px。
-       容器已歸零，以下座標即相對舞台右下角；容器尺寸為群組外框
-       （最左 Q 左緣距右 223px、最高 R 上緣距下 230px，僅在最右側邊緣）。 */
-    #skills { width: 223px; height: 230px; }
-    .skillBtn .icon { font-size: 23px; }
-    .skillBtn .key { font-size: 10px; }
-    .skillBtn .cost { font-size: 9.5px; bottom: 23px; }
-    .skillBtn .sk-tag { font-size: 9px; bottom: 11px; }
-    .skillBtn .skill-lock { font-size: 12.5px; }
-    .skillBtn .skill-rank-dots i { width: 5px; height: 5px; }
-    /* 任務二十二手機旋轉（LOW_FX）：菱形 + 熱區 44x44 沿外弧左上推出，
-       中心距對應技能 72–74、邊緣淨空 14–17、四顆中心距 >=74 互不重疊；
-       R+ 左上斜偏移避小地圖下緣 88（淨空 47）與訓練鈕 y94–128（淨空 7）；
-       R 光暈靜態不脈動（LOW_FX 不掉幀）。容器已歸零，座標即相對舞台右下角。 */
-    .skill-up-hex { width: 44px; height: 44px; }
-    .skill-up-hex::before { inset: 7px; }
-    .skill-up-hex[data-up="r"]::after { inset: 4px; animation: none; }
-    .skill-up-hex[data-up="q"] { right: 230px; bottom: 57px; }
-    .skill-up-hex[data-up="w"] { right: 214px; bottom: 136px; }
-    .skill-up-hex[data-up="e"] { right: 159px; bottom: 196px; }
-    .skill-up-hex[data-up="r"] { right: 87px; bottom: 211px; }
-    #btnAtk { width: 98px; height: 98px; right: 8px; bottom: 8px; }
-    #btnAtk .icon { font-size: 40px; }
-    /* 任務三十手機旋轉三鍵/狀態列防撞 Q/Q+（Q x535..601 y314..380；
-       Q+ bbox [484,289,44]，x484..528 y289..333）：
-       三鍵右移 +76（x379..531）bottom 6（y340..384，與 Q+ 垂直淨空 7、
-       與 Q 水平淨空 4，零重疊；+82 右緣 537 與 Q 重疊不可取）；
-       狀態列 y304..330 與 Q+ 同高無法同中心 +76（滿 5 格右緣會蓋 Q+），
-       同步右移至淨空 >=4 最大值 left calc(50% + 28px)，
-       滿 5 格寬 146 時 x334..480，右緣 480 距 Q+ 左緣 484 淨空 4 */
-    #utilBar { bottom: 6px; }
-    #statusBar { left: calc(50% + 28px); }
-    #btnQ { width: 66px; height: 66px; right: 157px; bottom: 10px; }
-    #btnW { width: 66px; height: 66px; right: 144px; bottom: 84px; }
-    #btnE { width: 66px; height: 66px; right: 93px; bottom: 139px; }
-    #btnR { width: 76px; height: 76px; right: 10px; bottom: 154px; }
-    #btnR .icon { font-size: 28px; }
-  }
-  @media (orientation: portrait) and (max-width: 560px) {
-    .panel { max-height: calc(100dvw - 6px); }
-  }
-  /* 舞台寬度較窄的手機（視窗高 <= 780，舞台寬 <= 780）：擊殺播報維持置中頂部 */
-  @media (orientation: portrait) and (max-height: 780px) {
-    #killBanner { top: 48px; }
   }
 
   /* 任務三十二觸控版面（手機/平板 pointer: coarse）全面隱藏鍵盤快捷字母：
