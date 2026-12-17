@@ -10,7 +10,7 @@
 <link rel="icon" href="data:," />
 <title>單人 MOBA 原型</title>
 <script>
-/* 任務三十九：CSS 載入前先依邏輯舞台尺寸（長邊x短邊）掛版面 class，
+/* 任務四十：CSS 載入前先依邏輯舞台尺寸（長邊x短邊）掛版面 class，
    與 ui.js layoutModeFor 同一邏輯：短邊<=500 一律 layout-phone（觸控裝置
    直持旋轉/原生橫向、內嵌上下列使長邊縮至 600-760 皆不誤落平板桌面）；
    手機 HUD 以短邊 390 為基準，短邊<390 依 shortEdge/390 等比微縮（下限 0.85）。 */
@@ -28,7 +28,7 @@
     String(mode === "phone" ? Math.max(0.85, Math.min(1, vh / 390)) : 1));
 })();
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=39" />
+<link rel="stylesheet" href="assets/css/style.css?v=40" />
 </head>
 <body>
 <div id="stage">
@@ -54,8 +54,8 @@
 <button id="scoreChip" aria-expanded="false" aria-label="比分，點按查看雙方等級與出裝">
   <span id="scoreBlue">0</span><span class="sc-sep">:</span><span id="scoreRed">0</span><span class="sc-sep">｜</span><span id="gameTime">00:00</span><span class="sc-caret">▾</span>
 </button>
-<!-- 任務三十九：比分旁極小淡字版本標記（不佔點擊），真機截圖確認非舊快取 -->
-<span id="versionTag" aria-hidden="true">v39</span>
+<!-- 任務四十：比分旁極小淡字版本標記（不佔點擊），真機截圖確認非舊快取 -->
+<span id="versionTag" aria-hidden="true">v40</span>
 <!-- 任務二十五：三鍵上方狀態圖示列（pointer-events none） -->
 <div id="statusBar" aria-label="增益與減益狀態"></div>
 
@@ -329,12 +329,12 @@
 </div>
 
 </div><!-- /#stage -->
-<script src="assets/js/config.js?v=39"></script>
-<script src="assets/js/data.js?v=39"></script>
-<script src="assets/js/state.js?v=39"></script>
-<script src="assets/js/combat.js?v=39"></script>
-<script src="assets/js/ai.js?v=39"></script>
-<script src="assets/js/render.js?v=39"></script>
-<script src="assets/js/ui.js?v=39"></script>
+<script src="assets/js/config.js?v=40"></script>
+<script src="assets/js/data.js?v=40"></script>
+<script src="assets/js/state.js?v=40"></script>
+<script src="assets/js/combat.js?v=40"></script>
+<script src="assets/js/ai.js?v=40"></script>
+<script src="assets/js/render.js?v=40"></script>
+<script src="assets/js/ui.js?v=40"></script>
 </body>
 </html>
