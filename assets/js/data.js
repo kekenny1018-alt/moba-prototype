@@ -57,9 +57,10 @@ var REC_ORDER = {
   kong: ["crystal", "steelboots", "sword", "armor", "cloak", "axe", "unyielding", "ring", "thunder", "reaper"],
   peach: ["mageboots", "tome", "healbadge", "frost", "soulorb", "wand"],   // 任務二十六碧姬公主推薦裝
   samus: ["mageboots", "tome", "voidstaff", "frost", "soulorb", "wand"],   // 任務二十八薩姆斯推薦裝
-  fox: ["boots", "crit", "axe", "ring", "thunder", "sword"]   // 任務三十二火狐推薦裝
+  fox: ["boots", "crit", "axe", "ring", "thunder", "sword"],   // 任務三十二火狐推薦裝
+  sheik: ["boots", "axe", "sword", "ring", "thunder", "reaper"]   // 任務三十三希克推薦裝
 };
-/* ---------- 角色與技能定義（9 隻：射手 / 鬥士 / 法師 / 坦克輔助 / 刺客 / 森喜鋼 / 碧姬公主 / 薩姆斯 / 火狐） ---------- */
+/* ---------- 角色與技能定義（10 隻：射手 / 鬥士 / 法師 / 坦克輔助 / 刺客 / 森喜鋼 / 碧姬公主 / 薩姆斯 / 火狐 / 希克） ---------- */
 var ARCHETYPES = {
   ranged: {
     // 任務九重設計：純普攻核心（高攻速、普攻強化、走位拉打；技能全服務普攻）
@@ -208,7 +209,7 @@ var ARCHETYPES = {
   },
   fox: {
     // 任務三十二第九英雄：射手（烈焰橘 #fb923c／星際青 #38bdf8）；
-    // Q 三連普攻、W 幻影突進、E 反射罩、R 編隊矩形掃射，普攻為物理雷射
+    // Q 三連普攻、W 幻影突進、E 反射罩、R 三波推進轟炸（任務三十三移除戰機），普攻為物理雷射
     id: "fox", role: "射手", blueName: "蒼藍火狐", redName: "緋紅火狐", icon: "🦊",
     hp: 650, hpGrowth: 78, mp: 260, mpGrowth: 24, ad: 60, adGrowth: 8.8, ap: 0, apGrowth: 0,
     atkSpd: 1.08, speed: 250, range: 195, armor: 0.06, mr: 0.06, dashDist: 185, basicType: "phys",
@@ -220,8 +221,26 @@ var ARCHETYPES = {
            desc: "朝指定方向極速幻影突進 185（約 0.09 秒，留下青藍殘影），受世界邊界與建築碰撞阻擋；路徑上碰觸到的非建築、非飛行敵方單位受到 55 + 0.55 攻擊力物理傷害（隨技能等級提升，每位敵人單次突進只結算一次）。" },
       e: { name: "反射罩", icon: "🛡️", cd: 10.5, mana: 40, aim: "self", aimRadius: 90,
            desc: "展開旋轉六角反射罩 2.5 秒，立即獲得 70 + 0.70 攻擊力護盾（隨技能等級提升）；持續期間移速 +25%、攻速 +30%。" },
-      r: { name: "阿爾溫號低空掃射", icon: "✈️", cd: 50.0, mana: 100, aim: "line", aimLength: 460, aimWidth: 120,
-           desc: "朝指定方向長 460、寬 120 的矩形走廊召喚 3 架星際戰機低空掃射 1.4 秒，期間可自由移動與普攻；每 0.28 秒共 5 波，對走廊內敵方單位造成 42 + 0.34 攻擊力物理傷害（隨技能等級提升；5 波全吃約 210 + 1.70 攻擊力）並緩速 30%（1.2 秒）。" }
+      r: { name: "阿爾溫號三波轟炸", icon: "💥", cd: 50.0, mana: 100, aim: "line", aimLength: 460, aimWidth: 120,
+           desc: "朝指定方向長 460、寬 120 的矩形區域在 3 秒內由近到遠三波轟炸（無戰機本體）：第 1 波 0.2 秒炸近端 0–170、第 2 波 1.2 秒炸中段 145–315、第 3 波 2.2 秒炸遠端 290–460（每段長 170、寬 120、微幅重疊），每波對該段內敵方單位造成 70 + 0.57 攻擊力物理傷害（隨技能等級提升；3 波全吃約 210 + 1.71 攻擊力）並緩速 30%（1.2 秒）；每波轟炸前顯示該段預警框與落彈軌跡，期間可自由移動與普攻。" }
+    }
+  },
+  sheik: {
+    // 任務三十三第十英雄：刺客/打野（暗影紫 #a855f7／翠青 #2dd4bf）；
+    // Q 飛針疊印、W 瞬身踢引爆、E 煙霧隱匿、R 影舞瞬殺，普攻近戰影刃（range 115）
+    id: "sheik", role: "刺客", blueName: "蒼藍希克", redName: "緋紅希克", icon: "🥷",
+    hp: 675, hpGrowth: 82, mp: 280, mpGrowth: 26, ad: 64, adGrowth: 9.2, ap: 20, apGrowth: 3.0,
+    atkSpd: 1.12, speed: 256, range: 115, armor: 0.08, mr: 0.07, dashDist: 190, basicType: "phys",
+    passive: { name: "影針印記", icon: "🥷", desc: "Q 飛針命中敵方單位（英雄/小兵/野怪）疊加 1 層影針印記（上限 4 層、持續 4.5 秒、命中刷新；單次 Q 對同一目標最多疊 2 層）。普攻、W 或 R 命中帶印記的敵方單位時引爆全部層數：每層造成 22 + 0.24 攻擊力額外魔法傷害（隨 Q 等級提升）；4 層滿印引爆另附目標已損失生命 12% 真實傷害（對非英雄上限 220、對英雄完整生效）。引爆後移速 +25%（持續 1.5 秒）。死亡時印記重置。" },
+    skills: {
+      q: { name: "飛針連射", icon: "🪡", cd: 4.0, mana: 25, aim: "line", aimLength: 420,
+           desc: "朝指定方向間隔 0.06 秒連射 3 枚飛針（微扇角、最遠 420），施放期間可自由移動並接後續技能/普攻；每針造成 24 + 0.28 攻擊力物理傷害（隨技能等級提升；3 針全中約 72 + 0.84 攻擊力），命中敵方單位疊加 1 層影針印記（單次 Q 對同一目標最多疊 2 層）。" },
+      w: { name: "瞬身踢", icon: "🦶", cd: 7.5, mana: 40, aim: "line", aimLength: 190,
+           desc: "朝指定方向高速瞬身突進 190（約 0.11 秒，受世界邊界與建築碰撞阻擋）；路徑與終點碰觸到的敵方單位受到 75 + 0.78 攻擊力物理傷害（隨技能等級提升，每位敵人單次突進只結算一次），並引爆其身上的影針印記。" },
+      e: { name: "煙霧隱匿", icon: "🌫️", cd: 11.0, mana: 45, aim: "self", aimRadius: 150,
+           desc: "在當前位置生成半徑 150 的暗影煙霧區，持續 3 秒；希克處於煙霧內時移速 +22%、受到的傷害減免 25%（真實傷害與泉水雷射除外），方便打完一套進煙霧拉扯等冷卻。" },
+      r: { name: "影舞瞬殺", icon: "⚔️", cd: 48.0, mana: 95, aim: "line", aimLength: 260,
+           desc: "朝指定方向高速突刺最遠 260（優先衝向範圍內敵方英雄，其次其他敵方單位；受建築碰撞阻擋），在 0.32 秒內發動 3 次疾風斬擊，每斬造成 68 + 0.65 攻擊力物理傷害（隨技能等級提升；3 斬合計約 204 + 1.95 攻擊力），最後一斬引爆目標身上的影針印記。" }
     }
   }
 };
@@ -232,9 +251,10 @@ var AI_SKILL_ORDER = {
   assassin: ["r", "q", "e", "w"], kong: ["r", "q", "e", "w"],
   peach: ["r", "q", "w", "e"],   // 任務二十六碧姬 AI 點技順序
   samus: ["r", "q", "e", "w"],   // 任務二十八薩姆斯 AI 點技順序
-  fox: ["r", "q", "e", "w"]   // 任務三十二火狐 AI 點技順序
+  fox: ["r", "q", "e", "w"],   // 任務三十二火狐 AI 點技順序
+  sheik: ["r", "q", "w", "e"]   // 任務三十三希克 AI 點技順序
 };
-function isMeleeLike(h) { return h.archetype === "melee" || h.archetype === "tank" || h.archetype === "assassin" || h.archetype === "kong"; }
+function isMeleeLike(h) { return h.archetype === "melee" || h.archetype === "tank" || h.archetype === "assassin" || h.archetype === "kong" || h.archetype === "sheik"; }   // 任務三十三希克近戰影刃（range 115）
 function isRangedLike(h) { return h.archetype === "ranged" || h.archetype === "mage" || h.archetype === "peach" || h.archetype === "samus" || h.archetype === "fox"; }
 
 /* Gemini 任務三再改版：技能小字標籤查詢表（獨立於 ARCHETYPES，
@@ -248,5 +268,6 @@ var SKILL_TAGS = {
   kong: { q: "蓄力", w: "位移", e: "暈眩", r: "支援" },
   peach: { q: "治療", w: "控制", e: "護盾", r: "控制" },   // 任務二十六碧姬公主
   samus: { q: "蓄能", w: "位移", e: "追蹤", r: "雷射" },   // 任務二十八薩姆斯
-  fox: { q: "三連", w: "幻影", e: "護盾", r: "掃射" }   // 任務三十二火狐
+  fox: { q: "三連", w: "幻影", e: "護盾", r: "轟炸" },   // 任務三十二火狐；任務三十三 R 改三波轟炸
+  sheik: { q: "疊印", w: "引爆", e: "煙霧", r: "斬殺" }   // 任務三十三希克
 };

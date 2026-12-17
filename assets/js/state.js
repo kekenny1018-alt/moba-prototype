@@ -224,6 +224,10 @@ function makeHero(team, archetype, x, y, isPlayer) {
     foxTripleShots: 0, foxTripleTimer: 0, foxTripleActive: false,
     foxTripleTarget: null, foxTripleAngle: null, foxTripleRankMul: 1,
     foxDash: null, foxShieldUntil: 0, foxSquadron: null,
+    // 任務三十三希克：影針印記表（目標 uid -> {stacks,until,target}，上限 4/4.5s）、
+    // Q 連射佇列、W/R 突進狀態（死亡/復活重置；煙霧區存 G.aoes kind sheikSmoke）
+    sheikMarks: {}, sheikQShots: 0, sheikQTimer: 0, sheikQAngle: 0,
+    sheikQRm: 1, sheikQAd: 0, sheikQCounts: null, sheikDash: null, sheikRush: null,
     sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     alive: true, respawn: 0, flash: 0,
@@ -264,7 +268,13 @@ function heroStats(h) {
       ((typeof G !== "undefined" && G && G.time < (h.speedBuffUntil || 0)) ? (h.speedBuffFactor || 0) : 0) +
       // 任務三十二火狐 E 反射罩：2.5 秒內移速 +25%（與被動加速 speedBuff 疊加）
       ((h.archetype === "fox" && typeof G !== "undefined" && G &&
-        G.time < (h.foxShieldUntil || 0)) ? 0.25 : 0)) +
+        G.time < (h.foxShieldUntil || 0)) ? 0.25 : 0) +
+      // 任務三十三希克 E 煙霧：自身煙霧區（G.aoes sheikSmoke）內移速 +22%
+      ((h.archetype === "sheik" && typeof G !== "undefined" && G && G.aoes &&
+        G.aoes.some(function (a) {
+          return a.kind === "sheikSmoke" && a.source === h &&
+            distXY(h.x, h.y, a.x, a.y) <= a.r;
+        })) ? 0.22 : 0)) +
       (h.bonusSpeedFlat || 0)) *
       ((h.archetype === "kong" && h.kongChargingQ) ? 0.30 :
        ((h.archetype === "samus" && h.samusChargingQ)
@@ -318,6 +328,10 @@ function resetPassiveState(h) {
   h.foxTripleTarget = null; h.foxTripleAngle = null; h.foxTripleRankMul = 1;
   h.foxDash = null; h.foxShieldUntil = 0; h.foxSquadron = null;
   if (h.archetype === "fox") h.dashTime = 0;
+  // 任務三十三：死亡/復活重置希克印記與全部技能暫態（連射/突進/影舞不跨死亡）
+  h.sheikMarks = {}; h.sheikQShots = 0; h.sheikQTimer = 0;
+  h.sheikQCounts = null; h.sheikDash = null; h.sheikRush = null;
+  if (h.archetype === "sheik") h.dashTime = 0;
 }
 function makeStructure(team, kind, s, order) {   // 任務十四：以沿線距離 s 生成（d=0）；任務三十碰撞 st.r 塔 40->30、主堡 52->38（視覺底座 render 維持原尺寸）
   // 任務二十一血量上調：外塔 1850->2683、內塔 2000->2900（+45%）、

@@ -123,7 +123,7 @@ function foxFireTripleShot(h) {
     h.atkAnimAngle = h.facing;
     G.projectiles.push({ kind: "basic", team: h.team, source: h, target: target,
       x: h.x + Math.cos(h.facing) * 24, y: h.y - 12 + Math.sin(h.facing) * 24,
-      speed: 920, dmg: dmg, radius: crit ? 7 : 5.5, life: 1.6,
+      speed: 920, dmg: dmg, radius: crit ? 7 : 5.5, life: 1.6, angle: h.facing,
       color: "#fb923c", lifesteal: true, crit: crit, dmgType: "phys",
       onHitDmg: 0, foxTriple: true, foxLaser: true });
   } else {
@@ -134,7 +134,7 @@ function foxFireTripleShot(h) {
       x: h.x + Math.cos(a) * 24, y: h.y - 12 + Math.sin(a) * 24,
       vx: Math.cos(a) * 920, vy: Math.sin(a) * 920,
       ox: h.x, oy: h.y, maxRange: s.range,
-      dmg: dmg, radius: crit ? 7 : 5.5, life: s.range / 920 + 0.08,
+      dmg: dmg, radius: crit ? 7 : 5.5, life: s.range / 920 + 0.08, angle: a,
       color: "#fb923c", lifesteal: true, crit: crit, dmgType: "phys",
       onHitDmg: 0, foxTriple: true, foxLaser: true });
   }
@@ -144,6 +144,101 @@ function foxFireTripleShot(h) {
   if (h.foxTripleShots <= 0) {
     h.foxTripleActive = false; h.foxTripleTarget = null; h.foxTripleTimer = 0;
   }
+  return true;
+}
+
+/* 任務三十三希克被動影針印記：sheikMarks 以目標 uid 記錄
+   {stacks, until, target}（上限 4 層、持續 4.5s、Q 命中刷新）；
+   單次 Q 對同一目標最多疊 2 層（castCounts 由同次 Q 三針共用）。
+   普攻/W/R 命中帶印記者引爆：消耗 n 層造成 n*(22+0.24ad)*Q等級倍率
+   額外魔法傷害，n>=4 另附已損生命 12% 真傷（非英雄上限 220、
+   英雄完整；已損以引爆前血量計算），引爆後移速 +25%/1.5s。
+   目標死亡由 killUnit 清除、希克死亡由 resetPassiveState 清空。 */
+var sheikUidSeq = 0;
+function sheikUidOf(u) {
+  if (!u._sheikUid) u._sheikUid = ++sheikUidSeq;
+  return u._sheikUid;
+}
+function sheikMarkOf(h, target) {
+  if (!h || h.archetype !== "sheik" || !h.sheikMarks || !target) return null;
+  var m = h.sheikMarks[sheikUidOf(target)];
+  if (!m || !target.alive || G.time >= m.until) return null;
+  return m;
+}
+function sheikMarkStacks(h, target) {
+  var m = sheikMarkOf(h, target);
+  return m ? m.stacks : 0;
+}
+function sheikAddMark(h, target, castCounts) {
+  if (!h || h.archetype !== "sheik" || !h.alive || !target || !target.alive ||
+      target.team === h.team || target.kind === "tower" || target.kind === "nexus")
+    return 0;
+  if (!h.sheikMarks) h.sheikMarks = {};
+  var uid = sheikUidOf(target);
+  var m = h.sheikMarks[uid];
+  if (!m || G.time >= m.until) m = h.sheikMarks[uid] = { stacks: 0, until: 0, target: target };
+  m.target = target;
+  m.until = G.time + 4.5;   // 命中刷新持續時間（疊層上限另行把關）
+  if (castCounts && (castCounts[uid] || 0) >= 2) return m.stacks;   // 單次 Q 同目標最多疊 2
+  if (castCounts) castCounts[uid] = (castCounts[uid] || 0) + 1;
+  m.stacks = Math.min(4, m.stacks + 1);
+  addParticles(target.x, target.y - 16, m.stacks >= 4 ? 14 : 8,
+    m.stacks >= 4 ? "#f59e0b" : "#a855f7", 150, 0.4, 4);
+  addParticles(target.x, target.y - 16, 5, "#2dd4bf", 110, 0.35, 3.5);
+  return m.stacks;
+}
+function sheikDetonate(h, target) {
+  var m = sheikMarkOf(h, target);
+  if (!m || m.stacks <= 0) return 0;
+  var n = m.stacks;
+  delete h.sheikMarks[sheikUidOf(target)];
+  var missing = Math.max(0, target.maxHp - target.hp);   // 引爆前已損生命
+  var dmg = n * (22 + 0.24 * heroStats(h).ad) * skillRankMul(h, "q");
+  damage(target, dmg, h, { skill: true, dmgType: "magic", onHit: true });
+  if (n >= 4 && target.alive) {
+    var trueDmg = missing * 0.12;
+    if (target.kind !== "hero") trueDmg = Math.min(220, trueDmg);
+    if (trueDmg > 0)
+      damage(target, trueDmg, h, { dmgType: "true", onHit: true });
+  }
+  h.speedBuffFactor = Math.max(
+    G.time < (h.speedBuffUntil || 0) ? (h.speedBuffFactor || 0) : 0, 0.25);
+  h.speedBuffUntil = G.time + 1.5;
+  addParticles(target.x, target.y - 14, n >= 4 ? 26 : 16,
+    n >= 4 ? "#f59e0b" : "#a855f7", 230, 0.5, 5);
+  addParticles(target.x, target.y - 14, 10, "#2dd4bf", 170, 0.45, 4);
+  if (h.isPlayer)
+    addText(target.x, target.y, "🥷 影針引爆 x" + n, n >= 4 ? "#fbbf24" : "#d8b4fe", true);
+  return n;
+}
+/* 任務三十三希克 E 煙霧判定：自身煙霧區（G.aoes sheikSmoke、半徑 150、
+   持續 3s）內移速 +22%（heroStats）與減傷 25%（damage，非真傷/非泉水） */
+function sheikSmokeZone(h) {
+  if (!h || h.archetype !== "sheik" || !G || !G.aoes) return null;
+  for (var i = 0; i < G.aoes.length; i++) {
+    var a = G.aoes[i];
+    if (a.kind === "sheikSmoke" && a.source === h &&
+        distXY(h.x, h.y, a.x, a.y) <= a.r) return a;
+  }
+  return null;
+}
+function sheikInSmoke(h) { return !!sheikSmokeZone(h); }
+/* 任務三十三希克 Q 飛針：castSkill 立即射第 1 針、其餘 2 針由
+   updateHeroCommon 每 0.06s 補射（微扇角 -0.045/0/+0.045 rad）；
+   每針 (24+0.28ad)*Q等級倍率物理（施放時鎖定 ad/rm），命中第一個
+   敵方單位疊印記（updateProjectiles sheikNeedle 分支結算）。 */
+function sheikFireNeedle(h, angle, rm, ad, castCounts) {
+  if (!h || h.archetype !== "sheik" || !h.alive || !G) return false;
+  h.facing = angle; h.atkAnimAngle = angle;
+  G.projectiles.push({ kind: "sheikNeedle", team: h.team, source: h, target: null,
+    x: h.x + Math.cos(angle) * 24, y: h.y - 12 + Math.sin(angle) * 24,
+    vx: Math.cos(angle) * 950, vy: Math.sin(angle) * 950, angle: angle,
+    dmg: (24 + 0.28 * ad) * rm, radius: 9, life: 420 / 950,
+    color: "#a855f7", castCounts: castCounts,
+    skill: true, dmgType: "phys" });
+  addParticles(h.x + Math.cos(angle) * 30, h.y - 12 + Math.sin(angle) * 30,
+    5, "#2dd4bf", 140, 0.3, 3.5);
+  if (h.isPlayer) beep(1320, 0.05, "triangle", 0.02, 880);
   return true;
 }
 /* 任務二十八薩姆斯 R 雷射中斷（暈眩/擊退/睡眠/死亡/瞬移；普通傷害不中斷） */
@@ -331,6 +426,7 @@ function castFlicker(h, dirAngle) {
   interruptSamusBeam(h);      // 任務二十八：瞬移中斷薩姆斯 R 雷射
   h.peachDash = null;         // 瞬移取消碧姬 W 衝刺（不引爆）
   h.foxDash = null;           // 任務三十二：瞬移取消火狐 W 幻影突進
+  h.sheikDash = null;         // 任務三十三：瞬移取消希克 W/R 突進移動（R 斬擊計時保留）
   if (!h.utilCdTotals) h.utilCdTotals = { heal: RECOVERY_CD, flicker: FLICKER_CD };
   h.utilCdTotals.flicker = FLICKER_CD * utilCdMul(h);
   h.utilCds.flicker = h.utilCdTotals.flicker;
@@ -395,6 +491,8 @@ function damage(target, amount, source, opts) {
       red -= type === "magic" ? ss.magicPen : ss.armorPen;
     }
     dealt *= 1 - Math.max(0, red);
+    // 任務三十三希克煙霧隱匿：煙霧內減傷 25%（真實傷害/泉水雷射除外）
+    if (type !== "true" && !opts.fountain && sheikInSmoke(target)) dealt *= 0.75;
   } else if (target.kind === "monster") {
     dealt *= 1 - (type === "magic" ? 0.05 : 0.12);
   }
@@ -525,6 +623,11 @@ function damage(target, amount, source, opts) {
   // 任務三十二火狐被動：普攻（含 Q 三連每一發）命中敵方單位觸發光速連攜
   // （護盾全吸收亦算命中；onHit 附傷不重複觸發，內建冷卻/視窗在 helper 把關）
   if (opts.basic && !opts.onHit) foxBasicHitPassive(source, target);
+  // 任務三十三希克被動：普攻命中帶印記敵方單位引爆（建築無印記自動跳過；
+  // 主傷害擊殺目標時印記已由 killUnit 清除，不引爆）
+  if (opts.basic && !opts.onHit && source && source.kind === "hero" &&
+      source.archetype === "sheik" && target.alive && target.team !== source.team)
+    sheikDetonate(source, target);
   /* 任務二十八薩姆斯強化普攻：命中敵方單位（英雄/小兵/野怪/建築）消耗，
      附加 20+0.25ap 魔法傷害（onHit 防遞迴）；非建築目標縮短 Q 冷卻 0.8s，
      建築不減。主傷害已結算（護盾全吸收亦算命中），目標被主傷害擊殺仍消耗。 */
@@ -553,6 +656,10 @@ function damage(target, amount, source, opts) {
 function killUnit(target, source, opts) {
   if (!target.alive) return;
   target.hp = 0; target.alive = false;
+  // 任務三十三：目標死亡清除其身上的影針印記（雙方希克皆清）
+  if (target._sheikUid) G.heroes.forEach(function (hh) {
+    if (hh.sheikMarks) delete hh.sheikMarks[target._sheikUid];
+  });
   if (target.kind === "minion" || target.kind === "monster") {
     target.sleepUntil = 0; target.poisonUntil = 0; target.poisonDps = 0;
     target.shield = 0; target.toadShieldUntil = 0; target.toadOwner = null; target.toadDps = 0;
@@ -1077,7 +1184,7 @@ function basicAttack(h, aimAngle) {
     G.projectiles.push({ kind: "basic", team: h.team, source: h, target: target2,
       x: h.x + Math.cos(h.facing) * 22, y: h.y - 12 + Math.sin(h.facing) * 22,
       speed: h.archetype === "mage" ? 600 : (h.archetype === "fox" ? 920 : 680),
-      dmg: dmg, radius: crit ? 9 : 7, life: 1.6,
+      dmg: dmg, radius: crit ? 9 : 7, life: 1.6, angle: h.facing,
       color: projColor, lifesteal: true, crit: crit, dmgType: arch.basicType,
       onHitDmg: onHitDmg, foxLaser: h.archetype === "fox" });
   } else {
@@ -1088,7 +1195,7 @@ function basicAttack(h, aimAngle) {
       x: h.x + Math.cos(a2) * 22, y: h.y - 12 + Math.sin(a2) * 22,
       vx: Math.cos(a2) * projSpeed, vy: Math.sin(a2) * projSpeed,
       ox: h.x, oy: h.y, maxRange: s.range,   // 任務二十一：建築命中以出手點判定 range+st.r
-      dmg: dmg, radius: crit ? 9 : 7, life: s.range / projSpeed + 0.08, color: projColor,
+      dmg: dmg, radius: crit ? 9 : 7, life: s.range / projSpeed + 0.08, angle: a2, color: projColor,
       lifesteal: true, crit: crit, dmgType: arch.basicType, onHitDmg: onHitDmg,
       foxLaser: h.archetype === "fox" });
   }
@@ -1312,6 +1419,16 @@ function castSkill(h, key, aim) {
     addParticles(h.x, h.y - 8, 12, "#38bdf8", 150, 0.4, 4);
     G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: 54, t: 0, dur: 0.4, team: h.team });
     if (h.isPlayer) { sfx("cast"); addText(h.x, h.y, "⚡ 雷射三連", "#fdba74", true); }
+  } else if (key === "q" && arch === "sheik") {
+    // 飛針連射（任務三十三）：立即射第 1 針，其餘 2 針每 0.06s 補射
+    // （updateHeroCommon）；微扇角 -0.045/0/+0.045，可移動接技不卡動作；
+    // castCounts 三針共用把關單次 Q 同目標最多疊 2 層印記
+    h.facing = aim.angle;
+    h.sheikQAngle = aim.angle; h.sheikQRm = rm; h.sheikQAd = s.ad;
+    h.sheikQCounts = {};
+    h.sheikQShots = 2; h.sheikQTimer = 0.06;
+    sheikFireNeedle(h, aim.angle - 0.045, rm, s.ad, h.sheikQCounts);
+    if (h.isPlayer) sfx("cast");
   } else if (key === "q" && arch === "ranged") {
     // 疾射連弩（任務九）：3.5s 攻速隨 Q 等級 +15%~+39%（heroStats 讀 rapidUntil）、普攻附傷（basicAttack onHitDmg）
     h.rapidUntil = G.time + 3.5;
@@ -1476,6 +1593,21 @@ function castSkill(h, key, aim) {
     addParticles(h.x, h.y, 18, "#38bdf8", 190, 0.4, 4);
     addParticles(h.x, h.y, 10, "#fb923c", 140, 0.35, 3.5);
     if (h.isPlayer) sfx("dash");
+  } else if (key === "w" && arch === "sheik") {
+    // 瞬身踢（任務三十三）：190px / 0.11 秒突進，updateHeroCommon 小步進
+    // 結算路徑傷害＋引爆印記（每敵一次）、建築阻擋與紫青殘影
+    h.facing = aim.angle;
+    h.dashTime = 0.11;
+    h.dashVx = Math.cos(aim.angle) * (190 / 0.11);
+    h.dashVy = Math.sin(aim.angle) * (190 / 0.11);
+    h.dashHitSet = []; h.dashHitDone = false;
+    h.sheikDash = { kind: "w", angle: aim.angle, rm: rm, ad: s.ad,
+                    traveled: 0, afterimages: 1 };
+    G.aoes.push({ kind: "sheikAfterimage", x: h.x, y: h.y, angle: aim.angle,
+                  t: 0, dur: 0.28, team: h.team });
+    addParticles(h.x, h.y, 16, "#a855f7", 180, 0.4, 4);
+    addParticles(h.x, h.y, 10, "#2dd4bf", 130, 0.35, 3.5);
+    if (h.isPlayer) sfx("dash");
   } else if (key === "w" && arch === "melee") {
     // 震地裂斬（任務九）：70+0.70ad、40% 緩速 1.5s + 標記、自身護盾 45+0.35ad 1.8s
     var R = def.aimRadius;   // 145，讀 ARCHETYPES 與指示器同步
@@ -1576,6 +1708,14 @@ function castSkill(h, key, aim) {
     addParticles(h.x, h.y - 8, 14, "#fb923c", 160, 0.45, 4);
     G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: def.aimRadius, t: 0, dur: 0.45, team: h.team });
     if (h.isPlayer) { sfx("cast"); addText(h.x, h.y, "🛡️ 反射罩", "#7dd3fc", true); }
+  } else if (key === "e" && arch === "sheik") {
+    // 煙霧隱匿（任務三十三）：原地半徑 150 煙霧區 3 秒（G.aoes 結算到期）；
+    // 希克在內移速 +22%（heroStats）＋減傷 25%（damage）
+    G.aoes.push({ kind: "sheikSmoke", x: h.x, y: h.y, r: 150, t: 0, dur: 3.0,
+                  team: h.team, source: h });
+    addParticles(h.x, h.y - 8, 34, "#a855f7", 210, 0.6, 5);
+    addParticles(h.x, h.y - 8, 18, "#2dd4bf", 150, 0.55, 4);
+    if (h.isPlayer) { sfx("cast"); addText(h.x, h.y, "🌫️ 煙霧隱匿", "#d8b4fe", true); }
   } else if (key === "e") {
     // 位移距離（任務九）：遊俠翻滾 135（900*0.15）/ 劍士影襲 155（861*0.18）/ 守護者衝撞 140（824*0.17），與 dashDist 同步
     var a = aim.angle;
@@ -1703,17 +1843,55 @@ function castSkill(h, key, aim) {
     sfx("boom");
     if (h.isPlayer) addText(h.x, h.y, "⚡ 零式雷射（按住 R 拖曳轉向）", "#7dd3fc", true);
   } else if (key === "r" && arch === "fox") {
-    // 阿爾溫號低空掃射（任務三十二）：施放點固定 460x120 矩形走廊，
-    // 3 架戰機掠過 1.4 秒、每 0.28 秒共 5 波（updateHeroCommon 結算）；
-    // 期間不鎖移動/普攻/其他技能
+    // 阿爾溫號三波轟炸（任務三十三重做，移除戰機）：施放點固定 460x120
+    // 矩形，3 秒內三波由近到遠推進（0.2s 炸 0..170、1.2s 炸 145..315、
+    // 2.2s 炸 290..460，updateHeroCommon 結算）；期間不鎖移動/普攻/技能
     h.facing = aim.angle;
-    h.foxSquadron = { t: 0, dur: 1.4, tickT: 0, waves: 0,
+    h.foxSquadron = { t: 0, dur: 3.0, waves: 0,
+      waveTimes: [0.2, 1.2, 2.2],
+      segments: [[0, 170], [145, 315], [290, 460]],
       ox: h.x, oy: h.y, angle: aim.angle, len: 460, halfW: 60,
       rm: rm, ad: s.ad };
     addParticles(h.x, h.y - 10, 34, "#fb923c", 260, 0.6, 5);
     addParticles(h.x, h.y - 10, 18, "#38bdf8", 190, 0.5, 4);
     sfx("boom");
-    if (h.isPlayer) addText(h.x, h.y, "✈️ 阿爾溫號低空掃射", "#fdba74", true);
+    if (h.isPlayer) addText(h.x, h.y, "💥 阿爾溫號三波轟炸", "#fdba74", true);
+  } else if (key === "r" && arch === "sheik") {
+    // 影舞瞬殺（任務三十三）：朝方向突刺最遠 260，優先範圍內敵方英雄
+    // （投影 -20..260、垂直距 <=95 取最近投影），其次其他敵方單位；
+    // 無目標突刺滿 260。0.32 秒內 3 斬（updateHeroCommon sheikRush 結算，
+    // 最後一斬引爆印記）；突進移動受建築阻擋（sheikDash 小步進）
+    h.facing = aim.angle;
+    var rCos = Math.cos(aim.angle), rSin = Math.sin(aim.angle);
+    var rushTarget = null, rushProj = 1e9;
+    [true, false].forEach(function (heroOnly) {
+      if (rushTarget) return;
+      enemyUnitsOf(h.team).forEach(function (u) {
+        if (isKongFlying(u)) return;
+        if (heroOnly !== (u.kind === "hero")) return;
+        var udx = u.x - h.x, udy = u.y - h.y;
+        var proj = udx * rCos + udy * rSin;
+        var perp = Math.abs(-udx * rSin + udy * rCos);
+        if (proj >= -20 && proj <= 260 && perp <= 95 && proj < rushProj) {
+          rushProj = proj; rushTarget = u;
+        }
+      });
+    });
+    var rushDist = rushTarget ? clamp(rushProj - 26, 30, 260) : 260;
+    h.dashTime = Math.max(0.07, rushDist / 1750);
+    h.dashVx = rCos * (rushDist / h.dashTime);
+    h.dashVy = rSin * (rushDist / h.dashTime);
+    h.dashHitSet = []; h.dashHitDone = false;
+    h.sheikDash = { kind: "r", angle: aim.angle, rm: rm, ad: s.ad,
+                    traveled: 0, afterimages: 1 };
+    h.sheikRush = { t: 0, dur: 0.32, slashes: 0, angle: aim.angle,
+                    target: rushTarget, rm: rm, ad: s.ad };
+    G.aoes.push({ kind: "sheikAfterimage", x: h.x, y: h.y, angle: aim.angle,
+                  t: 0, dur: 0.28, team: h.team });
+    addParticles(h.x, h.y - 10, 30, "#a855f7", 260, 0.55, 5);
+    addParticles(h.x, h.y - 10, 16, "#2dd4bf", 190, 0.5, 4);
+    sfx("boom");
+    if (h.isPlayer) addText(h.x, h.y, "⚔️ 影舞瞬殺", "#d8b4fe", true);
   }
   // 任務十一劍士被動連斬劍意：施放任意技能成功後，4s 內下次普攻命中觸發（basicAttack 消耗）
   if (arch === "melee") h.meleePassiveUntil = G.time + 4;
@@ -1861,9 +2039,27 @@ function updateProjectiles(dt) {
           addParticles(tx, ty, p.kind === "tower" ? 10 : 6, p.color, 140, 0.35, 4);
           dead = true;
         } else {
+          p.angle = Math.atan2(ty - p.y, tx - p.x);   // 任務三十三：記錄飛行方向供短光束旋轉
           p.x += (tx - p.x) / d * step; p.y += (ty - p.y) / d * step;
         }
       }
+    } else if (p.kind === "sheikNeedle") {
+      // 任務三十三希克飛針：命中第一個敵方單位（英雄/小兵/野怪，排飛行）
+      // 物理傷害＋疊影針印記（單次 Q 同目標最多 2 層由 castCounts 把關）；
+      // 不打建築，飛滿 420 消失
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      var needleUnits = enemyUnitsOf(p.team);
+      for (var nj = 0; nj < needleUnits.length; nj++) {
+        var nu = needleUnits[nj];
+        if (isKongFlying(nu)) continue;
+        if (distXY(p.x, p.y, nu.x, nu.y - 8) > p.radius + nu.r) continue;
+        damage(nu, p.dmg, p.source, { skill: true, dmgType: "phys" });
+        if (nu.alive) sheikAddMark(p.source, nu, p.castCounts);
+        addParticles(nu.x, nu.y - 10, 9, "#a855f7", 170, 0.35, 4);
+        addParticles(nu.x, nu.y - 10, 5, "#2dd4bf", 120, 0.3, 3.5);
+        dead = true; break;
+      }
+      if (p.x < -30 || p.x > WORLD.w + 30 || p.y < -30 || p.y > WORLD.h + 30) dead = true;
     } else if (p.kind === "peachTurnip") {
       // 任務二十七白蘿蔔穿透小兵：敵我小兵吃 50% 效果不消失（hitIds 防
       // 重複、淡粒子繼續飛）；命中第一個敵方英雄（或中立野怪）100% 消失，
@@ -2274,9 +2470,8 @@ function updateHeroCommon(h, dt) {
     }
   }
   /* 任務三十二火狐狀態機：Q 三連補射（第一發 basicAttack 立即射出，
-     之後每 0.11 秒一發、0.22 秒內共 3 發）與 R 編隊掃射（固定
-     460x120 矩形走廊 1.4 秒，每 0.28 秒共 5 波物理傷＋30% 緩速
-     1.2 秒；期間可移動/普攻，死亡由 resetPassiveState 清除）。 */
+     之後每 0.11 秒一發、0.22 秒內共 3 發）；R 任務三十三改三波推進
+     轟炸（下方）；期間可移動/普攻，死亡由 resetPassiveState 清除。 */
   if (h.archetype === "fox" && h.foxTripleActive && (h.foxTripleShots || 0) > 0) {
     h.foxTripleTimer -= dt;
     var foxGuard = 0;
@@ -2287,37 +2482,107 @@ function updateHeroCommon(h, dt) {
     }
   }
   if (h.archetype === "fox" && h.foxSquadron) {
+    // 任務三十三三波推進轟炸：0.2/1.2/2.2s 依序炸近/中/遠段
+    // （0..170 / 145..315 / 290..460，段長 170 寬 120 微重疊），
+    // 每波 (70+0.57ad)*rm 物理＋30% 緩速 1.2s（3 波全吃 210+1.71ad）；
+    // 預警框/落彈軌跡/爆炸火光由 render 讀 waves/waveTimes/segments 繪製，
+    // 期間可自由移動與普攻（不鎖任何操作），3.0s 後狀態清除
     var squad = h.foxSquadron;
     squad.t += dt;
-    squad.tickT -= dt;
     var squadGuard = 0;
-    while (squad.waves < 5 && squad.tickT <= 0 && squadGuard++ < 6) {
-      squad.tickT += 0.28;
+    while (squad.waves < 3 && squad.t >= squad.waveTimes[squad.waves] &&
+           squadGuard++ < 4) {
+      var seg = squad.segments[squad.waves];
       squad.waves++;
-      var squadDmg = (42 + 0.34 * squad.ad) * squad.rm;
+      var squadDmg = (70 + 0.57 * squad.ad) * squad.rm;
       var sqCos = Math.cos(squad.angle), sqSin = Math.sin(squad.angle);
       enemyUnitsOf(h.team).forEach(function (u) {
         if (isKongFlying(u)) return;
         var sdx = u.x - squad.ox, sdy = u.y - squad.oy;
         var sProj = sdx * sqCos + sdy * sqSin;
         var sPerp = Math.abs(-sdx * sqSin + sdy * sqCos);
-        if (sProj >= 0 && sProj <= squad.len + u.r * 0.5 &&
+        if (sProj >= seg[0] - u.r * 0.5 && sProj <= seg[1] + u.r * 0.5 &&
             sPerp <= squad.halfW + u.r * 0.5) {
           damage(u, squadDmg, h, { skill: true, dmgType: "phys" });
           if (u.alive) applySlow(u, 0.30, 1.2);
-          addParticles(u.x, u.y - 10, 7, "#fb923c", 180, 0.35, 4);
-          addParticles(u.x, u.y - 10, 4, "#38bdf8", 130, 0.3, 3.5);
+          addParticles(u.x, u.y - 10, 12, "#fb923c", 220, 0.45, 5);
+          addParticles(u.x, u.y - 10, 7, "#fde047", 170, 0.4, 4);
         }
       });
-    }
-    if (Math.random() < dt * 20) {
-      var sqD = Math.random() * squad.len;
-      var sqOff = (Math.random() * 2 - 1) * squad.halfW;
-      addParticles(squad.ox + Math.cos(squad.angle) * sqD - Math.sin(squad.angle) * sqOff,
-        squad.oy + Math.sin(squad.angle) * sqD + Math.cos(squad.angle) * sqOff,
-        2, Math.random() < 0.5 ? "#fb923c" : "#38bdf8", 90, 0.3, 3.5);
+      // 爆炸火光：該段矩形閃光 aoe（render 繪製）＋段內火花粒子，無戰機
+      var segCx = squad.ox + sqCos * (seg[0] + seg[1]) / 2;
+      var segCy = squad.oy + sqSin * (seg[0] + seg[1]) / 2;
+      G.aoes.push({ kind: "foxBombBlast", x: squad.ox, y: squad.oy,
+                    angle: squad.angle, seg0: seg[0], seg1: seg[1],
+                    halfW: squad.halfW, t: 0, dur: 0.5, team: h.team });
+      addParticles(segCx, segCy, LOW_FX ? 16 : 34, "#fb923c", 320, 0.6, 6);
+      addParticles(segCx, segCy, LOW_FX ? 8 : 18, "#fde047", 240, 0.5, 5);
+      addParticles(segCx, segCy, LOW_FX ? 5 : 12, "#78716c", 150, 0.7, 6);
+      sfx("boom");
+      if (!reducedMotion && distXY(segCx, segCy, G.player.x, G.player.y) < 760)
+        G.cam.shake = Math.max(G.cam.shake, 6);
     }
     if (squad.t >= squad.dur) h.foxSquadron = null;
+  }
+  /* 任務三十三希克狀態機：Q 連射補針（第 1 針 castSkill 立即射出，
+     之後每 0.06s 一針、微扇角 0/+0.045，可移動接技）、R 影舞 3 斬
+     （0.08/0.19/0.30s，0.32s 內完成，最後一斬引爆印記）、印記到期清理。
+     斬擊目標：R 鎖定目標存活且在 180 內優先，否則最近 150 內敵方單位。 */
+  if (h.archetype === "sheik") {
+    if (h.sheikMarks) {
+      for (var mk in h.sheikMarks) {
+        var mm = h.sheikMarks[mk];
+        if (!mm.target || !mm.target.alive || G.time >= mm.until)
+          delete h.sheikMarks[mk];
+      }
+    }
+    if ((h.sheikQShots || 0) > 0) {
+      h.sheikQTimer -= dt;
+      var needleGuard = 0;
+      while ((h.sheikQShots || 0) > 0 && h.sheikQTimer <= 0 && needleGuard++ < 3) {
+        h.sheikQTimer += 0.06;
+        h.sheikQShots -= 1;
+        var needleOff = h.sheikQShots === 1 ? 0 : 0.045;   // 第 2 針 0、第 3 針 +0.045
+        sheikFireNeedle(h, h.sheikQAngle + needleOff, h.sheikQRm, h.sheikQAd,
+                        h.sheikQCounts);
+      }
+    }
+    if (h.sheikRush) {
+      var rush = h.sheikRush;
+      rush.t += dt;
+      var slashTimes = [0.08, 0.19, 0.30];
+      var slashGuard = 0;
+      while (rush.slashes < 3 && rush.t >= slashTimes[rush.slashes] &&
+             slashGuard++ < 4) {
+        rush.slashes++;
+        var slashTarget = null;
+        if (rush.target && rush.target.alive && dist(h, rush.target) <= 180)
+          slashTarget = rush.target;
+        else {
+          var slashBd = 150;
+          enemyUnitsOf(h.team).forEach(function (u) {
+            if (isKongFlying(u)) return;
+            var ud = dist(h, u);
+            if (ud < slashBd) { slashBd = ud; slashTarget = u; }
+          });
+        }
+        var slashAng = slashTarget ? safeAngleTo(h, slashTarget, rush.angle)
+                                   : rush.angle;
+        h.facing = slashAng; h.atkAnim = 0.22; h.atkAnimAngle = slashAng;
+        G.aoes.push({ kind: "sheikSlash", x: h.x, y: h.y, angle: slashAng,
+                      final: rush.slashes >= 3, t: 0, dur: 0.24, team: h.team });
+        if (slashTarget) {
+          damage(slashTarget, (68 + 0.65 * rush.ad) * rush.rm, h,
+            { skill: true, dmgType: "phys" });
+          addParticles(slashTarget.x, slashTarget.y - 10, 14, "#a855f7", 220, 0.4, 5);
+          addParticles(slashTarget.x, slashTarget.y - 10, 8, "#2dd4bf", 170, 0.35, 4);
+          if (rush.slashes >= 3 && slashTarget.alive)
+            sheikDetonate(h, slashTarget);   // 最後一斬引爆印記
+        }
+        if (h.isPlayer) beep(980 + rush.slashes * 140, 0.07, "triangle", 0.035, 620);
+      }
+      if (rush.t >= rush.dur && rush.slashes >= 3) h.sheikRush = null;
+    }
   }
   /* 任務十森喜鋼狀態機：Q 蓄力累積（鎖移動由 updatePlayer/updateAI 讀 kongLocked，
      此處累積時間並刷新霸體）、E 前搖結算、R 發射器 cast→fly→落地結算。
@@ -2479,6 +2744,63 @@ function updateHeroCommon(h, dt) {
         h.foxDash = null;
       }
       addParticles(h.x, h.y, 2, "#38bdf8", 50, 0.35, 5);
+    } else if (h.archetype === "sheik" && h.sheikDash) {
+      /* 任務三十三希克瞬身/影舞突進：W 190px/0.11s、R 最遠 260，
+         以 <=8px 小步進移動，撞建築或世界邊界停在碰撞圓外不穿建築；
+         W 路徑/終點敵人 (75+0.78ad)*rm 物理＋引爆印記（每敵一次），
+         R 僅移動（斬擊由 sheikRush 計時結算）；沿途共 3 道紫青殘影。 */
+      var sheikDash = h.sheikDash;
+      var sheikStepTotal = Math.sqrt(h.dashVx * h.dashVx + h.dashVy * h.dashVy) * dashDt;
+      var sheikSteps = Math.max(1, Math.ceil(sheikStepTotal / 8));
+      var sheikBlocked = false;
+      for (var ssi = 0; ssi < sheikSteps && !sheikBlocked; ssi++) {
+        var sheikPrevX = h.x, sheikPrevY = h.y;
+        h.x += h.dashVx * dashDt / sheikSteps;
+        h.y += h.dashVy * dashDt / sheikSteps;
+        var sheikClampedX = clamp(h.x, 46, WORLD.w - 46);
+        var sheikClampedY = clamp(h.y, 60, WORLD.h - 60);
+        if (sheikClampedX !== h.x || sheikClampedY !== h.y) {
+          h.x = sheikClampedX; h.y = sheikClampedY; sheikBlocked = true;
+        }
+        for (var sst = 0; sst < G.structures.length; sst++) {
+          var sStruct = G.structures[sst];
+          if (!sStruct.alive) continue;
+          var sDist = dist(h, sStruct), sMin = sStruct.r + h.r - 6;
+          if (sDist < sMin) {
+            if (sDist > 0.01) {
+              h.x = sStruct.x + (h.x - sStruct.x) / sDist * sMin;
+              h.y = sStruct.y + (h.y - sStruct.y) / sDist * sMin;
+            } else {
+              h.x = sheikPrevX; h.y = sheikPrevY;
+            }
+            sheikBlocked = true;
+            break;
+          }
+        }
+        sheikDash.traveled += distXY(sheikPrevX, sheikPrevY, h.x, h.y);
+        while (sheikDash.afterimages < 3 &&
+               sheikDash.traveled >= sheikDash.afterimages * 70) {
+          G.aoes.push({ kind: "sheikAfterimage", x: h.x, y: h.y,
+                        angle: sheikDash.angle, t: 0, dur: 0.28, team: h.team });
+          sheikDash.afterimages++;
+        }
+        if (sheikDash.kind === "w") {
+          enemyUnitsOf(h.team).forEach(function (u) {
+            if (isKongFlying(u) || h.dashHitSet.indexOf(u) >= 0) return;
+            if (dist(h, u) <= 40 + u.r * 0.5) {
+              h.dashHitSet.push(u);
+              damage(u, (75 + 0.78 * sheikDash.ad) * sheikDash.rm, h,
+                { skill: true, dmgType: "phys" });
+              addParticles(u.x, u.y - 10, 12, "#a855f7", 200, 0.4, 4.5);
+              addParticles(u.x, u.y - 10, 7, "#2dd4bf", 150, 0.35, 4);
+              if (u.alive) sheikDetonate(h, u);
+            }
+          });
+        }
+      }
+      if (sheikBlocked) h.dashTime = 0;
+      if (h.dashTime <= 0) h.sheikDash = null;
+      addParticles(h.x, h.y, 2, "#a855f7", 50, 0.35, 5);
     } else {
       h.x += h.dashVx * dashDt; h.y += h.dashVy * dashDt;
       addParticles(h.x, h.y, 2, "#c4b5fd", 40, 0.35, 5);

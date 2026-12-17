@@ -424,6 +424,12 @@ function updateStatusBar() {
         Math.max(p.rapidUntil || 0, p.overloadUntil || 0));
     if ((p.speedBuffUntil || 0) - now > 0.2)
       add(9, "speed", "⚡", "st-cyan", "加速", p.speedBuffUntil || 0);
+    // 任務三十三希克煙霧隱匿：自身煙霧區內顯示剩餘秒數
+    if (p.archetype === "sheik" && typeof sheikSmokeZone === "function") {
+      var smokeZone = sheikSmokeZone(p);
+      if (smokeZone) add(8, "smoke", "🌫️", "st-cyan", "煙霧隱匿",
+                         now + Math.max(0, smokeZone.dur - smokeZone.t));
+    }
     list.sort(function (a, b) { return a.pri - b.pri; });
     list = list.slice(0, 5);
   }
@@ -1234,7 +1240,7 @@ function updateSkillButtons(archId) {
     var hex = document.querySelector('.skill-up-hex[data-up="' + k + '"]');
     if (hex) hex.setAttribute("aria-label", "升級 " + k.toUpperCase() + " 技能 " + d.name);
   });
-  $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "🔮", tank: "🛡️", assassin: "🥷", kong: "🦍", peach: "👑", samus: "🔫", fox: "🦊" }[archId] || "⚔️";
+  $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "🔮", tank: "🛡️", assassin: "🥷", kong: "🦍", peach: "👑", samus: "🔫", fox: "🦊", sheik: "🥷" }[archId] || "⚔️";
 }
 document.querySelectorAll(".heroTab").forEach(function (btn) {
   btn.addEventListener("click", function () {
@@ -1870,6 +1876,10 @@ window.MOBA_DEBUG = {
   // 任務三十二新增（只增不刪）：火狐被動/三連與血條刻度驗證
   foxOpenCombo: foxOpenCombo, foxBasicHitPassive: foxBasicHitPassive,
   foxFireTripleShot: foxFireTripleShot, drawHeroHpTicks: drawHeroHpTicks,
+  // 任務三十三新增（只增不刪）：希克印記/引爆/煙霧/飛針驗證
+  sheikAddMark: sheikAddMark, sheikDetonate: sheikDetonate,
+  sheikMarkStacks: sheikMarkStacks, sheikInSmoke: sheikInSmoke,
+  sheikSmokeZone: sheikSmokeZone, sheikFireNeedle: sheikFireNeedle,
   recallDur: RECALL_DUR, recoveryCd: RECOVERY_CD, flickerCd: FLICKER_CD,
   flickerDist: FLICKER_DIST, blueBuffRespawn: BLUE_BUFF_RESPAWN,
   get selectedAiHeroId() { return selectedAiHeroId; },

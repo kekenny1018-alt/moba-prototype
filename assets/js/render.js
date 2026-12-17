@@ -839,15 +839,18 @@ function drawHero(h, now) {
   var fx = Math.cos(h.facing), fy = Math.sin(h.facing);
   // 披風（刺客深紫暗影，隊伍辨識靠腳下圈與名條）
   ctx.fillStyle = h.archetype === "assassin" ? "#2e1065"
-    : (h.archetype === "kong" ? "#3b2412" : (h.archetype === "peach" ? "#be185d" : (h.archetype === "samus" ? "#7c2d12" : (h.archetype === "fox" ? "#9a3412" : col.dark))));
+    : (h.archetype === "kong" ? "#3b2412" : (h.archetype === "peach" ? "#be185d" : (h.archetype === "samus" ? "#7c2d12" : (h.archetype === "fox" ? "#9a3412" : (h.archetype === "sheik" ? "#4c1d95" : col.dark)))));
   ctx.beginPath();
   ctx.moveTo(-fx * 6 - fy * 15, -fy * 6 + fx * 15 - 4);
   ctx.lineTo(-fx * 34, -fy * 34 + 16);
   ctx.lineTo(-fx * 6 + fy * 15, -fy * 6 - fx * 15 - 4);
   ctx.closePath(); ctx.fill();
   if (h.archetype === "fox") {
-    // 蓬鬆狐尾：橘色尾身＋白尾尖，朝面向反方向擺動
-    var tailSway = Math.sin(now / 260 + h.x) * 5;
+    // 蓬鬆狐尾（任務三十三修抖動）：舊版 sin(now/260 + h.x) 相位隨走路
+    // 座標以約 250 rad/s 狂轉造成超快抖動；改戰局時間低頻正弦
+    // 4.0 rad/s（約 0.64Hz）、擺幅 5px、相位僅依隊伍固定偏移，
+    // 站立/走動/W 殘影/LOW_FX 皆平滑不綁幀率與速度
+    var tailSway = Math.sin(G.time * 4.0 + (h.team === "red" ? 2.1 : 0)) * 5;
     ctx.fillStyle = "#ea580c";
     ctx.beginPath();
     ctx.ellipse(-fx * 30 - fy * tailSway, -fy * 30 + fx * tailSway + 10,
@@ -876,6 +879,9 @@ function drawHero(h, now) {
   } else if (h.archetype === "fox") {
     // 任務三十二火狐：烈焰橘 #fb923c 飛行夾克＋星際青 #38bdf8 描邊
     bodyG.addColorStop(0, "#ffedd5"); bodyG.addColorStop(0.45, "#fb923c"); bodyG.addColorStop(1, "#9a3412");
+  } else if (h.archetype === "sheik") {
+    // 任務三十三希克：暗影紫 #a855f7 忍裝＋翠青 #2dd4bf 描邊
+    bodyG.addColorStop(0, "#e9d5ff"); bodyG.addColorStop(0.45, "#a855f7"); bodyG.addColorStop(1, "#581c87");
   } else {
     bodyG.addColorStop(0, col.light); bodyG.addColorStop(0.45, col.main); bodyG.addColorStop(1, col.dark);
   }
@@ -883,7 +889,8 @@ function drawHero(h, now) {
   ctx.beginPath(); ctx.arc(0, 0, bodyR, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = h.archetype === "peach" ? "#fde047"
     : ((h.archetype === "samus" || h.archetype === "fox") ? "#38bdf8"
-    : ((h.archetype === "assassin" || h.archetype === "kong") ? col.main : "rgba(255,255,255,.75)"));
+    : (h.archetype === "sheik" ? "#2dd4bf"
+    : ((h.archetype === "assassin" || h.archetype === "kong") ? col.main : "rgba(255,255,255,.75)")));
   ctx.lineWidth = 2.5; ctx.stroke();
   if (h.archetype === "mage") {
     // 法袍下襬 + 星紋
@@ -932,6 +939,19 @@ function drawHero(h, now) {
     ctx.shadowBlur = 0;
     ctx.fillStyle = "#fff";
     ctx.beginPath(); ctx.arc(9, 2, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+  if (h.archetype === "sheik") {
+    // 翠青腰帶＋胸前菱形影針徽記
+    ctx.strokeStyle = "#2dd4bf"; ctx.lineWidth = 4.5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-15, 12); ctx.lineTo(15, 12); ctx.stroke();
+    ctx.shadowColor = "#2dd4bf"; ctx.shadowBlur = LOW_FX ? 0 : 10;
+    ctx.fillStyle = "#2dd4bf";
+    ctx.beginPath();
+    ctx.moveTo(0, -6); ctx.lineTo(6, 2); ctx.lineTo(0, 10); ctx.lineTo(-6, 2);
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(0, 2, 2.2, 0, Math.PI * 2); ctx.fill();
   }
   if (h.archetype === "melee" || h.archetype === "tank" || h.archetype === "kong") {
     ctx.fillStyle = h.archetype === "kong" ? "#5b3a1e" : "#c3cedb";
@@ -1025,6 +1045,19 @@ function drawHero(h, now) {
     ctx.fillRect(fx * 3 - 11, -17 + fy * 2, 22, 4);
     ctx.fillStyle = col.main;
     ctx.beginPath(); ctx.arc(fx * 3, -25, 4, 0, Math.PI * 2); ctx.fill();
+  } else if (h.archetype === "sheik") {
+    // 紫色頭巾＋翠青額帶＋白色面罩（僅露眼帶）
+    ctx.fillStyle = "#7e22ce";
+    ctx.beginPath(); ctx.arc(fx * 2, -13 + fy * 2, 13.5, Math.PI * 0.85, Math.PI * 2.15); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(fx * 2 - 13, -14); ctx.lineTo(fx * 2 - 2, -34); ctx.lineTo(fx * 2 + 13, -14);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#2dd4bf";
+    ctx.fillRect(fx * 3 - 11, -18 + fy * 2, 22, 4.5);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(fx * 4 - 9, -8 + fy * 3, 18, 7.5);
+    ctx.fillStyle = col.main;
+    ctx.beginPath(); ctx.arc(fx * 3, -26, 4, 0, Math.PI * 2); ctx.fill();
   } else if (h.archetype === "assassin") {
     // 深紫兜帽 + 面罩
     ctx.fillStyle = "#2e1065";
@@ -1169,6 +1202,40 @@ function drawHero(h, now) {
       ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(gunTipX, gunTipY);
       ctx.lineTo(gunTipX + fx * 24, gunTipY + fy * 24); ctx.stroke();
+    }
+  } else if (h.archetype === "sheik") {
+    // 影刃短刀＋指間飛針：普攻/影舞時主手掃過前方，針尖紫青發光
+    var bladeAng = h.facing - 0.9 + swing * 1.8;
+    if (h.atkAnim <= 0) bladeAng = h.facing + 0.55;
+    var bhx = fy * 15, bhy = -fx * 15 - 2;
+    ctx.strokeStyle = "#4c1d95"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(bhx, bhy);
+    ctx.lineTo(bhx + Math.cos(bladeAng) * 9, bhy + Math.sin(bladeAng) * 9); ctx.stroke();
+    ctx.shadowColor = "#a855f7"; ctx.shadowBlur = LOW_FX ? 0 : 12;
+    ctx.strokeStyle = "#e9d5ff"; ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(bhx + Math.cos(bladeAng) * 8, bhy + Math.sin(bladeAng) * 8);
+    ctx.lineTo(bhx + Math.cos(bladeAng) * 36, bhy + Math.sin(bladeAng) * 36);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#2dd4bf"; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(bhx + Math.cos(bladeAng) * 8, bhy + Math.sin(bladeAng) * 8);
+    ctx.lineTo(bhx + Math.cos(bladeAng) * 36, bhy + Math.sin(bladeAng) * 36);
+    ctx.stroke();
+    // 副手三枚飛針扇
+    for (var ni = -1; ni <= 1; ni++) {
+      var nAng = h.facing - 0.55 + ni * 0.22;
+      ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-fy * 15, fx * 15 - 2);
+      ctx.lineTo(-fy * 15 + Math.cos(nAng) * 20, fx * 15 - 2 + Math.sin(nAng) * 20);
+      ctx.stroke();
+      ctx.fillStyle = "#a855f7";
+      ctx.beginPath();
+      ctx.arc(-fy * 15 + Math.cos(nAng) * 20, fx * 15 - 2 + Math.sin(nAng) * 20,
+        2.6, 0, Math.PI * 2);
+      ctx.fill();
     }
   } else if (h.archetype === "kong") {
     // 任務十：雙拳——蓄力時主拳後拉、普攻時前衝；持強化普攻時主拳金色高亮
@@ -1494,20 +1561,24 @@ function drawAimIndicator(now) {
     ctx.strokeStyle = edge; ctx.lineWidth = 3; ctx.stroke();
   }
   if (p.archetype === "fox" && aiming.key === "r") {
-    // 任務三十二火狐 R：精確 460x120 矩形走廊指示器（不超出結算範圍）
+    // 任務三十三火狐 R 三波轟炸：精確 460x120 矩形＋三段轟炸帶
+    // （0..170 / 145..315 / 290..460）分界與波次標號，不超出結算範圍
     ctx.save();
     ctx.translate(p.x, p.y); ctx.rotate(aim.angle);
     ctx.fillStyle = fill;
     ctx.fillRect(0, -60, 460, 120);
     ctx.strokeStyle = edge; ctx.lineWidth = 3.5;
     ctx.strokeRect(0, -60, 460, 120);
-    ctx.strokeStyle = cancel ? "rgba(255,70,94,.55)" : "rgba(251,146,60,.65)";
-    ctx.lineWidth = 2.5; ctx.setLineDash([14, 10]); ctx.lineDashOffset = -now / 30;
-    [-38, 0, 38].forEach(function (off) {
-      ctx.beginPath(); ctx.moveTo(0, off); ctx.lineTo(460, off); ctx.stroke();
+    ctx.strokeStyle = cancel ? "rgba(255,70,94,.55)" : "rgba(251,146,60,.8)";
+    ctx.lineWidth = 2.5; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -now / 30;
+    [145, 170, 290, 315].forEach(function (bx) {
+      ctx.beginPath(); ctx.moveTo(bx, -60); ctx.lineTo(bx, 60); ctx.stroke();
     });
     ctx.setLineDash([]);
     ctx.fillStyle = edge;
+    ctx.font = "900 22px 'PingFang TC','Microsoft JhengHei',sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("1", 85, 8); ctx.fillText("2", 230, 8); ctx.fillText("3", 375, 8);
     ctx.beginPath();
     ctx.moveTo(414, -22); ctx.lineTo(452, 0); ctx.lineTo(414, 22);
     ctx.closePath(); ctx.fill();
@@ -1729,6 +1800,85 @@ function render(now) {
       ctx.beginPath(); ctx.arc(0, 0, 23, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
       ctx.globalAlpha = 1;
+    } else if (a.kind === "foxBombBlast") {
+      // 任務三十三轟炸爆炸火光：該段矩形橘黃閃光＋白芯邊，0.5s 淡出
+      var blastP = clamp(a.t / a.dur, 0, 1);
+      ctx.save();
+      ctx.translate(a.x, a.y); ctx.rotate(a.angle || 0);
+      ctx.globalAlpha = 0.75 * (1 - blastP);
+      ctx.fillStyle = "#fb923c";
+      ctx.fillRect(a.seg0, -a.halfW, a.seg1 - a.seg0, a.halfW * 2);
+      ctx.globalAlpha = 0.55 * (1 - blastP);
+      ctx.fillStyle = "#fde047";
+      ctx.fillRect(a.seg0 + 14, -a.halfW + 14,
+        (a.seg1 - a.seg0) - 28, a.halfW * 2 - 28);
+      ctx.globalAlpha = 1 - blastP;
+      ctx.strokeStyle = "#fff7ed"; ctx.lineWidth = 4;
+      ctx.strokeRect(a.seg0, -a.halfW, a.seg1 - a.seg0, a.halfW * 2);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    } else if (a.kind === "sheikSmoke") {
+      // 任務三十三希克煙霧：半徑 150 紫青半透明煙圈＋旋轉煙弧，
+      // 最後 0.6s 淡出；LOW_FX 減少煙弧數
+      var smokeP = clamp(a.t / a.dur, 0, 1);
+      var smokeA = smokeP > 0.8 ? (1 - smokeP) / 0.2 : 1;
+      ctx.save(); ctx.globalAlpha = smokeA;
+      ctx.fillStyle = "rgba(88,28,135,.30)";
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(168,85,247,.18)";
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r * 0.72, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(45,212,191,.85)"; ctx.lineWidth = 3.5;
+      ctx.setLineDash([16, 11]); ctx.lineDashOffset = -now / 36;
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      var smokeArcs = LOW_FX ? 4 : 8;
+      for (var sai = 0; sai < smokeArcs; sai++) {
+        var sa0 = now / 640 + sai * Math.PI * 2 / smokeArcs;
+        ctx.strokeStyle = sai % 2 ? "rgba(216,180,254,.55)" : "rgba(45,212,191,.5)";
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.arc(a.x, a.y, a.r * (0.42 + (sai % 3) * 0.2), sa0, sa0 + 1.15);
+        ctx.stroke();
+      }
+      ctx.restore(); ctx.globalAlpha = 1;
+    } else if (a.kind === "sheikAfterimage") {
+      // 任務三十三希克殘影：淡紫半透明剪影（頭巾/身）快速淡出
+      var saiP = clamp(a.t / a.dur, 0, 1);
+      ctx.save();
+      ctx.translate(a.x, a.y - 6); ctx.rotate(a.angle || 0);
+      ctx.globalAlpha = 0.55 * (1 - saiP);
+      ctx.fillStyle = "#c084fc";
+      ctx.beginPath(); ctx.arc(0, 0, 23, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(10, -14, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-2, -24); ctx.lineTo(6, -42); ctx.lineTo(18, -24);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#2dd4bf"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, 0, 23, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore(); ctx.globalAlpha = 1;
+    } else if (a.kind === "sheikSlash") {
+      // 任務三十三影舞刀光：紫青雙弧掃過前方，最後一斬金色加強
+      var slashP = clamp(a.t / a.dur, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = 0.9 * (1 - slashP);
+      ctx.lineCap = "round";
+      ctx.strokeStyle = a.final ? "#f59e0b" : "#a855f7";
+      ctx.lineWidth = a.final ? 9 : 7;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y - 8, 58, a.angle - 1.15 + slashP * 0.7,
+              a.angle + 0.35 + slashP * 0.7);
+      ctx.stroke();
+      ctx.strokeStyle = "#2dd4bf"; ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y - 8, 46, a.angle - 1.0 + slashP * 0.7,
+              a.angle + 0.5 + slashP * 0.7);
+      ctx.stroke();
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y - 8, 64, a.angle - 0.8 + slashP * 0.7,
+              a.angle + 0.2 + slashP * 0.7);
+      ctx.stroke();
+      ctx.restore(); ctx.globalAlpha = 1;
     } else if (a.kind === "ring") {
       var rr = a.r * clamp(a.t / a.dur, 0, 1);
       ctx.strokeStyle = TEAM[a.team].main;
@@ -1768,6 +1918,43 @@ function render(now) {
     if (u.kind === "hero") drawHero(u, now);
     else if (u.kind === "monster") drawMonster(u, now);
     else drawMinion(u, now);
+  });
+  // 任務三十三影針印記：目標頭頂紫青菱形＋層數，4 層紅金斬殺環
+  G.heroes.forEach(function (h) {
+    if (!h.alive || h.archetype !== "sheik" || !h.sheikMarks) return;
+    for (var mk in h.sheikMarks) {
+      var mm = h.sheikMarks[mk], tu = mm.target;
+      if (!tu || !tu.alive || G.time >= mm.until) continue;
+      var full = mm.stacks >= 4;
+      if (full) {
+        ctx.save();
+        ctx.strokeStyle = Math.sin(now / 90) > 0 ? "#ef4444" : "#f59e0b";
+        ctx.lineWidth = 4;
+        ctx.setLineDash([12, 8]); ctx.lineDashOffset = -now / 30;
+        ctx.beginPath();
+        ctx.ellipse(tu.x, tu.y + 20, 42, 15, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      var mx = tu.x, my = tu.y - (tu.kind === "hero" ? 96 : 58);
+      ctx.save();
+      ctx.shadowColor = full ? "#f59e0b" : "#a855f7";
+      ctx.shadowBlur = LOW_FX ? 0 : 12;
+      ctx.fillStyle = full ? "#f59e0b" : "#a855f7";
+      ctx.strokeStyle = "#2dd4bf"; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(mx, my - 13); ctx.lineTo(mx + 10, my);
+      ctx.lineTo(mx, my + 13); ctx.lineTo(mx - 10, my);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 13px 'PingFang TC','Microsoft JhengHei',sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(String(mm.stacks), mx, my + 0.5);
+      ctx.textBaseline = "alphabetic";
+      ctx.restore();
+    }
   });
   // 任務十二泉水雷射光束（粗亮線 + 白色芯）
   (G.fountainBeams || []).forEach(function (b) {
@@ -1819,57 +2006,91 @@ function render(now) {
     ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   });
-  // 任務三十二火狐 R 編隊：460x120 走廊＋3 架三角戰機剪影低空掠過＋掃射線
+  // 任務三十三火狐 R 三波轟炸（無戰機）：460x120 矩形＋已炸段焦痕、
+  // 下一波段預警框（脈動虛線）＋落彈軌跡（斜落火線逼近該段）
   G.heroes.forEach(function (h) {
     if (!h.alive || !h.foxSquadron) return;
     var squad = h.foxSquadron;
-    var sqP = clamp(squad.t / squad.dur, 0, 1);
     ctx.save();
     ctx.translate(squad.ox, squad.oy); ctx.rotate(squad.angle);
-    ctx.fillStyle = h.team === "red" ? "rgba(255,50,70,.14)" : "rgba(251,146,60,.16)";
+    ctx.fillStyle = h.team === "red" ? "rgba(255,50,70,.10)" : "rgba(251,146,60,.12)";
     ctx.fillRect(0, -squad.halfW, squad.len, squad.halfW * 2);
-    ctx.strokeStyle = h.team === "red" ? "rgba(255,70,94,.75)" : "rgba(251,146,60,.8)";
+    ctx.strokeStyle = h.team === "red" ? "rgba(255,70,94,.65)" : "rgba(251,146,60,.7)";
     ctx.lineWidth = 3;
     ctx.strokeRect(0, -squad.halfW, squad.len, squad.halfW * 2);
-    // 已掃射波次的橫向掃線（每波一條，隨進度點亮）
-    for (var wi2 = 0; wi2 < squad.waves; wi2++) {
-      var waveX = squad.len * (wi2 + 0.5) / 5;
-      ctx.strokeStyle = "rgba(56,189,248,.45)"; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(waveX, -squad.halfW); ctx.lineTo(waveX, squad.halfW); ctx.stroke();
+    // 已轟炸段焦痕（深色半透明，隨整體進度保留至結束）
+    for (var bi = 0; bi < squad.waves; bi++) {
+      var bseg = squad.segments[bi];
+      ctx.fillStyle = "rgba(41,37,36,.34)";
+      ctx.fillRect(bseg[0], -squad.halfW, bseg[1] - bseg[0], squad.halfW * 2);
+      ctx.strokeStyle = "rgba(251,146,60,.4)"; ctx.lineWidth = 2;
+      ctx.strokeRect(bseg[0], -squad.halfW, bseg[1] - bseg[0], squad.halfW * 2);
     }
-    [-38, 0, 38].forEach(function (off, idx) {
-      var planeX = -50 + sqP * (squad.len + 110);
-      var planeY = off + Math.sin(now / 130 + idx * 2.1) * 3;
-      // 掃射雷射線：機頭向前下方橘青雙線
-      ctx.strokeStyle = "rgba(251,146,60,.85)"; ctx.lineWidth = 4; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(planeX + 24, planeY);
-      ctx.lineTo(planeX + 92, planeY + (idx - 1) * 10); ctx.stroke();
-      ctx.strokeStyle = "rgba(56,189,248,.9)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(planeX + 24, planeY);
-      ctx.lineTo(planeX + 92, planeY + (idx - 1) * 10); ctx.stroke();
-      // 三角戰機剪影＋青色座艙＋尾焰
-      ctx.fillStyle = "rgba(251,146,60,.55)";
-      ctx.beginPath();
-      ctx.moveTo(planeX - 24, planeY - 5); ctx.lineTo(planeX - 42, planeY);
-      ctx.lineTo(planeX - 24, planeY + 5); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#1e293b";
-      ctx.strokeStyle = "#fb923c"; ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(planeX + 30, planeY);
-      ctx.lineTo(planeX - 14, planeY - 17);
-      ctx.lineTo(planeX - 24, planeY - 5);
-      ctx.lineTo(planeX - 24, planeY + 5);
-      ctx.lineTo(planeX - 14, planeY + 17);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#38bdf8";
-      ctx.beginPath(); ctx.ellipse(planeX + 8, planeY, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.beginPath(); ctx.arc(planeX + 12, planeY - 1.5, 2.4, 0, Math.PI * 2); ctx.fill();
-    });
+    // 下一波預警：該段脈動預警框＋落彈軌跡
+    if (squad.waves < 3) {
+      var nseg = squad.segments[squad.waves];
+      var waveAt = squad.waveTimes[squad.waves];
+      var warnSpan = squad.waves === 0 ? waveAt : 0.9;
+      var warnP = clamp(1 - (waveAt - squad.t) / warnSpan, 0, 1);
+      var pulse = 0.55 + 0.45 * Math.sin(now / 70);
+      ctx.fillStyle = "rgba(239,68,68," + (0.10 + 0.16 * warnP * pulse).toFixed(3) + ")";
+      ctx.fillRect(nseg[0], -squad.halfW, nseg[1] - nseg[0], squad.halfW * 2);
+      ctx.strokeStyle = "rgba(239,68,68," + (0.65 + 0.35 * pulse).toFixed(3) + ")";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([16, 10]); ctx.lineDashOffset = -now / 26;
+      ctx.strokeRect(nseg[0], -squad.halfW, nseg[1] - nseg[0], squad.halfW * 2);
+      ctx.setLineDash([]);
+      // 落彈軌跡：3 枚炸彈斜落逼近該段（進度 warnP 由高空落至段內）
+      var bombCount = LOW_FX ? 2 : 3;
+      for (var bj = 0; bj < bombCount; bj++) {
+        var bx = nseg[0] + (nseg[1] - nseg[0]) * (0.22 + bj * 0.28);
+        var by = (bj - 1) * 34;
+        var drop = (1 - warnP) * 150;
+        var bombX = bx - drop * 0.55, bombY = by - drop;
+        ctx.strokeStyle = "rgba(253,224,71,.85)"; ctx.lineWidth = 3.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(bombX - 34, bombY - 62);
+        ctx.lineTo(bombX, bombY);
+        ctx.stroke();
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#fb923c"; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(bombX, bombY, 13, 7, 1.05, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#fde047";
+        ctx.beginPath(); ctx.arc(bombX + 6, bombY + 8, 3.5, 0, Math.PI * 2); ctx.fill();
+        // 落點標記
+        ctx.strokeStyle = "rgba(239,68,68,.8)"; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(bx, by, 12 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = "#fecaca";
+      ctx.font = "900 20px 'PingFang TC','Microsoft JhengHei',sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("💥 " + (squad.waves + 1), (nseg[0] + nseg[1]) / 2, -squad.halfW - 10);
+    }
     ctx.restore();
   });
   // 投射物
   G.projectiles.forEach(function (p) {
+    if (p.kind === "sheikNeedle") {
+      // 任務三十三飛針：銀紫細長針身＋翠青針尾，依飛行方向旋轉
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0);
+      ctx.shadowColor = "#a855f7"; ctx.shadowBlur = LOW_FX ? 0 : 12;
+      ctx.strokeStyle = "#e9d5ff"; ctx.lineWidth = 3.5; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(16, 0); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "#a855f7"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(10, 0); ctx.stroke();
+      ctx.fillStyle = "#2dd4bf";
+      ctx.beginPath();
+      ctx.moveTo(-16, 0); ctx.lineTo(-24, -6); ctx.lineTo(-21, 0); ctx.lineTo(-24, 6);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(16, 0, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
     if (p.kind === "peachTurnip") {
       // 任務二十六白蘿蔔：白色蘿蔔身＋綠葉，依飛行方向旋轉
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0);
@@ -1974,28 +2195,30 @@ function render(now) {
       return;
     }
     if (p.foxLaser) {
-      // 任務三十二火狐普攻/Q 三連：橘外層＋青核心＋白芯的拉長雷射彈
-      var laserAng = p.target
-        ? safeAngleTo(p, { x: p.target.x, y: p.target.y - 10 }, 0)
-        : Math.atan2(p.vy || 0, p.vx || 1);
-      var laserLen = p.foxTriple ? 38 : 32;
+      // 任務三十三火狐普攻/Q 三連短光束：總長固定 22px（普攻/Q、打英雄/
+      // 小兵/塔/主堡一致，不依距離或建築半徑拉長成棒子），依飛行方向
+      // atan2 旋轉（p.angle 由出手/追蹤移動記錄，缺失時以速度向量推算）
+      var laserAng = (typeof p.angle === "number" && isFinite(p.angle))
+        ? p.angle : Math.atan2(p.vy || 0, p.vx || 1);
+      var laserHalf = 11;   // 總長 22px
+      var lx = Math.cos(laserAng), ly = Math.sin(laserAng);
       ctx.save(); ctx.lineCap = "round";
-      ctx.shadowColor = "#fb923c"; ctx.shadowBlur = LOW_FX ? 0 : 14;
-      ctx.strokeStyle = "#fb923c"; ctx.lineWidth = p.crit ? 8 : 6;
+      ctx.shadowColor = "#fb923c"; ctx.shadowBlur = LOW_FX ? 0 : 12;
+      ctx.strokeStyle = "#fb923c"; ctx.lineWidth = p.crit ? 7 : 5.5;
       ctx.beginPath();
-      ctx.moveTo(p.x - Math.cos(laserAng) * laserLen, p.y - Math.sin(laserAng) * laserLen);
-      ctx.lineTo(p.x + Math.cos(laserAng) * 10, p.y + Math.sin(laserAng) * 10);
+      ctx.moveTo(p.x - lx * laserHalf, p.y - ly * laserHalf);
+      ctx.lineTo(p.x + lx * laserHalf, p.y + ly * laserHalf);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = p.crit ? 4.5 : 3.5;
+      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = p.crit ? 4 : 3;
       ctx.beginPath();
-      ctx.moveTo(p.x - Math.cos(laserAng) * laserLen, p.y - Math.sin(laserAng) * laserLen);
-      ctx.lineTo(p.x + Math.cos(laserAng) * 10, p.y + Math.sin(laserAng) * 10);
+      ctx.moveTo(p.x - lx * laserHalf, p.y - ly * laserHalf);
+      ctx.lineTo(p.x + lx * laserHalf, p.y + ly * laserHalf);
       ctx.stroke();
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.6;
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(p.x - Math.cos(laserAng) * (laserLen - 6), p.y - Math.sin(laserAng) * (laserLen - 6));
-      ctx.lineTo(p.x + Math.cos(laserAng) * 10, p.y + Math.sin(laserAng) * 10);
+      ctx.moveTo(p.x - lx * (laserHalf - 3), p.y - ly * (laserHalf - 3));
+      ctx.lineTo(p.x + lx * laserHalf, p.y + ly * laserHalf);
       ctx.stroke();
       ctx.restore();
       return;
