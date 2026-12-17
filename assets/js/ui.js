@@ -8,23 +8,25 @@ var mmx = mm.getContext("2d");
 var DPR = 1, VW = 0, VH = 0;
 var LOW_FX = false;   // 邏輯手機尺寸低特效（resize 依邏輯舞台尺寸設定，直向/橫向一致）
 var currentLayoutMode = "desktop";   // 任務三十八：phone/tablet/desktop，resize 依邏輯舞台尺寸判定
-var phoneHudScale = 1;               // 邏輯高<390 時手機技能弧等比縮小係數（上限 1）
+var phoneHudScale = 1;               // 任務三十九：短邊<390 時手機 HUD 依 shortEdge/390 微縮（下限 0.85、上限 1）
 
-/* 任務三十八版面判定：只看邏輯舞台尺寸（vw=長邊、vh=短邊，旋轉前後不變），
+/* 任務三十九版面判定：只看邏輯舞台尺寸（vw=長邊、vh=短邊，旋轉前後不變），
    不看物理 viewport orientation/寬高，避免直向旋轉或 Muse/瀏覽器內嵌
-   系統列改變長寬比時誤套平板/桌面 HUD。手機：短邊<=560，或長邊<=900 且短邊<620（844x390、915x412、844x600 內嵌、
-   直向旋轉 758x390、722x430 皆是）；平板：768<=長邊<=1280 且 620<=短邊<=900
-   （1024x768、1180x820，含直向旋轉）；其餘桌面（1440x900）。index.html 早期
-   腳本用同一邏輯先掛 class 防閃爍，resize 再同步校正。 */
+   系統列改變長寬比時誤套平板/桌面 HUD。短邊<=500 一律手機（觸控裝置
+   直持旋轉/原生橫向、長邊被內嵌上下列縮至 600-760 皆是，如邏輯
+   700x390、660x375、758x390）；其餘手機條件沿用短邊<=560 或長邊<=900
+   且短邊<620。平板：768<=長邊<=1280 且 620<=短邊<=900（1024x768、
+   1180x820，含直向旋轉）；其餘桌面（1440x900）。index.html 早期腳本用
+   同一邏輯先掛 class 防閃爍，resize 再同步校正。方向鎖定/旋轉軸向不動。 */
 function layoutModeFor(vw, vh) {
-  if (vh <= 560 || (vw <= 900 && vh < 620)) return "phone";
+  if (vh <= 500 || vh <= 560 || (vw <= 900 && vh < 620)) return "phone";
   if (vw >= 768 && vw <= 1280 && vh >= 620 && vh <= 900) return "tablet";
   return "desktop";
 }
 function applyLayoutMode(vw, vh) {
   currentLayoutMode = layoutModeFor(vw, vh);
   phoneHudScale = currentLayoutMode === "phone"
-    ? Math.max(0.78, Math.min(1, (vh - 132) / 258)) : 1;
+    ? Math.max(0.85, Math.min(1, vh / 390)) : 1;   // 任務三十九：390 基準等比微縮
   var root = document.documentElement;
   root.classList.toggle("layout-phone", currentLayoutMode === "phone");
   root.classList.toggle("layout-tablet", currentLayoutMode === "tablet");
