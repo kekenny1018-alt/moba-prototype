@@ -28,7 +28,7 @@
     String(mode === "phone" ? Math.max(0.85, Math.min(1, vh / 390)) : 1));
 })();
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=40" />
+<link rel="stylesheet" href="assets/css/style.css?v=41" />
 </head>
 <body>
 <div id="stage">
@@ -54,8 +54,8 @@
 <button id="scoreChip" aria-expanded="false" aria-label="比分，點按查看雙方等級與出裝">
   <span id="scoreBlue">0</span><span class="sc-sep">:</span><span id="scoreRed">0</span><span class="sc-sep">｜</span><span id="gameTime">00:00</span><span class="sc-caret">▾</span>
 </button>
-<!-- 任務四十：比分旁極小淡字版本標記（不佔點擊），真機截圖確認非舊快取 -->
-<span id="versionTag" aria-hidden="true">v40</span>
+<!-- 任務四十一：頂欄旁極小淡字版本標記（不佔點擊），真機截圖確認非舊快取 -->
+<span id="versionTag" aria-hidden="true">v41</span>
 <!-- 任務二十五：三鍵上方狀態圖示列（pointer-events none） -->
 <div id="statusBar" aria-label="增益與減益狀態"></div>
 
@@ -167,10 +167,10 @@
     </div>
     <h3>操作方式</h3>
     <ul>
-      <li>手機 / iPad：橫持遊玩（App 鎖直向或加入主畫面後隨裝置旋轉皆可，舞台永遠維持同一橫向版面）；左半邊空白處按住會出現<b>跟手搖桿</b>移動（左上 ⚙️ 設定面板可切回固定搖桿）；<b>按住普攻</b>持續攻擊（按住期間顯示攻擊距離圈，空按也看得到射程）、放開停止且距離圈消失。</li>
+      <li>手機 / iPad：橫持遊玩（App 鎖直向或加入主畫面後隨裝置旋轉皆可，舞台永遠維持同一橫向版面）；左半邊空白處按住會出現<b>跟手搖桿</b>移動（⚙️ 設定面板可切回固定搖桿）；<b>按住普攻</b>持續攻擊（按住期間顯示攻擊距離圈，空按也看得到射程）、放開停止且距離圈消失。</li>
       <li>技能瞄準：<b>按住技能鍵</b>畫面會出現指示器，<b>拖曳</b>調整方向/落點、<b>放開施放</b>；瞄準時左手搖桿可同時移動。<b>快速輕點</b>則朝面向或最近敵人直接施放。拖出去後再<b>拖回按鈕中心附近放開</b>可取消施放。</li>
       <li>電腦：<b class="k">W</b><b class="k">A</b><b class="k">S</b><b class="k">D</b> 移動，<b>按住</b> <b class="k">Q</b>、<b class="k">F</b>（W 技能）、<b class="k">E</b>、<b class="k">R</b>（或 <b class="k">1</b>–<b class="k">4</b>）以滑鼠瞄準、放開施放；按住<b class="k">空白鍵</b>或滑鼠左鍵普攻。<b class="k">B</b> 商店、<b class="k">P</b> 設定（暫停）。</li>
-      <li>左上只留 ⚙️ <b>設定</b>與<b>商店</b>：音效、搖桿模式、訓練設定、重開都在設定面板裡；商店下方只會跳出<b>買得起</b>的推薦裝備（最多 2 件，附 4 字功能標籤；金錢不夠就不顯示），點下去直接購買。右上小地圖旁的<b>比分</b>點下去會跳出戰況資訊（暫停）看雙方等級與出裝，右上角 ✕ 關閉。裝備欄最多 6 件。</li>
+      <li>手機版 HUD 為傳說對決風配置：<b>小地圖在左上</b>、商店與金幣緊貼其下方、快速推薦在小地圖右側（只跳出<b>買得起</b>的推薦，最多 2 件，附 4 字功能標籤；金錢不夠就不顯示，點下去直接購買）；<b>右上頂欄</b>一排是比分膠囊與 ⚙️ 設定（音效、搖桿模式、訓練設定、重開都在設定面板裡），比分點下去跳出戰況資訊（暫停）看雙方等級與出裝，右上角 ✕ 關閉。平板/桌面維持小地圖右上、設定與商店左上。裝備欄最多 6 件。</li>
       <li><b>等級 1–18＋技能點</b>：開局有 1 點技能點，點技能左上外側的金色菱形 + 學第一招（未學的技能鎖定不能放）；每升 1 級再得 1 點，小技能最高 5 級、大招需 <b>Lv6 / 11 / 16</b> 才能點到 1 / 2 / 3 級。技能鈕下方金色圓點是目前等級，電腦也可用 <b>Alt+Q/W/E/R</b> 點技。</li>
       <li><b>防禦塔越打越痛</b>：塔連續打同一目標，每發傷害逐發增加，頭上會顯示「被塔鎖定」警告，換目標或離開後重置，看到警告就退。</li>
       <li>泉水與主堡已分開：回自家<b>泉水</b>圈內可<b>快速回復</b>血量與魔力（剛被敵方英雄打過時回復減半）；闖入敵方泉水會被雷射真實傷害快速擊殺，主堡本身也會攻擊。位移技能距離已縮短，不會飛出地圖。</li>
@@ -203,7 +203,7 @@
       <ul>
         <li>觸控：左半邊空白處按住出現跟手搖桿移動，按住普攻連續攻擊；按住技能鍵拖曳瞄準、放開施放，輕點快速施放，拖回按鈕中心放開可取消。</li>
         <li>電腦：WASD 移動，按住 Q / F(W技能) / E / R 以滑鼠瞄準、放開施放；按住空白鍵/左鍵普攻、B 商店、P 設定。</li>
-        <li>左上 ⚙️ 設定收納音效/搖桿/訓練/重開；右上小地圖旁比分點按跳出戰況資訊（暫停）看雙方等級、KD、血魔與出裝。即時血魔看角色頭頂血魔條。</li>
+        <li>⚙️ 設定收納音效/搖桿/訓練/重開（手機在右上頂欄、平板/桌面在左上）；比分膠囊點按跳出戰況資訊（暫停）看雙方等級、KD、血魔與出裝（手機小地圖在左上、商店在其下方）。即時血魔看角色頭頂血魔條。</li>
         <li>等級 1–18：開局 1 技能點點技能左上外側的金色菱形 + 學一招，每升 1 級 +1 點；小技能最高 5 級、大招 Lv6/11/16 才能點（Alt+Q/W/E/R 亦可）。</li>
         <li>依序拆外塔 → 內塔 → 主堡；有護盾圖示的建築暫時無敵。塔連續打你會越打越痛，頭上出現「被塔鎖定」就撤出塔範圍。</li>
         <li>回泉水圈快速回復（主堡會攻擊、敵方泉水雷射致命）；河道左上方藍 buff 野怪擊殺後得回魔＋冷卻縮減，死亡時 buff 轉移給擊殺者，約 70 秒重生。</li>
@@ -329,12 +329,12 @@
 </div>
 
 </div><!-- /#stage -->
-<script src="assets/js/config.js?v=40"></script>
-<script src="assets/js/data.js?v=40"></script>
-<script src="assets/js/state.js?v=40"></script>
-<script src="assets/js/combat.js?v=40"></script>
-<script src="assets/js/ai.js?v=40"></script>
-<script src="assets/js/render.js?v=40"></script>
-<script src="assets/js/ui.js?v=40"></script>
+<script src="assets/js/config.js?v=41"></script>
+<script src="assets/js/data.js?v=41"></script>
+<script src="assets/js/state.js?v=41"></script>
+<script src="assets/js/combat.js?v=41"></script>
+<script src="assets/js/ai.js?v=41"></script>
+<script src="assets/js/render.js?v=41"></script>
+<script src="assets/js/ui.js?v=41"></script>
 </body>
 </html>

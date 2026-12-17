@@ -658,25 +658,29 @@
     font-variant-numeric: tabular-nums;
   }
   @media (hover: none) { #deskHint { display: none; } }
-  /* 任務四十：手機 HUD 由邏輯舞台尺寸判定的 :where(html.layout-phone) 驅動
-     （短邊<=500 一律手機，長邊 600-760 內嵌比例不誤落平板桌面；方向旋轉不動）。
-     v39 位置正確但按鈕偏小，本版以短邊 390 為基準放大至 v38/v39 中間尺寸
-     （普攻 80、Q/W/E 56、R 62），短邊<390 以 --phone-hud-scale=shortEdge/390
-     （下限 0.85）等比微縮各 HUD 尺寸與關鍵偏移。平板/桌面規則完全不動。 */
-  :where(html.layout-phone) #topBtns { top: calc(6px + var(--safe-top)); left: calc(6px + var(--safe-left)); gap: 5px; }
-  :where(html.layout-phone) .iconBtn { width: calc(38px * var(--phone-hud-scale)); height: calc(38px * var(--phone-hud-scale)); font-size: 17px; border-radius: 10px; }
-  :where(html.layout-phone) #settingsBtn { width: calc(38px * var(--phone-hud-scale)); height: calc(38px * var(--phone-hud-scale)); }
-  :where(html.layout-phone) #shopBtn { width: calc(124px * var(--phone-hud-scale)); min-width: calc(124px * var(--phone-hud-scale)); height: calc(38px * var(--phone-hud-scale)); font-size: 14.5px; padding: 0 8px; }
-  :where(html.layout-phone) #minimapWrap { top: calc(6px + var(--safe-top)); right: calc(6px + var(--safe-right)); padding: 3px; border-radius: 10px; }
-  :where(html.layout-phone) #minimap { width: calc(122px * var(--phone-hud-scale)); height: calc(65px * var(--phone-hud-scale)); border-radius: 7px; }   /* 任務四十：橫長 122x65（寬>高），wrap 約 128x71 貼邏輯右上 */
-  :where(html.layout-phone) #scoreChip { top: calc(6px + var(--safe-top)); right: calc(142px * var(--phone-hud-scale) + var(--safe-right)); font-size: 11px; padding: 3px 8px; gap: 3px; }
-  :where(html.layout-phone) #versionTag { top: calc(10px + var(--safe-top)); right: calc(264px * var(--phone-hud-scale) + var(--safe-right)); }
-    /* 任務四十手機訓練鈕：小地圖下緣約 77，top 81、高 28 下緣 109，
-       與 R 菱形+ 上緣（距頂約 170）淨空約 61，不拉長條、不撞比分 */
+  /* 任務四十一：手機 HUD 改傳說對決風配置（僅 layout-phone，平板/桌面零退步；
+     短邊<=500 一律手機、方向鎖定與短邊 390 基準等比微縮下限 0.85 皆不動）。
+     左上情報區：小地圖 118x64 貼左上安全區（wrap 126x72），商店+金幣緊貼其
+     正下方（寬 112），快速推薦排小地圖右側不堆高塔，左上總高約 135/390
+     =34.6%（<=42%）。右上極簡頂欄單排貼頂（高 32）：由右至左設定齒輪、
+     時間比分膠囊、v41 淡字、訓練鈕（訓練模式才顯示，顯示時仍單排連貫），
+     讓出右側視野。#topBtns 在手機改全寬零高定位層，設定/商店兩子元素
+     各自 absolute 定位（DOM 與 JS id 引用不動）。 */
+  :where(html.layout-phone) #topBtns { top: 0; left: 0; right: 0; height: 0; }
+  :where(html.layout-phone) .iconBtn { width: calc(32px * var(--phone-hud-scale)); height: calc(32px * var(--phone-hud-scale)); font-size: 16px; border-radius: 9px; }
+  :where(html.layout-phone) #settingsBtn { position: absolute; top: calc(6px + var(--safe-top)); right: calc(6px + var(--safe-right)); width: calc(32px * var(--phone-hud-scale)); height: calc(32px * var(--phone-hud-scale)); }
+  :where(html.layout-phone) #shopCol { position: absolute; top: calc(6px + 77px * var(--phone-hud-scale) + var(--safe-top)); left: calc(6px + var(--safe-left)); width: calc(112px * var(--phone-hud-scale)); }
+  :where(html.layout-phone) #shopBtn { width: calc(112px * var(--phone-hud-scale)); min-width: calc(112px * var(--phone-hud-scale)); height: calc(34px * var(--phone-hud-scale)); font-size: 14px; padding: 0 8px; border-radius: 10px; }
+  :where(html.layout-phone) #minimapWrap { top: calc(6px + var(--safe-top)); left: calc(6px + var(--safe-left)); right: auto; padding: 3px; border-radius: 10px; }
+  :where(html.layout-phone) #minimap { width: calc(118px * var(--phone-hud-scale)); height: calc(64px * var(--phone-hud-scale)); border-radius: 7px; }   /* 任務四十一：118x64 貼邏輯左上，wrap 約 126x72 */
+  :where(html.layout-phone) #scoreChip { top: calc(6px + var(--safe-top)); right: calc(12px + 32px * var(--phone-hud-scale) + var(--safe-right)); width: calc(108px * var(--phone-hud-scale)); height: calc(32px * var(--phone-hud-scale)); justify-content: center; font-size: 11px; padding: 0 8px; gap: 3px; }
+  :where(html.layout-phone) #versionTag { top: calc(6px + 10.5px * var(--phone-hud-scale) + var(--safe-top)); right: calc(16px + 140px * var(--phone-hud-scale) + var(--safe-right)); width: calc(24px * var(--phone-hud-scale)); text-align: center; }
+    /* 任務四十一手機訓練鈕：併入右上頂欄單排（v41 淡字左側），高 32 與
+       齒輪/比分同頂線；一般模式隱藏時頂欄仍為齒輪+比分+v41 連貫一排 */
   :where(html.layout-phone) .train-quick-btn {
-      top: calc(81px * var(--phone-hud-scale) + var(--safe-top));
-      right: calc(6px + var(--safe-right));
-      height: calc(28px * var(--phone-hud-scale)); min-width: calc(76px * var(--phone-hud-scale)); font-size: 12px; padding: 0 8px;
+      top: calc(6px + var(--safe-top));
+      right: calc(22px + 164px * var(--phone-hud-scale) + var(--safe-right));
+      height: calc(32px * var(--phone-hud-scale)); min-width: calc(76px * var(--phone-hud-scale)); font-size: 12px; padding: 0 8px;
     }
     /* 任務十七：手機彈窗 ✕ 40x40、head/body 緊湊 padding、資訊格縮小一屏看完 */
   :where(html.layout-phone) .modal-close-btn { width: 40px; height: 40px; font-size: 18px; }
@@ -696,24 +700,26 @@
   :where(html.layout-phone) #pauseOverlay .bigBtn { min-height: 42px; margin-top: 6px; font-size: 16px; }
   :where(html.layout-phone) #pauseOverlay .ghostBtn { min-height: 38px; margin-top: 6px; font-size: 14px; }
   :where(html.layout-phone) #shopGoldTag { font-size: 10px; padding: 1px 6px; margin-bottom: 2px; }
-    /* 任務四十左上協調：設定 38＋金幣約 16＋商店 124x38，推薦卡 124x38x2
-       對齊商店欄（left=6+43），左上總高約 148/390=37.9%（<=40%），還左側視野 */
-  :where(html.layout-phone) #quickRec { top: calc(68px * var(--phone-hud-scale) + var(--safe-top)); left: calc(6px + 43px * var(--phone-hud-scale) + var(--safe-left)); width: calc(124px * var(--phone-hud-scale)); gap: 4px; }
-  :where(html.layout-phone) .recBtn { height: calc(38px * var(--phone-hud-scale)); min-height: calc(38px * var(--phone-hud-scale)); padding: 3px 6px; border-radius: 10px; gap: 5px; }
+    /* 任務四十一快速推薦：排小地圖右側（left=6+126+6），卡片 124x34x2
+       下緣約 78，不堆高塔；左上總高由商店下緣約 135 決定（34.6%） */
+  :where(html.layout-phone) #quickRec { top: calc(6px + var(--safe-top)); left: calc(12px + 126px * var(--phone-hud-scale) + var(--safe-left)); width: calc(124px * var(--phone-hud-scale)); gap: 4px; }
+  :where(html.layout-phone) .recBtn { height: calc(34px * var(--phone-hud-scale)); min-height: calc(34px * var(--phone-hud-scale)); padding: 3px 6px; border-radius: 10px; gap: 5px; }
   :where(html.layout-phone) .recBtn .ric { font-size: 16px; }
   :where(html.layout-phone) .recBtn .rnm { font-size: 12px; }
   :where(html.layout-phone) .recBtn .rpr { font-size: 10px; }
   :where(html.layout-phone) .recBtn .rtag { font-size: 9px; }
   :where(html.layout-phone) #feed { display: none; }
+  :where(html.layout-phone) #killBanner { top: calc(84px * var(--phone-hud-scale) + var(--safe-top)); }   /* 任務四十一：避開左上推薦卡（下緣約 78）與右上頂欄 */
   :where(html.layout-phone) #announce { top: 20%; }
   :where(html.layout-phone) #deskHint { display: none; }
-    /* 任務四十手機三鍵/狀態列：三鍵 40x40、gap 8、總寬 136、bottom 10，
-       底部水平排列，右緣距舞台右 226（Q 菱形+ 外觀左緣距右 214，
-       淨空 12；與 Q 左緣淨空 53；短邊<390 全隨 scale 同步內縮）；
-       狀態列同右緣緊湊對齊三鍵上方（bottom=10+46*scale，與三鍵上緣淨空
-       約 6）、格 23、寬 136 與三鍵對齊。 */
-  :where(html.layout-phone) #utilBar { bottom: calc(10px + var(--safe-bottom)); left: auto; right: calc(226px * var(--phone-hud-scale) + var(--safe-right)); transform: none; gap: calc(8px * var(--phone-hud-scale)); }
-  :where(html.layout-phone) #statusBar { bottom: calc(10px + 46px * var(--phone-hud-scale) + var(--safe-bottom)); left: auto; right: calc(226px * var(--phone-hud-scale) + var(--safe-right)); transform: none; width: calc(136px * var(--phone-hud-scale)); max-width: calc(136px * var(--phone-hud-scale)); gap: 4px; }
+    /* 任務四十一手機三鍵/狀態列：三鍵 40x40、gap 8、總寬 136、bottom 10，
+       底部水平緊貼最低技能 Q 左側，右緣距舞台右 236（與 Q+ 熱區左緣
+       淨空約 13、與 Q 左緣淨空約 55，菱形+ 介於其間；左緣距右 372，
+       邏輯寬 600 時 x 228..364，與左下搖桿右緣 114 淨空 114 不誤觸）；
+       狀態列同寬同右緣置於三鍵正上方置中（bottom=10+46*scale，
+       與三鍵上緣淨空約 6）、格 23。 */
+  :where(html.layout-phone) #utilBar { bottom: calc(10px + var(--safe-bottom)); left: auto; right: calc(236px * var(--phone-hud-scale) + var(--safe-right)); transform: none; gap: calc(8px * var(--phone-hud-scale)); }
+  :where(html.layout-phone) #statusBar { bottom: calc(10px + 46px * var(--phone-hud-scale) + var(--safe-bottom)); left: auto; right: calc(236px * var(--phone-hud-scale) + var(--safe-right)); transform: none; width: calc(136px * var(--phone-hud-scale)); max-width: calc(136px * var(--phone-hud-scale)); gap: 4px; }
   :where(html.layout-phone) .status-cell { width: calc(23px * var(--phone-hud-scale)); height: calc(23px * var(--phone-hud-scale)); }
   :where(html.layout-phone) .status-cell .st-icon { font-size: 12px; }
   :where(html.layout-phone) .status-cell .st-sec { font-size: 8px; }
@@ -726,44 +732,47 @@
       bottom: calc(10px + var(--safe-bottom)); }
   :where(html.layout-phone) #joyKnob { width: calc(46px * var(--phone-hud-scale)); height: calc(46px * var(--phone-hud-scale)); }
   :where(html.layout-phone) #joyLabel { font-size: 11px; bottom: -16px; }
-    /* 任務四十手機技能同心弧（短邊 390 基準）：普攻 80、Q/W/E 56、R 62，
-       普攻中心（距右 56、距底 58）到四技能中心一律約 94（92-96 內），角度
-       沿用 v39 展開，相鄰技能弦長約 64.3、邊緣淨空 5.3-8.3 互不重疊；
-       R 上緣距底 181、距頂 209（53.6%，>=36%）明顯低於中線。容器
-       228x228 貼右下安全區，短邊<390 以 --phone-hud-scale=shortEdge/390
-       （下限 0.85）等比縮小整弧。 */
-  :where(html.layout-phone) #skills { width: 228px; height: 228px;
+    /* 任務四十一手機右下貼底 1/4 圓扇形技能弧（短邊 390 基準）：普攻 79
+       緊貼右下安全區角落（right/bottom 8，中心距右/底 47.5），Q/W/E 54、
+       R 60 沿普攻中心半徑 108 的平滑圓弧展開，角度約 Q188（左偏貼底、
+       下緣距底 5）/ W154 / E120 / R86（普攻正上方偏左），等角距 34 度、
+       相鄰弦長約 63、邊緣淨空 6-9 互不重疊，整組收在下半畫面
+       （R 上緣距底 185、距頂 205=52.6%，>=38%）。規格角度 175/142/112/82
+       在 54-60 尺寸下弦長不足會互壓，故等角距展開並讓 Q 貼底、R 偏左。
+       容器 236x236 貼右下安全區，短邊<390 等比縮小整弧。 */
+  :where(html.layout-phone) #skills { width: 236px; height: 236px;
       right: calc(0px + var(--safe-right));
       bottom: calc(0px + var(--safe-bottom));
       transform: scale(var(--phone-hud-scale));
       transform-origin: bottom right; }
-  :where(html.layout-phone) .skillBtn .icon { font-size: 22px; }
+  :where(html.layout-phone) .skillBtn .icon { font-size: 21px; }
   :where(html.layout-phone) .skillBtn[data-skill] .key { display: none; }
   :where(html.layout-phone) #btnAtk .key { font-size: 9px; top: 2px; padding: 0 4px; }
-  :where(html.layout-phone) .skillBtn .cost { font-size: 8.5px; bottom: 20px; }
-  :where(html.layout-phone) .skillBtn .sk-tag { font-size: 9px; bottom: 10px; padding: 0 3px; }
+  :where(html.layout-phone) .skillBtn .cost { font-size: 8.5px; bottom: 19px; }
+  :where(html.layout-phone) .skillBtn .sk-tag { font-size: 9px; bottom: 9px; padding: 0 3px; }
   :where(html.layout-phone) .skillBtn .cdText { font-size: 15px; }
   :where(html.layout-phone) .skillBtn .skill-lock { font-size: 11px; }
   :where(html.layout-phone) .skillBtn .skill-rank-dots i { width: 4px; height: 4px; }
-    /* 任務四十手機菱形 +：外觀約 34x34（::before 邊長約 24 旋轉後
-       bbox 約 34），透明熱區 44x44；中心沿徑向（Q 改正左避免出界）
-       緊貼對應技能外緣、淨空約 7，不壓三鍵（Q+ 左緣與三鍵右緣淨空
-       12），R+ 上緣距頂約 170、不撞訓練鈕/小地圖。 */
-  :where(html.layout-phone) .skill-up-hex { width: 44px; height: 44px; }
-  :where(html.layout-phone) .skill-up-hex::before { inset: 10px; border-radius: 6px 3px 3px 6px; }
-  :where(html.layout-phone) .skill-up-hex .up-plus { font-size: 20px; }
-  :where(html.layout-phone) .skill-up-hex[data-up="r"]::after { inset: 8px; animation: none; }
-  :where(html.layout-phone) .skill-up-hex[data-up="q"] { right: 175px; bottom: 7px; }
-  :where(html.layout-phone) .skill-up-hex[data-up="w"] { right: 169px; bottom: 91px; }
-  :where(html.layout-phone) .skill-up-hex[data-up="e"] { right: 103px; bottom: 166px; }
-  :where(html.layout-phone) .skill-up-hex[data-up="r"] { right: 2px; bottom: 181px; }
-  :where(html.layout-phone) #btnAtk { width: 80px; height: 80px; right: 16px; bottom: 18px; }
-  :where(html.layout-phone) #btnAtk .icon { font-size: 32px; }
-  :where(html.layout-phone) #btnQ { width: 56px; height: 56px; right: 117px; bottom: 1px; }
-  :where(html.layout-phone) #btnW { width: 56px; height: 56px; right: 115px; bottom: 65px; }
-  :where(html.layout-phone) #btnE { width: 56px; height: 56px; right: 73px; bottom: 113px; }
-  :where(html.layout-phone) #btnR { width: 62px; height: 62px; right: 5px; bottom: 119px; }
-  :where(html.layout-phone) #btnR .icon { font-size: 24px; }
+    /* 任務四十一手機菱形 +：外觀約 31x31（::before 邊長 22 旋轉後 bbox
+       約 31），透明熱區 41x41；中心沿技能弧同角度徑向外推，緊貼對應
+       技能外緣、淨空約 6，不飄散不重疊（四顆中心距約 91-92），
+       Q+ 熱區左緣距右約 223 與三鍵右緣淨空約 13，R+ 上緣距頂約 168
+       不撞右上頂欄。 */
+  :where(html.layout-phone) .skill-up-hex { width: 41px; height: 41px; }
+  :where(html.layout-phone) .skill-up-hex::before { inset: 9.5px; border-radius: 6px 3px 3px 6px; }
+  :where(html.layout-phone) .skill-up-hex .up-plus { font-size: 18px; }
+  :where(html.layout-phone) .skill-up-hex[data-up="r"]::after { inset: 7.5px; animation: none; }
+  :where(html.layout-phone) .skill-up-hex[data-up="q"] { right: 182px; bottom: 5px; }
+  :where(html.layout-phone) .skill-up-hex[data-up="w"] { right: 168px; bottom: 96px; }
+  :where(html.layout-phone) .skill-up-hex[data-up="e"] { right: 105px; bottom: 163px; }
+  :where(html.layout-phone) .skill-up-hex[data-up="r"] { right: 16px; bottom: 186px; }
+  :where(html.layout-phone) #btnAtk { width: 79px; height: 79px; right: 8px; bottom: 8px; }
+  :where(html.layout-phone) #btnAtk .icon { font-size: 31px; }
+  :where(html.layout-phone) #btnQ { width: 54px; height: 54px; right: 127px; bottom: 5px; }
+  :where(html.layout-phone) #btnW { width: 54px; height: 54px; right: 118px; bottom: 68px; }
+  :where(html.layout-phone) #btnE { width: 54px; height: 54px; right: 75px; bottom: 114px; }
+  :where(html.layout-phone) #btnR { width: 60px; height: 60px; right: 10px; bottom: 125px; }
+  :where(html.layout-phone) #btnR .icon { font-size: 23px; }
   :where(html.layout-phone) .overlay { padding: calc(8px + var(--safe-top)) calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left)); }
   :where(html.layout-phone) .panel { padding: 10px 14px; max-height: 100%; }
   :where(html.layout-phone) .panel h1 { font-size: 23px; }
