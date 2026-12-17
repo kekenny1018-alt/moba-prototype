@@ -223,7 +223,7 @@ function renderMatchInfoModal() {
 function openMatchInfo() {
   if (matchInfoOpen || !G || G.mode !== "playing") return;
   endAim(false);   // 蓄力中開啟視同放開（進冷卻），避免暫停期間狀態懸空
-  input.atkHeld = false;
+  input.atkHeld = attackPressed = false;
   resetFloatingJoy();
   matchInfoOpen = true;
   G.mode = "info";   // 暫停場上邏輯與計時（主迴圈僅 playing 更新）
@@ -520,6 +520,10 @@ var input = {
   mouseX: 0, mouseY: 0, mouseActive: false, atkHeld: false,
   moveAngle: 0, moving: false
 };
+/* 任務三十普攻距離圈狀態：普攻鍵 pointerdown/touchstart（及空白鍵/滑鼠
+   左鍵）設 true，pointerup/pointercancel/touchend/blur 與既有 atkHeld
+   清除路徑同步設 false；render drawAttackRange 讀取。 */
+var attackPressed = false;
 function viewScale() { return clamp(Math.min(VW, VH) / 520, 0.58, 1.08); }
 function mouseWorld() {
   var s = viewScale();
@@ -554,7 +558,7 @@ function defaultAim(key) {
   }
   // 任務十三：森喜鋼 E 輕點自動朝 200 內最近敵英雄/敵人（任務二十四搜尋 280->200，拖曳改方向、拖回中心取消）
   if (key === "e" && p.archetype === "kong" && !input.mouseActive) return kongEAim(p);
-  // 任務二十八：薩姆斯 Q 輕點朝 500 內最近敵方英雄、無目標朝 facing（滑鼠瞄準優先）
+  // 任務二十八：薩姆斯 Q 輕點朝 440 內最近敵方英雄（任務三十同步）、無目標朝 facing（滑鼠瞄準優先）
   if (key === "q" && p.archetype === "samus" && !input.mouseActive) return samusQAim(p);
   if (key === "e" && input.moving)
     return { angle: input.moveAngle, x: p.x + Math.cos(input.moveAngle) * 260,
@@ -698,7 +702,7 @@ function endAim(castIt) {
   // 任務十：森喜鋼 Q 放開（或中斷/失焦）一律結束蓄力轉強化普攻保留
   if (a.kongCharge) return kongReleaseCharge(G.player);
   // 任務二十八：薩姆斯 Q 放開（或中斷/失焦）一律發射能量球；輕點（未拖曳）
-  // 放開時重算朝 500 內最近敵方英雄、無目標朝 facing，拖曳則朝拖曳角
+  // 放開時重算朝 440 內最近敵方英雄、無目標朝 facing，拖曳則朝拖曳角
   if (a.samusCharge)
     return samusReleaseCharge(G.player,
       a.maxDrag >= 14 ? a.aim.angle : defaultAim("q").angle);
@@ -1019,7 +1023,7 @@ document.querySelectorAll(".skillBtn").forEach(function (btn) {
     try { btn.setPointerCapture(e.pointerId); } catch (err) {}
     if (btn.id === "btnAtk") {
       atkPointerId = e.pointerId;
-      input.atkHeld = true;
+      input.atkHeld = attackPressed = true;
       if (G.mode === "playing" && G.player.alive)
         basicAttack(G.player, input.mouseActive ? playerAim().angle : null);
     } else {
@@ -1035,7 +1039,7 @@ document.querySelectorAll(".skillBtn").forEach(function (btn) {
   btn.addEventListener("pointerup", function (e) {
     e.preventDefault();
     if (btn.id === "btnAtk") {
-      if (e.pointerId === atkPointerId) { atkPointerId = null; input.atkHeld = false; }
+      if (e.pointerId === atkPointerId) { atkPointerId = null; input.atkHeld = attackPressed = false; }
     } else if (aiming && aiming.pointerId === e.pointerId) {
       updateAimDrag(e.clientX, e.clientY);
       endAim(true);
@@ -1043,11 +1047,21 @@ document.querySelectorAll(".skillBtn").forEach(function (btn) {
   });
   btn.addEventListener("pointercancel", function (e) {
     if (btn.id === "btnAtk") {
-      if (e.pointerId === atkPointerId) { atkPointerId = null; input.atkHeld = false; }
+      if (e.pointerId === atkPointerId) { atkPointerId = null; input.atkHeld = attackPressed = false; }
     } else if (aiming && aiming.pointerId === e.pointerId) endAim(false);
   });
 });
 
+/* 任務三十：普攻鍵 touchstart/touchend/touchcancel/blur 同步 attackPressed
+   （pointer 事件已涵蓋多數裝置，此為規格明列路徑與失焦防卡圈） */
+(function () {
+  var atkBtn = $("btnAtk");
+  if (!atkBtn) return;
+  atkBtn.addEventListener("touchstart", function () { attackPressed = true; }, { passive: true });
+  atkBtn.addEventListener("touchend", function () { attackPressed = false; }, { passive: true });
+  atkBtn.addEventListener("touchcancel", function () { attackPressed = false; }, { passive: true });
+  atkBtn.addEventListener("blur", function () { attackPressed = false; });
+})();
 cv.addEventListener("pointermove", function (e) {
   if (e.pointerType !== "mouse") return;
   var sp = toStagePoint(e.clientX, e.clientY);
@@ -1057,11 +1071,11 @@ cv.addEventListener("pointerdown", function (e) {
   if (e.pointerType !== "mouse" || e.button !== 0) return;
   var sp = toStagePoint(e.clientX, e.clientY);
   input.mouseX = sp.x; input.mouseY = sp.y; input.mouseActive = true;
-  input.atkHeld = true;
+  input.atkHeld = attackPressed = true;
   if (G.mode === "playing" && G.player.alive) basicAttack(G.player, playerAim().angle);
 });
 window.addEventListener("pointerup", function (e) {
-  if (e.pointerType === "mouse" && !input.keys["Space"]) input.atkHeld = false;
+  if (e.pointerType === "mouse" && !input.keys["Space"]) input.atkHeld = attackPressed = false;
 });
 document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
@@ -1084,7 +1098,7 @@ window.addEventListener("keydown", function (e) {
       var sbtn = document.querySelector('.skillBtn[data-skill="' + skillKey + '"]');
       startAim(skillKey, "key", null, sbtn, input.mouseX, input.mouseY);
     }
-    else if (e.code === "Space") input.atkHeld = true;
+    else if (e.code === "Space") input.atkHeld = attackPressed = true;
     // 任務二十四三鍵鍵盤：H 回城 / G 恢復 / V 瞬移（B 商店、F=W 技能、D 右移皆已佔用）
     else if (e.code === "KeyH") playerUtil("recall");
     else if (e.code === "KeyG") playerUtil("heal");
@@ -1106,13 +1120,13 @@ window.addEventListener("keydown", function (e) {
 });
 window.addEventListener("keyup", function (e) {
   input.keys[e.code] = false;
-  if (e.code === "Space") input.atkHeld = false;
+  if (e.code === "Space") input.atkHeld = attackPressed = false;
   var skillKey = { KeyQ: "q", Digit1: "q", KeyF: "w", Digit2: "w",
                    KeyE: "e", Digit3: "e", KeyR: "r", Digit4: "r" }[e.code];
   if (skillKey && aiming && aiming.source === "key" && aiming.key === skillKey) endAim(true);
 });
 window.addEventListener("blur", function () {
-  input.keys = {}; input.atkHeld = false; endAim(false); resetFloatingJoy();
+  input.keys = {}; input.atkHeld = attackPressed = false; endAim(false); resetFloatingJoy();
 });
 document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
 document.addEventListener("dblclick", function (e) { e.preventDefault(); });
@@ -1263,7 +1277,7 @@ function startGame(diffKey, heroId, aiHeroId, modeKey) {
   hideOverlays();
   closeMatchInfo();   // 任務十七：新局自動關閉戰況彈窗
   endAim(false);
-  input.atkHeld = false;
+  input.atkHeld = attackPressed = false;
   resetFloatingJoy();
   $("feed").innerHTML = "";
   resetKillBanner();
@@ -1293,7 +1307,7 @@ function toMenu() {
   closeMatchInfo();   // 任務十七：回選單自動關閉戰況彈窗
   resetKillBanner();
   endAim(false);
-  input.atkHeld = false;
+  input.atkHeld = attackPressed = false;
   resetFloatingJoy();
   hideOverlays();
   lastRecSig = "";
@@ -1307,7 +1321,7 @@ function toMenu() {
 function openPause(kind) {
   if (G.mode !== "playing") return;
   endAim(false);
-  input.atkHeld = false;
+  input.atkHeld = attackPressed = false;
   resetFloatingJoy();   // 任務十六：點 ⚙️ 先釋放跟手搖桿再暫停開設定面板
   G.mode = "paused";
   // 訓練設定僅訓練模式顯示；操作說明每次開啟先收合，面板維持緊湊
@@ -1486,7 +1500,7 @@ function buyItem(id, fromQuick) {
 function openShop() {
   if (G.mode !== "playing") return;
   endAim(false);
-  input.atkHeld = false;
+  input.atkHeld = attackPressed = false;
   resetFloatingJoy();
   G.mode = "shop";
   renderShop("");
@@ -1628,7 +1642,7 @@ function trainAction(act) {
 function openTrain() {
   if (!G || !G.training || G.mode !== "playing") return;
   endAim(false);
-  input.atkHeld = false;
+  input.atkHeld = attackPressed = false;
   resetFloatingJoy();
   G.mode = "train";
   renderTrainPanel();
@@ -1850,6 +1864,9 @@ window.MOBA_DEBUG = {
   samusQAim: samusQAim, samusMaxHold: null,
   interruptSamusCharge: interruptSamusCharge, safeAngleTo: safeAngleTo,
   separateUnits: separateUnits,
+  // 任務三十新增（只增不刪）：普攻距離圈狀態/繪製驗證
+  get attackPressed() { return attackPressed; },
+  drawAttackRange: drawAttackRange,
   recallDur: RECALL_DUR, recoveryCd: RECOVERY_CD, flickerCd: FLICKER_CD,
   flickerDist: FLICKER_DIST, blueBuffRespawn: BLUE_BUFF_RESPAWN,
   get selectedAiHeroId() { return selectedAiHeroId; },

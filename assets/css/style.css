@@ -36,13 +36,13 @@
   #scoreChip .sc-sep { color: #7fa6c9; font-weight: 700; }
   #scoreChip .sc-caret { color: #7fa6c9; font-size: 10px; transition: transform .15s; }
   #scoreChip.open .sc-caret { transform: rotate(180deg); }
-  /* 任務二十五狀態圖示列；任務二十六改與右移後 #utilBar 同中心
-     （桌面 left calc(50% + 75px)）、bottom 72
+  /* 任務二十五狀態圖示列；任務二十六改與右移後 #utilBar 同中心；
+     任務三十桌面再右移 left calc(50% + 125px)、bottom 72
      （三鍵 top 距底 64，淨空 8）；最多 5 格 30x30、gap 6、max-width 180，
      pointer-events none 不攔觸控、無 backdrop-filter；無狀態時 JS 隱藏。 */
   #statusBar {
     position: absolute; z-index: 24; pointer-events: none;
-    bottom: 72px; left: calc(50% + 75px); transform: translateX(-50%);
+    bottom: 72px; left: calc(50% + 125px); transform: translateX(-50%);
     max-width: 180px; display: none; justify-content: center; align-items: center; gap: 6px;
   }
   .status-cell {
@@ -387,17 +387,18 @@
   }
 
   /* 任務二十四底部三鍵（回城／恢復／瞬移）；任務二十六更正為往右移
-     約 1.5 顆按鈕（右手拇指好按）：平板/桌面 left calc(50% + 75px)、
-     bottom 14、gap 12、50x50（總寬 174，1440 寬時 x 708..882，距技能區
-     Q+ 左緣約 1174 淨空約 292）；手機（下方 media）left calc(50% + 66px)、
-     gap 10、44x44（總寬 152，旋轉舞台 758x390 時 x 369..521，bottom 降至 6
-     使 y 340..384 與 Q+ [484,289,44] 垂直淨空 7、與 Q 技能 x535 淨空 14）。
+     （右手拇指好按），任務三十再右移：平板/桌面 left calc(50% + 125px)、
+     bottom 14、gap 12、50x50（總寬 174，1440 寬時 x 758..932，距技能區
+     Q+ 左緣約 1174 淨空約 242）；手機（下方 media）left calc(50% + 76px)、
+     gap 10、44x44（總寬 152，旋轉舞台 758x390 時 x 379..531，bottom 降至 6
+     使 y 340..384 與 Q+ [484,289,44] 垂直淨空 7、與 Q 技能 x535 淨空 4；
+     +82 起右緣 537 會與 Q 重疊，故 +76 為淨空 >=4 的最大值）。
      冷卻遮罩/秒數由 updateUtilBar 髒檢查寫入；回城吟唱高亮脈動；
      瞬移瞄準中 .aiming 高亮、拖回取消區 .aimCancel 紅框。
      無 backdrop-filter（LOW_FX 無額外成本）。 */
   #utilBar {
     position: absolute; z-index: 25; pointer-events: none;
-    bottom: 14px; left: calc(50% + 75px); transform: translateX(-50%);
+    bottom: 14px; left: calc(50% + 125px); transform: translateX(-50%);
     display: flex; gap: 12px;
   }
   .util-btn {
@@ -668,11 +669,12 @@
     #feed { display: none; }
     #announce { top: 20%; }
     #deskHint { display: none; }
-    /* 任務二十六手機：三鍵右移 66（1.5 顆）、44x44、gap 10、bottom 10
-       （旋轉舞台 758 寬 x 369..521，bottom 由 portrait 區塊降至 6 避 Q+）；
-       狀態列同中心 bottom 60、格 26（portrait 區塊左偏避 Q+） */
-    #utilBar { bottom: 10px; left: calc(50% + 66px); gap: 10px; }
-    #statusBar { bottom: 60px; left: calc(50% + 66px); max-width: 156px; gap: 4px; }
+    /* 任務三十手機：三鍵再右移至 +76（淨空 >=4 最大值，見上方註解）、
+       44x44、gap 10、bottom 10（旋轉舞台 758 寬 x 379..531，bottom 由
+       portrait 區塊降至 6 避 Q+）；狀態列橫向同中心 +76、bottom 60、
+       格 26（portrait 旋轉區塊左偏避 Q+，見下方） */
+    #utilBar { bottom: 10px; left: calc(50% + 76px); gap: 10px; }
+    #statusBar { bottom: 60px; left: calc(50% + 76px); max-width: 156px; gap: 4px; }
     .status-cell { width: 26px; height: 26px; }
     .status-cell .st-icon { font-size: 14px; }
     .status-cell .st-sec { font-size: 9px; }
@@ -853,13 +855,15 @@
     .skill-up-hex[data-up="r"] { right: 87px; bottom: 211px; }
     #btnAtk { width: 98px; height: 98px; right: 8px; bottom: 8px; }
     #btnAtk .icon { font-size: 40px; }
-    /* 任務二十六手機旋轉三鍵/狀態列防撞 Q+（bbox [484,289,44]，x484..528 y289..333）：
-       三鍵維持右移 +66（x369..521）但 bottom 10->6（y340..384，垂直淨空 7，
-       與 Q 技能 x535..601 水平淨空 14，零重疊且右拇指順手）；
-       狀態列 y304..330 與 Q+ 同高，左偏至 left calc(50% + 26px)，
-       滿 5 格寬 146 時 x332..478，右緣 478 距 Q+ 左緣 484 淨空 6 */
+    /* 任務三十手機旋轉三鍵/狀態列防撞 Q/Q+（Q x535..601 y314..380；
+       Q+ bbox [484,289,44]，x484..528 y289..333）：
+       三鍵右移 +76（x379..531）bottom 6（y340..384，與 Q+ 垂直淨空 7、
+       與 Q 水平淨空 4，零重疊；+82 右緣 537 與 Q 重疊不可取）；
+       狀態列 y304..330 與 Q+ 同高無法同中心 +76（滿 5 格右緣會蓋 Q+），
+       同步右移至淨空 >=4 最大值 left calc(50% + 28px)，
+       滿 5 格寬 146 時 x334..480，右緣 480 距 Q+ 左緣 484 淨空 4 */
     #utilBar { bottom: 6px; }
-    #statusBar { left: calc(50% + 26px); }
+    #statusBar { left: calc(50% + 28px); }
     #btnQ { width: 66px; height: 66px; right: 157px; bottom: 10px; }
     #btnW { width: 66px; height: 66px; right: 144px; bottom: 84px; }
     #btnE { width: 66px; height: 66px; right: 93px; bottom: 139px; }

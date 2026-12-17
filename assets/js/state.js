@@ -302,14 +302,15 @@ function resetPassiveState(h) {
   h.peachPassiveCd = 0;   // 任務二十六/二十七：死亡/復活重置碧姬被動冷卻
   h.samusPassiveCd = 0; h.samusEmpoweredAtk = false; h.samusEmpoweredUntil = 0;   // 任務二十八：死亡/復活重置薩姆斯被動
 }
-function makeStructure(team, kind, s, order) {   // 任務十四：以沿線距離 s 生成（d=0）
+function makeStructure(team, kind, s, order) {   // 任務十四：以沿線距離 s 生成（d=0）；任務三十碰撞 st.r 塔 40->30、主堡 52->38（視覺底座 render 維持原尺寸）
   // 任務二十一血量上調：外塔 1850->2683、內塔 2000->2900（+45%）、
   // 主堡 2050->3075（+50%）；塔傷與小兵受塔傷不變
   var hp = kind === "nexus" ? 3075 : (order === 0 ? 2683 : 2900);
   var p = lanePoint(s, 0);
   return {
     kind: kind, team: team, x: p.x, y: p.y, order: order,
-    r: kind === "nexus" ? 52 : 40, hp: hp, maxHp: hp, alive: true,
+    // 任務三十：僅縮實體碰撞圓（塔 30/主堡 38），更容易繞塔走位
+    r: kind === "nexus" ? 38 : 30, hp: hp, maxHp: hp, alive: true,
     atkCd: 0, aggroHero: null, aggroUntil: 0, flash: 0,
     stackTarget: null, stackCount: 0, stackLast: -99, currentTarget: null,
     name: kind === "nexus" ? "主堡" : (order === 0 ? "外塔" : "內塔")

@@ -144,11 +144,11 @@ function updateAI(h, dt) {
     if (G.time >= ai.kongReleaseAt) { kongReleaseCharge(h); ai.kongReleaseAt = 0; }
   }
   // 任務二十八 AI 薩姆斯（二十九不變）：Q 蓄能依難度/血量蓄 0.5~1.1s 後朝玩家放開
-  // （玩家不在 520 內則朝蓄能起始角）；蓄能中可移動拉打（移速 0.80x）
+  // （玩家不在 440 內則朝蓄能起始角，任務三十同步 Q 距離）；蓄能中可移動拉打（移速 0.80x）
   if (h.archetype === "samus" && h.samusChargingQ) {
     if (!ai.samusReleaseAt) ai.samusReleaseAt = G.time + 0.7;
     if (G.time >= ai.samusReleaseAt) {
-      var relAng = (player.alive && dist(h, player) <= 520)
+      var relAng = (player.alive && dist(h, player) <= 440)
         ? Math.atan2(player.y - h.y, player.x - h.x) +
           (Math.random() * 2 - 1) * G.diff.aimErr
         : null;
@@ -551,14 +551,14 @@ function updateAI(h, dt) {
       } else if (!noHeroAggro && arch === "samus" && !h.samusChargingQ) {
         // 薩姆斯（任務二十八；二十九 R 縮短）：W 敵 <=165 且低血/貼身朝遠離方向翻滾留彈；
         // R 敵 <=390 且 >140 安全距離施放（轉向追蹤在 updateAI 開頭）；
-        // Q 敵 <=480 蓄能 0.5~1.1s（依難度，低血縮短）後朝玩家放開；
-        // E 敵 <=430 追蹤導彈
+        // Q 敵 <=410 蓄能 0.5~1.1s（依難度，低血縮短）後朝玩家放開；
+        // E 敵 <=380 追蹤導彈（任務三十同步 Q/E 距離縮短）
         if (dP <= 165 && (hpRatio < 0.65 || dP <= 110) &&
             h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
           castSkill(h, "w", { angle: Math.atan2(h.y - player.y, h.x - player.x), x: h.x, y: h.y });
         else if (dP <= 390 && dP > 140 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana)
           castSkill(h, "r", aimAtPlayer());
-        else if (dP <= 480 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
+        else if (dP <= 410 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
                  Math.random() < 0.88) {
           if (castSkill(h, "q", aimAtPlayer())) {
             var chargeDur = G.diffKey === "easy" ? 0.5
@@ -567,7 +567,7 @@ function updateAI(h, dt) {
             ai.samusReleaseAt = G.time + chargeDur;
           }
         }
-        if (!h.samusChargingQ && !h.samusBeam && dP <= 430 &&
+        if (!h.samusChargingQ && !h.samusBeam && dP <= 380 &&
             h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && Math.random() < 0.85)
           castSkill(h, "e", aimAtPlayer());
       } else if (!noHeroAggro && arch === "tank") {

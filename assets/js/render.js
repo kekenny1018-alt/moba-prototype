@@ -355,15 +355,16 @@ function drawMap(now) {
 }
 function drawStructure(s, now) {
   var col = TEAM[s.team];
+  var vr = s.kind === "nexus" ? 52 : 40;   // 任務三十：視覺底座維持原尺寸，僅 st.r 碰撞縮小（塔 30/主堡 38）
   if (!s.alive) {
     ctx.fillStyle = "rgba(60,66,74,.9)";
-    ctx.beginPath(); ctx.ellipse(s.x, s.y + 16, s.r * 1.05, s.r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(s.x, s.y + 16, vr * 1.05, vr * 0.42, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#565f6b";
     [[-0.6, 0, 0.55], [0.1, -0.3, 0.7], [0.65, 0.1, 0.45]].forEach(function (p) {
       ctx.beginPath();
-      ctx.moveTo(s.x + p[0] * s.r - 16, s.y + 18);
-      ctx.lineTo(s.x + p[0] * s.r, s.y + p[1] * s.r - 14);
-      ctx.lineTo(s.x + p[0] * s.r + 16, s.y + 18);
+      ctx.moveTo(s.x + p[0] * vr - 16, s.y + 18);
+      ctx.lineTo(s.x + p[0] * vr, s.y + p[1] * vr - 14);
+      ctx.lineTo(s.x + p[0] * vr + 16, s.y + 18);
       ctx.closePath(); ctx.fill();
     });
     return;
@@ -396,7 +397,7 @@ function drawStructure(s, now) {
     ctx.fillText(stackLabel, s.x, s.y - 135);
   }
   ctx.fillStyle = "rgba(0,0,0,.28)";
-  ctx.beginPath(); ctx.ellipse(s.x + 6, s.y + s.r * 0.8, s.r * 1.05, s.r * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(s.x + 6, s.y + vr * 0.8, vr * 1.05, vr * 0.36, 0, 0, Math.PI * 2); ctx.fill();
 
   if (s.kind === "tower") {
     // 塔身
@@ -469,7 +470,7 @@ function drawStructure(s, now) {
   }
   if (s.flash > 0) {
     ctx.fillStyle = "rgba(255,255,255," + (s.flash * 3.2) + ")";
-    ctx.beginPath(); ctx.arc(s.x, s.y - 20, s.r + 14, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(s.x, s.y - 20, vr + 14, 0, Math.PI * 2); ctx.fill();
   }
   // 血條與名稱
   var bw = s.kind === "nexus" ? 128 : 92;
@@ -1222,6 +1223,28 @@ function drawKongTelegraphs(now) {
     }
   });
 }
+/* 任務三十普攻距離圈（全英雄）：按住普攻（attackPressed/input.atkHeld）
+   持續顯示、放開消失，有無目標皆顯示；技能/瞬移瞄準中（aiming）隱藏
+   不疊加。半徑即時 heroStats(p).range（遊俠開 R +35 同步），淡白虛線
+   輕量繪製（無陰影/漸層，LOW_FX 友好）。 */
+function drawAttackRange(now) {
+  if (!G || G.mode !== "playing" || !G.player || !G.player.alive) return;
+  var pressed = (typeof attackPressed !== "undefined" && attackPressed) ||
+    (typeof input !== "undefined" && input && input.atkHeld);
+  if (!pressed) return;
+  if (typeof aiming !== "undefined" && aiming) return;   // 瞄準指示器優先
+  var p = G.player;
+  var r = heroStats(p).range;
+  ctx.save();
+  ctx.fillStyle = "rgba(255,255,255,0.03)";
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.42)";
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
 function drawAimIndicator(now) {
   if (!aiming || G.mode !== "playing" || !G.player.alive) return;
   var p = G.player;
@@ -1406,6 +1429,7 @@ function render(now) {
   ctx.translate(-G.cam.x, -G.cam.y);
 
   drawMap(now);
+  drawAttackRange(now);   // 任務三十：普攻距離圈（瞄準中自動隱藏）
   drawAimIndicator(now);
   drawKongTelegraphs(now);
   // 大招預警圈
@@ -1485,7 +1509,7 @@ function render(now) {
     } else if (a.kind === "samusBomb") {
       // 任務二十八變形球炸彈（二十九圖示置中）：橘紅警戒圈半徑 95，
       // 核心球與 💣 圖示精確繪於警戒圈正中心 (a.x, a.y) 無偏移；
-      // 閃爍隨 0.75s 引信逼近加速、內圈收縮顯示倒數進度
+      // 閃爍隨 0.50s 引信（a.dur，任務三十）逼近加速、內圈收縮顯示倒數進度
       var bombP = clamp(a.t / a.dur, 0, 1);
       var blink = Math.sin(now / (90 - bombP * 62)) > 0;
       ctx.fillStyle = blink ? "rgba(249,115,22,.30)" : "rgba(249,115,22,.16)";

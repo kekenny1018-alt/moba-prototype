@@ -18,7 +18,8 @@ function xpToNext(lv) {
   return 150 + k * 50 + k * k * 2;
 }
 /* 任務二十一：塔射程 262->310、主堡 250->295，根治射手塔外點塔
-   （遊俠開 R 最大點塔中心距 240+40=280 < 310-15；判定見 pickAttackTarget）。
+   （遊俠開 R 最大點塔中心距任務三十 st.r 縮小後 240+30=270 < 310-15，
+   改前 240+40=280；判定見 pickAttackTarget，縮小只會需更近點塔）。
    updateTower / drawStructure 警戒圈 / damage 無兵半徑 / getEnemyTowerThreat
    皆讀此常數（經 structureRange），無寫死舊值。 */
 var TOWER_RANGE = 310;
