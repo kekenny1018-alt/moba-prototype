@@ -345,7 +345,7 @@ function heroStats(h) {
     flatArmorPen: h.flatArmorPen || 0,
     flatMagicPen: h.flatMagicPen || 0,
     crit: Math.min(0.75, h.bonusCrit),
-    critDmg: 1.75 + (h.bonusCritDmg || 0),
+    critDmg: 1.70 + (h.bonusCritDmg || 0),   // 任務四十四：基礎暴擊 1.75->1.70，聖劍暴傷疊加（+12% 共 182%）,
     // 任務三十六韌性：裝備韌性＋颶風暴擊臨時 25%，硬上限 40%
     tenacity: Math.min(0.40, (h.bonusTenacity || 0) +
       ((typeof G !== "undefined" && G && G.time < (h.tenacityUntil || 0)) ? 0.25 : 0)),

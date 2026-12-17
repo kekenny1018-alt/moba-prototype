@@ -529,13 +529,13 @@ function damage(target, amount, source, opts) {
     target.steelUntil = G.time + 3.0;
   }
   // 任務八一：建築（tower/nexus，本專案 kind 無 "structure"）免疫爆擊——
-  // 爆擊倍率 1.75 已在 basicAttack 烘進 amount，故在此除回並清除跳字旗標；
+  // 爆擊倍率 1.70（任務四十四基礎暴傷）已在 basicAttack 烘進 amount，故在此除回並清除跳字旗標；
   // 強化普攻（1.45/1.35）與拆塔加成（1.15/1.25）等技能/狀態倍率保留。
   // 任務八二：無兵硬拆減傷——英雄打建築時，建築中心射程+30（塔 340 / 主堡 325）內
   // 無存活己方小兵 → 最終傷害 x0.25；有至少 1 隻 → x1.0。小兵/塔自身傷害不受影響。
   if (target.kind === "tower" || target.kind === "nexus") {
     if (opts.crit) {
-      dealt /= (source && source.kind === "hero") ? heroStats(source).critDmg : 1.75;
+      dealt /= (source && source.kind === "hero") ? heroStats(source).critDmg : 1.70;
       opts.crit = false;
     }
     if (source && source.kind === "hero") {
@@ -552,10 +552,10 @@ function damage(target, amount, source, opts) {
         source.team !== target.team && target.maxHp > 0 && target.hp / target.maxHp < 0.40)
       dealt *= 1.10;
     if (target.archetype === "kong" && !opts.fountain) {   // 任務十二：泉水真傷無視被動/蓄力減傷
-      // 任務十一猩猩被動鋼鐵蠻力：missingRatio 夾 0~0.8，物理傷害 x(1-missing*0.30)，最高 -24%（任務四十三）
+      // 任務十一猩猩被動鋼鐵蠻力：missingRatio 夾 0~0.8，物理傷害 x(1-missing*0.20)，最高 -16%（任務四十四 24%->16%）
       if (type === "phys") {
         var missingRatio = clamp(1 - target.hp / Math.max(1, target.maxHp), 0, 0.8);
-        dealt *= 1 - missingRatio * 0.30;
+        dealt *= 1 - missingRatio * 0.20;
       }
       // 任務十一 Q 蓄力減傷：蓄力中所有傷害 x0.65（-35%），放開立即失效；與被動乘算
       if (target.kongChargingQ) dealt *= 0.65;
@@ -818,10 +818,10 @@ function damage(target, amount, source, opts) {
           addParticles(target.x, target.y - 14, 12, "#67e8f9", 200, 0.4, 4.5);
           damage(target, 0.45 * srcStats.ad, source, { dmgType: "phys", onHit: true, itemProc: true });
         }
-        // 晨星之弓：僅遠程（baseRange>=150）普攻附 22 物理（任務三十七）
+        // 晨星之弓：僅遠程（baseRange>=150）普攻附 18 物理（任務四十四 22->18）
         if (target.alive && hasItem(source, "morning_bow") &&
             ARCHETYPES[source.archetype] && ARCHETYPES[source.archetype].range >= 150)
-          damage(target, 22, source, { dmgType: "phys", onHit: true, itemProc: true });
+          damage(target, 18, source, { dmgType: "phys", onHit: true, itemProc: true });
       }
     }
   }
