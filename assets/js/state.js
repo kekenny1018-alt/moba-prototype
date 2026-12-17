@@ -219,6 +219,11 @@ function makeHero(team, archetype, x, y, isPlayer) {
     samusPassiveCd: 0, samusEmpoweredAtk: false, samusEmpoweredUntil: 0,
     samusChargingQ: false, samusChargeTime: 0, samusHoldTime: 0, samusMaxCharge: 1.4,
     samusChargeAngle: null, samusFullNotified: false, samusBeam: null, samusMissileSide: 1,   // 任務二十九：E 側弧左右交替
+    // 任務三十二火狐：被動連攜窗/內建冷卻、Q 三連、W 幻影、E 反射罩、R 編隊（死亡/復活重置）
+    foxComboUntil: 0, foxPassiveCd: 0,
+    foxTripleShots: 0, foxTripleTimer: 0, foxTripleActive: false,
+    foxTripleTarget: null, foxTripleAngle: null, foxTripleRankMul: 1,
+    foxDash: null, foxShieldUntil: 0, foxSquadron: null,
     sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     alive: true, respawn: 0, flash: 0,
@@ -249,11 +254,17 @@ function heroStats(h) {
       ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 1.5 : 1) *
       // 任務十一遊俠被動疾風連射；任務二十四每層 +5% -> +4%（最高 5 層 +20%，到期自動失效）
       ((h.archetype === "ranged" && typeof G !== "undefined" && G &&
-        G.time < (h.rangedStackUntil || 0)) ? 1 + 0.04 * Math.min(5, h.rangedStacks || 0) : 1),
+        G.time < (h.rangedStackUntil || 0)) ? 1 + 0.04 * Math.min(5, h.rangedStacks || 0) : 1) *
+      // 任務三十二火狐 E 反射罩：2.5 秒內攻速 +30%
+      ((h.archetype === "fox" && typeof G !== "undefined" && G &&
+        G.time < (h.foxShieldUntil || 0)) ? 1.30 : 1),
     // 任務十二：猩猩 Q 蓄力可慢移——蓄力中最終移速 x0.30（解除完全移動鎖）
     // 任務十九：散件/鞋子移速為固定值 bonusSpeedFlat（+22/+45），與百分比加成相加
     speed: (arch.speed * (1 + h.bonusSpeed +
-      ((typeof G !== "undefined" && G && G.time < (h.speedBuffUntil || 0)) ? (h.speedBuffFactor || 0) : 0)) +
+      ((typeof G !== "undefined" && G && G.time < (h.speedBuffUntil || 0)) ? (h.speedBuffFactor || 0) : 0) +
+      // 任務三十二火狐 E 反射罩：2.5 秒內移速 +25%（與被動加速 speedBuff 疊加）
+      ((h.archetype === "fox" && typeof G !== "undefined" && G &&
+        G.time < (h.foxShieldUntil || 0)) ? 0.25 : 0)) +
       (h.bonusSpeedFlat || 0)) *
       ((h.archetype === "kong" && h.kongChargingQ) ? 0.30 :
        ((h.archetype === "samus" && h.samusChargingQ)
@@ -301,6 +312,12 @@ function resetPassiveState(h) {
   h.tankPassiveCdUntil = 0;
   h.peachPassiveCd = 0;   // 任務二十六/二十七：死亡/復活重置碧姬被動冷卻
   h.samusPassiveCd = 0; h.samusEmpoweredAtk = false; h.samusEmpoweredUntil = 0;   // 任務二十八：死亡/復活重置薩姆斯被動
+  // 任務三十二：死亡/復活重置火狐被動與全部技能暫態（連攜/三連/幻影/反射罩/編隊不跨死亡）
+  h.foxComboUntil = 0; h.foxPassiveCd = 0;
+  h.foxTripleShots = 0; h.foxTripleTimer = 0; h.foxTripleActive = false;
+  h.foxTripleTarget = null; h.foxTripleAngle = null; h.foxTripleRankMul = 1;
+  h.foxDash = null; h.foxShieldUntil = 0; h.foxSquadron = null;
+  if (h.archetype === "fox") h.dashTime = 0;
 }
 function makeStructure(team, kind, s, order) {   // 任務十四：以沿線距離 s 生成（d=0）；任務三十碰撞 st.r 塔 40->30、主堡 52->38（視覺底座 render 維持原尺寸）
   // 任務二十一血量上調：外塔 1850->2683、內塔 2000->2900（+45%）、

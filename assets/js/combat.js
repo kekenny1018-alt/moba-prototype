@@ -68,6 +68,84 @@ function samusTriggerPassive(h) {
   if (h.isPlayer) addText(h.x, h.y, "🔫 能量過載", "#7dd3fc", true);
   return true;
 }
+/* 任務三十二火狐被動光速連攜：施放任一主動技能成功後開啟 3 秒連攜窗
+   （castSkill 成功路徑統一呼叫 foxOpenCombo）；窗內普攻命中敵方單位且
+   內建冷卻就緒時，消耗視窗、Q/W/E 冷卻各 -0.5 秒、移速 +12%/1.5 秒
+   （共用 speedBuff 計時器、與 E 反射罩 +25% 在 heroStats 疊加），
+   內建冷卻 2 秒。內建冷卻未就緒時不消耗視窗，窗內後續命中仍可觸發。
+   死亡/復活由 resetPassiveState 重置。 */
+function foxOpenCombo(h) {
+  if (!h || h.archetype !== "fox" || !h.alive || !G) return false;
+  h.foxComboUntil = G.time + 3.0;
+  addParticles(h.x, h.y - 12, 10, "#fb923c", 150, 0.4, 4);
+  addParticles(h.x, h.y - 12, 6, "#38bdf8", 110, 0.35, 3.5);
+  return true;
+}
+function foxBasicHitPassive(source, target) {
+  if (!source || source.kind !== "hero" || source.archetype !== "fox" ||
+      !source.alive || !G || !target || target.team === source.team) return false;
+  if (G.time >= (source.foxComboUntil || 0)) return false;
+  if ((source.foxPassiveCd || 0) > 0) return false;
+  source.foxComboUntil = 0;
+  source.foxPassiveCd = 2.0;
+  ["q", "w", "e"].forEach(function (k) {
+    source.cds[k] = Math.max(0, source.cds[k] - 0.5);
+  });
+  source.speedBuffFactor = Math.max(
+    G.time < (source.speedBuffUntil || 0) ? (source.speedBuffFactor || 0) : 0, 0.12);
+  source.speedBuffUntil = G.time + 1.5;
+  addParticles(source.x, source.y - 12, 14, "#fb923c", 180, 0.45, 4);
+  addParticles(source.x, source.y - 12, 8, "#38bdf8", 130, 0.4, 3.5);
+  if (source.isPlayer) addText(source.x, source.y, "🦊 光速連攜", "#fdba74", true);
+  return true;
+}
+/* 任務三十二火狐 Q 雷射三連：castSkill 武裝 foxTripleShots=3，下次
+   basicAttack 啟動連射（第一發立即射出，updateHeroCommon 以
+   foxTripleTimer 每 0.11 秒補射，0.22 秒內共 3 發）。每發走既有普攻
+   投射物管線（kind basic/basicStraight、basic 結算）：物理傷害
+   (12+0.48ad)*Q等級倍率、逐發暴擊、雷霆附傷與物理吸血照常，
+   對建築 0.65 倍（updateProjectiles 判定 foxTriple，不吃普攻拆塔
+   1.25 倍）。目標死亡時重新挑選射程內目標，無目標朝原角度直射。 */
+function foxFireTripleShot(h) {
+  if (!h || h.archetype !== "fox" || !h.alive || !G || (h.foxTripleShots || 0) <= 0)
+    return false;
+  h.foxTripleShots -= 1;
+  var s = heroStats(h);
+  var crit = Math.random() < s.crit;
+  var dmg = (12 + 0.48 * s.ad) * (h.foxTripleRankMul || 1) * (crit ? 1.75 : 1);
+  var target = h.foxTripleTarget;
+  if (target && !target.alive) {
+    target = pickAttackTarget(h, h.foxTripleAngle);
+    h.foxTripleTarget = target;
+  }
+  if (target) {
+    h.facing = safeAngleTo(h, target, h.facing);
+    h.atkAnimAngle = h.facing;
+    G.projectiles.push({ kind: "basic", team: h.team, source: h, target: target,
+      x: h.x + Math.cos(h.facing) * 24, y: h.y - 12 + Math.sin(h.facing) * 24,
+      speed: 920, dmg: dmg, radius: crit ? 7 : 5.5, life: 1.6,
+      color: "#fb923c", lifesteal: true, crit: crit, dmgType: "phys",
+      onHitDmg: 0, foxTriple: true, foxLaser: true });
+  } else {
+    var a = (typeof h.foxTripleAngle === "number" && isFinite(h.foxTripleAngle))
+      ? h.foxTripleAngle : h.facing;
+    h.facing = a; h.atkAnimAngle = a;
+    G.projectiles.push({ kind: "basicStraight", team: h.team, source: h, target: null,
+      x: h.x + Math.cos(a) * 24, y: h.y - 12 + Math.sin(a) * 24,
+      vx: Math.cos(a) * 920, vy: Math.sin(a) * 920,
+      ox: h.x, oy: h.y, maxRange: s.range,
+      dmg: dmg, radius: crit ? 7 : 5.5, life: s.range / 920 + 0.08,
+      color: "#fb923c", lifesteal: true, crit: crit, dmgType: "phys",
+      onHitDmg: 0, foxTriple: true, foxLaser: true });
+  }
+  addParticles(h.x + Math.cos(h.facing) * 30, h.y - 12 + Math.sin(h.facing) * 30,
+    6, "#38bdf8", 150, 0.3, 3.5);
+  if (h.isPlayer) beep(1240, 0.06, "triangle", 0.025, 760);
+  if (h.foxTripleShots <= 0) {
+    h.foxTripleActive = false; h.foxTripleTarget = null; h.foxTripleTimer = 0;
+  }
+  return true;
+}
 /* 任務二十八薩姆斯 R 雷射中斷（暈眩/擊退/睡眠/死亡/瞬移；普通傷害不中斷） */
 function interruptSamusBeam(h) {
   if (!h || !h.samusBeam) return false;
@@ -252,6 +330,7 @@ function castFlicker(h, dirAngle) {
   interruptPeachChannel(h);   // 任務二十六：瞬移中斷碧姬 R 吟唱
   interruptSamusBeam(h);      // 任務二十八：瞬移中斷薩姆斯 R 雷射
   h.peachDash = null;         // 瞬移取消碧姬 W 衝刺（不引爆）
+  h.foxDash = null;           // 任務三十二：瞬移取消火狐 W 幻影突進
   if (!h.utilCdTotals) h.utilCdTotals = { heal: RECOVERY_CD, flicker: FLICKER_CD };
   h.utilCdTotals.flicker = FLICKER_CD * utilCdMul(h);
   h.utilCds.flicker = h.utilCdTotals.flicker;
@@ -443,6 +522,9 @@ function damage(target, amount, source, opts) {
   }
   if (opts.towerStacks >= 2 && target.isPlayer)
     addText(target.x, target.y - 26, "被塔鎖定", "#ff465e", true);   // 任務十七：無倍率數字
+  // 任務三十二火狐被動：普攻（含 Q 三連每一發）命中敵方單位觸發光速連攜
+  // （護盾全吸收亦算命中；onHit 附傷不重複觸發，內建冷卻/視窗在 helper 把關）
+  if (opts.basic && !opts.onHit) foxBasicHitPassive(source, target);
   /* 任務二十八薩姆斯強化普攻：命中敵方單位（英雄/小兵/野怪/建築）消耗，
      附加 20+0.25ap 魔法傷害（onHit 防遞迴）；非建築目標縮短 Q 冷卻 0.8s，
      建築不減。主傷害已結算（護盾全吸收亦算命中），目標被主傷害擊殺仍消耗。 */
@@ -969,29 +1051,48 @@ function basicAttack(h, aimAngle) {
     return true;
   }
 
-  // 遠程普攻（遊俠箭矢 / 法師法術彈 / 碧姬粉紅法術彈）
+  // 任務三十二火狐 Q 武裝後下次普攻啟動三連：第一發立即射出，
+  // 其餘 2 發由 updateHeroCommon 每 0.11 秒補射（0.22 秒內共 3 發）
+  if (h.archetype === "fox" && (h.foxTripleShots || 0) > 0 && !h.foxTripleActive) {
+    var foxTarget = pickAttackTarget(h, aimAngle);
+    h.foxTripleActive = true;
+    h.foxTripleTimer = 0.11;
+    h.foxTripleTarget = foxTarget;
+    h.foxTripleAngle = foxTarget ? safeAngleTo(h, foxTarget, h.facing)
+      : ((aimAngle !== null && aimAngle !== undefined) ? aimAngle : h.facing);
+    h.facing = h.foxTripleAngle; h.atkAnimAngle = h.facing;
+    foxFireTripleShot(h);
+    return true;
+  }
+
+  // 遠程普攻（遊俠箭矢 / 法師法術彈 / 碧姬粉紅法術彈 / 火狐橘青雷射）
   var target2 = pickAttackTarget(h, aimAngle);
   var projColor = h.archetype === "mage" ? "#c4b5fd"
     : (h.archetype === "peach" ? "#f472b6"
-    : (h.archetype === "samus" ? "#38bdf8" : TEAM[h.team].main));
+    : (h.archetype === "samus" ? "#38bdf8"
+    : (h.archetype === "fox" ? "#fb923c" : TEAM[h.team].main)));
   if (target2) {
     h.facing = safeAngleTo(h, target2, h.facing);   // 任務二十九：與目標重疊沿 facing 發射
     h.atkAnimAngle = h.facing;
     G.projectiles.push({ kind: "basic", team: h.team, source: h, target: target2,
       x: h.x + Math.cos(h.facing) * 22, y: h.y - 12 + Math.sin(h.facing) * 22,
-      speed: h.archetype === "mage" ? 600 : 680, dmg: dmg, radius: crit ? 9 : 7, life: 1.6,
-      color: projColor, lifesteal: true, crit: crit, dmgType: arch.basicType, onHitDmg: onHitDmg });
+      speed: h.archetype === "mage" ? 600 : (h.archetype === "fox" ? 920 : 680),
+      dmg: dmg, radius: crit ? 9 : 7, life: 1.6,
+      color: projColor, lifesteal: true, crit: crit, dmgType: arch.basicType,
+      onHitDmg: onHitDmg, foxLaser: h.archetype === "fox" });
   } else {
     var a2 = (aimAngle !== null && aimAngle !== undefined) ? aimAngle : h.facing;
     h.facing = a2; h.atkAnimAngle = a2;
+    var projSpeed = h.archetype === "fox" ? 920 : 680;
     G.projectiles.push({ kind: "basicStraight", team: h.team, source: h, target: null,
       x: h.x + Math.cos(a2) * 22, y: h.y - 12 + Math.sin(a2) * 22,
-      vx: Math.cos(a2) * 680, vy: Math.sin(a2) * 680,
+      vx: Math.cos(a2) * projSpeed, vy: Math.sin(a2) * projSpeed,
       ox: h.x, oy: h.y, maxRange: s.range,   // 任務二十一：建築命中以出手點判定 range+st.r
-      dmg: dmg, radius: crit ? 9 : 7, life: s.range / 680 + 0.08, color: projColor,
-      lifesteal: true, crit: crit, dmgType: arch.basicType, onHitDmg: onHitDmg });
+      dmg: dmg, radius: crit ? 9 : 7, life: s.range / projSpeed + 0.08, color: projColor,
+      lifesteal: true, crit: crit, dmgType: arch.basicType, onHitDmg: onHitDmg,
+      foxLaser: h.archetype === "fox" });
   }
-  if (h.isPlayer) beep(h.archetype === "mage" ? 980 : (h.archetype === "peach" ? 1040 : (h.archetype === "samus" ? 1120 : 880)), 0.07, "triangle", 0.025, 620);
+  if (h.isPlayer) beep(h.archetype === "mage" ? 980 : (h.archetype === "peach" ? 1040 : (h.archetype === "samus" ? 1120 : (h.archetype === "fox" ? 1240 : 880))), 0.07, "triangle", 0.025, 620);
   return true;
 }
 function smartAim(h) {
@@ -1202,7 +1303,16 @@ function castSkill(h, key, aim) {
   var rm = skillRankMul(h, key);   // 任務二十：本招傷害/護盾/附傷等級倍率
   aim = aim || (key === "e" && arch === "kong" ? kongEAim(h) : smartAim(h));   // 薩姆斯 Q 已於上方蓄能入口處理
 
-  if (key === "q" && arch === "ranged") {
+  if (key === "q" && arch === "fox") {
+    // 雷射三連（任務三十二）：武裝下次普攻 0.22 秒內 3 發（basicAttack 啟動、
+    // updateHeroCommon 補射）；等級倍率於施放時鎖定，傷害逐發結算
+    h.foxTripleShots = 3; h.foxTripleTimer = 0; h.foxTripleActive = false;
+    h.foxTripleTarget = null; h.foxTripleAngle = null; h.foxTripleRankMul = rm;
+    addParticles(h.x, h.y - 8, 22, "#fb923c", 200, 0.45, 5);
+    addParticles(h.x, h.y - 8, 12, "#38bdf8", 150, 0.4, 4);
+    G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: 54, t: 0, dur: 0.4, team: h.team });
+    if (h.isPlayer) { sfx("cast"); addText(h.x, h.y, "⚡ 雷射三連", "#fdba74", true); }
+  } else if (key === "q" && arch === "ranged") {
     // 疾射連弩（任務九）：3.5s 攻速隨 Q 等級 +15%~+39%（heroStats 讀 rapidUntil）、普攻附傷（basicAttack onHitDmg）
     h.rapidUntil = G.time + 3.5;
     addParticles(h.x, h.y - 8, 26, "#fbbf24", 210, 0.45, 5);
@@ -1351,6 +1461,21 @@ function castSkill(h, key, aim) {
     addParticles(h.x, h.y, 18, "#f97316", 180, 0.4, 4);
     addParticles(h.x, h.y, 10, "#38bdf8", 130, 0.4, 3.5);
     if (h.isPlayer) sfx("dash");
+  } else if (key === "w" && arch === "fox") {
+    // 火狐幻影（任務三十二）：185px / 0.09 秒極速突進，updateHeroCommon
+    // 以小步進結算路徑傷害（每敵一次）、建築阻擋與淡藍殘影
+    h.facing = aim.angle;
+    h.dashTime = 0.09;
+    h.dashVx = Math.cos(aim.angle) * (185 / 0.09);
+    h.dashVy = Math.sin(aim.angle) * (185 / 0.09);
+    h.dashHitSet = []; h.dashHitDone = false;
+    h.foxDash = { angle: aim.angle, rm: rm, ad: s.ad, traveled: 0, afterimages: 0 };
+    G.aoes.push({ kind: "foxAfterimage", x: h.x, y: h.y, angle: aim.angle,
+                  t: 0, dur: 0.30, team: h.team });
+    h.foxDash.afterimages = 1;
+    addParticles(h.x, h.y, 18, "#38bdf8", 190, 0.4, 4);
+    addParticles(h.x, h.y, 10, "#fb923c", 140, 0.35, 3.5);
+    if (h.isPlayer) sfx("dash");
   } else if (key === "w" && arch === "melee") {
     // 震地裂斬（任務九）：70+0.70ad、40% 緩速 1.5s + 標記、自身護盾 45+0.35ad 1.8s
     var R = def.aimRadius;   // 145，讀 ARCHETYPES 與指示器同步
@@ -1442,6 +1567,15 @@ function castSkill(h, key, aim) {
       color: "#fb923c", skill: true, dmgType: "magic" });   // 任務二十九 E 傷害上調
     addParticles(h.x, h.y - 10, 14, "#fb923c", 170, 0.4, 4);
     if (h.isPlayer) sfx("cast");
+  } else if (key === "e" && arch === "fox") {
+    // 反射罩（任務三十二）：護盾 (70+0.70ad)*rm、2.5 秒移速 +25%/攻速 +30%
+    // （heroStats 讀 foxShieldUntil；護盾先破加成仍持續至到期）
+    h.foxShieldUntil = G.time + 2.5;
+    addShield(h, (70 + 0.70 * s.ad) * rm, 2.5, h);
+    addParticles(h.x, h.y - 8, 30, "#38bdf8", 220, 0.55, 5);
+    addParticles(h.x, h.y - 8, 14, "#fb923c", 160, 0.45, 4);
+    G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: def.aimRadius, t: 0, dur: 0.45, team: h.team });
+    if (h.isPlayer) { sfx("cast"); addText(h.x, h.y, "🛡️ 反射罩", "#7dd3fc", true); }
   } else if (key === "e") {
     // 位移距離（任務九）：遊俠翻滾 135（900*0.15）/ 劍士影襲 155（861*0.18）/ 守護者衝撞 140（824*0.17），與 dashDist 同步
     var a = aim.angle;
@@ -1568,9 +1702,23 @@ function castSkill(h, key, aim) {
     addParticles(h.x, h.y - 10, 16, "#ffffff", 160, 0.45, 4);
     sfx("boom");
     if (h.isPlayer) addText(h.x, h.y, "⚡ 零式雷射（按住 R 拖曳轉向）", "#7dd3fc", true);
+  } else if (key === "r" && arch === "fox") {
+    // 阿爾溫號低空掃射（任務三十二）：施放點固定 460x120 矩形走廊，
+    // 3 架戰機掠過 1.4 秒、每 0.28 秒共 5 波（updateHeroCommon 結算）；
+    // 期間不鎖移動/普攻/其他技能
+    h.facing = aim.angle;
+    h.foxSquadron = { t: 0, dur: 1.4, tickT: 0, waves: 0,
+      ox: h.x, oy: h.y, angle: aim.angle, len: 460, halfW: 60,
+      rm: rm, ad: s.ad };
+    addParticles(h.x, h.y - 10, 34, "#fb923c", 260, 0.6, 5);
+    addParticles(h.x, h.y - 10, 18, "#38bdf8", 190, 0.5, 4);
+    sfx("boom");
+    if (h.isPlayer) addText(h.x, h.y, "✈️ 阿爾溫號低空掃射", "#fdba74", true);
   }
   // 任務十一劍士被動連斬劍意：施放任意技能成功後，4s 內下次普攻命中觸發（basicAttack 消耗）
   if (arch === "melee") h.meleePassiveUntil = G.time + 4;
+  // 任務三十二火狐被動：任一主動技能施放成功開啟 3 秒連攜窗
+  if (arch === "fox") foxOpenCombo(h);
   return true;
 }
 /* 任務二十六碧姬 W 爆炸（二十七擊退 50->100）：半徑 90 非建築/非飛行
@@ -1696,7 +1844,8 @@ function updateProjectiles(dt) {
         if (d <= step + p.target.r * 0.55) {
           var hitDmg = p.dmg;
           if (p.source && p.source.kind === "hero" && p.kind === "basic" &&
-              (p.target.kind === "tower" || p.target.kind === "nexus")) hitDmg *= 1.25;
+              (p.target.kind === "tower" || p.target.kind === "nexus"))
+            hitDmg *= p.foxTriple ? 0.65 : 1.25;   // 任務三十二：火狐三連打建築 0.65 倍，不吃普攻拆塔加成
           // 任務九破甲標記：目標帶遊俠 W 標記時，該遊俠普攻主傷害 +18%
           if (p.kind === "basic" && p.target.armorBreakBy === p.source &&
               G.time < (p.target.armorBreakUntil || 0)) hitDmg *= 1.18;
@@ -1883,7 +2032,8 @@ function updateProjectiles(dt) {
           if (p.maxRange != null &&
               distXY(p.ox, p.oy, st.x, st.y) > p.maxRange + st.r) continue;
           if (distXY(p.x, p.y, st.x, st.y) <= p.radius + st.r) {
-            damage(st, p.dmg, p.source, { lifesteal: p.lifesteal, crit: p.crit, basic: true, dmgType: p.dmgType || "phys" });
+            damage(st, p.dmg * (p.foxTriple ? 0.65 : 1), p.source,
+              { lifesteal: p.lifesteal, crit: p.crit, basic: true, dmgType: p.dmgType || "phys" });   // 任務三十二三連打建築 0.65 倍
             rangedStackOnHit(p.source);   // 任務十一遊俠被動：普攻打建築亦疊專注
             if (p.onHitDmg > 0 && st.alive)
               damage(st, p.onHitDmg, p.source, { dmgType: "phys", onHit: true });
@@ -1946,6 +2096,7 @@ function updateHeroCommon(h, dt) {
   ["q", "w", "e", "r"].forEach(function (k) { h.cds[k] = Math.max(0, h.cds[k] - dt); });
   h.peachPassiveCd = Math.max(0, (h.peachPassiveCd || 0) - dt);   // 任務二十六/二十七碧姬被動冷卻 4.5s
   h.samusPassiveCd = Math.max(0, (h.samusPassiveCd || 0) - dt);   // 任務二十八薩姆斯被動冷卻 3.5s
+  h.foxPassiveCd = Math.max(0, (h.foxPassiveCd || 0) - dt);   // 任務三十二火狐被動內建冷卻 2s
   if (h.samusEmpoweredAtk && G.time >= (h.samusEmpoweredUntil || 0)) {
     h.samusEmpoweredAtk = false; h.samusEmpoweredUntil = 0;   // 強化普攻 4s 到期失效
   }
@@ -2122,6 +2273,52 @@ function updateHeroCommon(h, dt) {
       if (beam.t >= beam.dur) h.samusBeam = null;
     }
   }
+  /* 任務三十二火狐狀態機：Q 三連補射（第一發 basicAttack 立即射出，
+     之後每 0.11 秒一發、0.22 秒內共 3 發）與 R 編隊掃射（固定
+     460x120 矩形走廊 1.4 秒，每 0.28 秒共 5 波物理傷＋30% 緩速
+     1.2 秒；期間可移動/普攻，死亡由 resetPassiveState 清除）。 */
+  if (h.archetype === "fox" && h.foxTripleActive && (h.foxTripleShots || 0) > 0) {
+    h.foxTripleTimer -= dt;
+    var foxGuard = 0;
+    while (h.foxTripleActive && (h.foxTripleShots || 0) > 0 &&
+           h.foxTripleTimer <= 0 && foxGuard++ < 3) {
+      h.foxTripleTimer += 0.11;
+      foxFireTripleShot(h);
+    }
+  }
+  if (h.archetype === "fox" && h.foxSquadron) {
+    var squad = h.foxSquadron;
+    squad.t += dt;
+    squad.tickT -= dt;
+    var squadGuard = 0;
+    while (squad.waves < 5 && squad.tickT <= 0 && squadGuard++ < 6) {
+      squad.tickT += 0.28;
+      squad.waves++;
+      var squadDmg = (42 + 0.34 * squad.ad) * squad.rm;
+      var sqCos = Math.cos(squad.angle), sqSin = Math.sin(squad.angle);
+      enemyUnitsOf(h.team).forEach(function (u) {
+        if (isKongFlying(u)) return;
+        var sdx = u.x - squad.ox, sdy = u.y - squad.oy;
+        var sProj = sdx * sqCos + sdy * sqSin;
+        var sPerp = Math.abs(-sdx * sqSin + sdy * sqCos);
+        if (sProj >= 0 && sProj <= squad.len + u.r * 0.5 &&
+            sPerp <= squad.halfW + u.r * 0.5) {
+          damage(u, squadDmg, h, { skill: true, dmgType: "phys" });
+          if (u.alive) applySlow(u, 0.30, 1.2);
+          addParticles(u.x, u.y - 10, 7, "#fb923c", 180, 0.35, 4);
+          addParticles(u.x, u.y - 10, 4, "#38bdf8", 130, 0.3, 3.5);
+        }
+      });
+    }
+    if (Math.random() < dt * 20) {
+      var sqD = Math.random() * squad.len;
+      var sqOff = (Math.random() * 2 - 1) * squad.halfW;
+      addParticles(squad.ox + Math.cos(squad.angle) * sqD - Math.sin(squad.angle) * sqOff,
+        squad.oy + Math.sin(squad.angle) * sqD + Math.cos(squad.angle) * sqOff,
+        2, Math.random() < 0.5 ? "#fb923c" : "#38bdf8", 90, 0.3, 3.5);
+    }
+    if (squad.t >= squad.dur) h.foxSquadron = null;
+  }
   /* 任務十森喜鋼狀態機：Q 蓄力累積（鎖移動由 updatePlayer/updateAI 讀 kongLocked，
      此處累積時間並刷新霸體）、E 前搖結算、R 發射器 cast→fly→落地結算。
      飛行期間霸體續刷（避免空中被定身），不吃碰撞推擠（下方建築碰撞與
@@ -2222,8 +2419,70 @@ function updateHeroCommon(h, dt) {
   if (h.dashTime > 0) {
     var dashDt = Math.min(dt, h.dashTime);   // 精確位移距離，不受幀率影響
     h.dashTime -= dt;
-    h.x += h.dashVx * dashDt; h.y += h.dashVy * dashDt;
-    addParticles(h.x, h.y, 2, "#c4b5fd", 40, 0.35, 5);
+    if (h.archetype === "fox" && h.foxDash) {
+      /* 任務三十二火狐幻影：185px/0.09 秒速度極高，以 <=8px 小步進移動，
+         每步結算路徑傷害（非建築/非飛行、每敵一次）並檢查建築碰撞——
+         撞建築或世界邊界立即停在碰撞圓外，不穿建築；沿途生成共 4 道殘影。 */
+      var foxDash = h.foxDash;
+      var foxStepTotal = Math.sqrt(h.dashVx * h.dashVx + h.dashVy * h.dashVy) * dashDt;
+      var foxSteps = Math.max(1, Math.ceil(foxStepTotal / 8));
+      var foxBlocked = false;
+      for (var fsi = 0; fsi < foxSteps && !foxBlocked; fsi++) {
+        var foxPrevX = h.x, foxPrevY = h.y;
+        h.x += h.dashVx * dashDt / foxSteps;
+        h.y += h.dashVy * dashDt / foxSteps;
+        var foxClampedX = clamp(h.x, 46, WORLD.w - 46);
+        var foxClampedY = clamp(h.y, 60, WORLD.h - 60);
+        if (foxClampedX !== h.x || foxClampedY !== h.y) {
+          h.x = foxClampedX; h.y = foxClampedY; foxBlocked = true;
+        }
+        for (var fst = 0; fst < G.structures.length; fst++) {
+          var fStruct = G.structures[fst];
+          if (!fStruct.alive) continue;
+          var fDist = dist(h, fStruct), fMin = fStruct.r + h.r - 6;
+          if (fDist < fMin) {
+            if (fDist > 0.01) {
+              h.x = fStruct.x + (h.x - fStruct.x) / fDist * fMin;
+              h.y = fStruct.y + (h.y - fStruct.y) / fDist * fMin;
+            } else {
+              h.x = foxPrevX; h.y = foxPrevY;
+            }
+            foxBlocked = true;
+            break;
+          }
+        }
+        foxDash.traveled += distXY(foxPrevX, foxPrevY, h.x, h.y);
+        while (foxDash.afterimages < 4 &&
+               foxDash.traveled >= foxDash.afterimages * (185 / 3)) {
+          G.aoes.push({ kind: "foxAfterimage", x: h.x, y: h.y,
+                        angle: foxDash.angle, t: 0, dur: 0.30, team: h.team });
+          foxDash.afterimages++;
+        }
+        enemyUnitsOf(h.team).forEach(function (u) {
+          if (isKongFlying(u) || h.dashHitSet.indexOf(u) >= 0) return;
+          if (dist(h, u) <= 34 + u.r * 0.5) {
+            h.dashHitSet.push(u);
+            damage(u, (55 + 0.55 * foxDash.ad) * foxDash.rm, h,
+              { skill: true, dmgType: "phys" });
+            addParticles(u.x, u.y - 10, 10, "#38bdf8", 190, 0.4, 4.5);
+            addParticles(u.x, u.y - 10, 6, "#fb923c", 140, 0.35, 3.5);
+          }
+        });
+      }
+      if (foxBlocked) h.dashTime = 0;
+      if (h.dashTime <= 0) {
+        while (foxDash.afterimages < 4 && !foxBlocked) {
+          G.aoes.push({ kind: "foxAfterimage", x: h.x, y: h.y,
+                        angle: foxDash.angle, t: 0, dur: 0.30, team: h.team });
+          foxDash.afterimages++;
+        }
+        h.foxDash = null;
+      }
+      addParticles(h.x, h.y, 2, "#38bdf8", 50, 0.35, 5);
+    } else {
+      h.x += h.dashVx * dashDt; h.y += h.dashVy * dashDt;
+      addParticles(h.x, h.y, 2, "#c4b5fd", 40, 0.35, 5);
+    }
     // 任務九劍士影襲突進：路徑/終點附近（80px）敵人 25% 緩速 1.2s + 標記（每目標一次）
     if (h.archetype === "melee") {
       enemyUnitsOf(h.team).forEach(function (u) {

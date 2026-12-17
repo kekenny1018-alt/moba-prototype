@@ -56,9 +56,10 @@ var REC_ORDER = {
   assassin: ["sword", "boots", "axe", "crit", "ring", "thunder", "reaper", "crystal", "unyielding", "armor", "cloak"],
   kong: ["crystal", "steelboots", "sword", "armor", "cloak", "axe", "unyielding", "ring", "thunder", "reaper"],
   peach: ["mageboots", "tome", "healbadge", "frost", "soulorb", "wand"],   // 任務二十六碧姬公主推薦裝
-  samus: ["mageboots", "tome", "voidstaff", "frost", "soulorb", "wand"]   // 任務二十八薩姆斯推薦裝
+  samus: ["mageboots", "tome", "voidstaff", "frost", "soulorb", "wand"],   // 任務二十八薩姆斯推薦裝
+  fox: ["boots", "crit", "axe", "ring", "thunder", "sword"]   // 任務三十二火狐推薦裝
 };
-/* ---------- 角色與技能定義（8 隻：射手 / 鬥士 / 法師 / 坦克輔助 / 刺客 / 森喜鋼 / 碧姬公主 / 薩姆斯） ---------- */
+/* ---------- 角色與技能定義（9 隻：射手 / 鬥士 / 法師 / 坦克輔助 / 刺客 / 森喜鋼 / 碧姬公主 / 薩姆斯 / 火狐） ---------- */
 var ARCHETYPES = {
   ranged: {
     // 任務九重設計：純普攻核心（高攻速、普攻強化、走位拉打；技能全服務普攻）
@@ -204,6 +205,24 @@ var ARCHETYPES = {
       r: { name: "零式雷射光線", icon: "⚡", cd: 52.0, mana: 100, aim: "line", aimLength: 440,
            desc: "原地發射長 440、寬 80 的零式雷射 2.6 秒（鎖移動，每 0.2 秒共 13 跳、每跳 42 + 0.21 法術強度魔法傷害，隨技能等級提升，穿透小兵與英雄）；發射期間按住 R 拖曳可轉向（轉速上限 2.5 rad/s），暈眩/擊退/睡眠/死亡可中斷，普通傷害不中斷。" }
     }
+  },
+  fox: {
+    // 任務三十二第九英雄：射手（烈焰橘 #fb923c／星際青 #38bdf8）；
+    // Q 三連普攻、W 幻影突進、E 反射罩、R 編隊矩形掃射，普攻為物理雷射
+    id: "fox", role: "射手", blueName: "蒼藍火狐", redName: "緋紅火狐", icon: "🦊",
+    hp: 650, hpGrowth: 78, mp: 260, mpGrowth: 24, ad: 60, adGrowth: 8.8, ap: 0, apGrowth: 0,
+    atkSpd: 1.08, speed: 250, range: 195, armor: 0.06, mr: 0.06, dashDist: 185, basicType: "phys",
+    passive: { name: "光速連攜", icon: "🦊", desc: "施放任一主動技能（Q/W/E/R）後開啟 3 秒連攜視窗；視窗內下次普攻命中敵方單位時（內建冷卻 2 秒），消耗視窗並使 Q/W/E 當前冷卻各減少 0.5 秒，同時移速 +12%（持續 1.5 秒）。死亡時重置。" },
+    skills: {
+      q: { name: "雷射三連", icon: "⚡", cd: 4.5, mana: 25, aim: "self", aimRadius: 195,
+           desc: "使下次普攻變為在 0.22 秒內連續射出 3 發雷射，每發造成 12 + 0.48 攻擊力物理傷害（隨技能等級提升；3 發全中合計約 36 + 1.44 攻擊力），可暴擊並觸發普攻附傷與物理吸血；對防禦塔/主堡傷害為 0.65 倍。" },
+      w: { name: "火狐幻影", icon: "💨", cd: 8.0, mana: 35, aim: "line", aimLength: 185,
+           desc: "朝指定方向極速幻影突進 185（約 0.09 秒，留下青藍殘影），受世界邊界與建築碰撞阻擋；路徑上碰觸到的非建築、非飛行敵方單位受到 55 + 0.55 攻擊力物理傷害（隨技能等級提升，每位敵人單次突進只結算一次）。" },
+      e: { name: "反射罩", icon: "🛡️", cd: 10.5, mana: 40, aim: "self", aimRadius: 90,
+           desc: "展開旋轉六角反射罩 2.5 秒，立即獲得 70 + 0.70 攻擊力護盾（隨技能等級提升）；持續期間移速 +25%、攻速 +30%。" },
+      r: { name: "阿爾溫號低空掃射", icon: "✈️", cd: 50.0, mana: 100, aim: "line", aimLength: 460, aimWidth: 120,
+           desc: "朝指定方向長 460、寬 120 的矩形走廊召喚 3 架星際戰機低空掃射 1.4 秒，期間可自由移動與普攻；每 0.28 秒共 5 波，對走廊內敵方單位造成 42 + 0.34 攻擊力物理傷害（隨技能等級提升；5 波全吃約 210 + 1.70 攻擊力）並緩速 30%（1.2 秒）。" }
+    }
   }
 };
 function skillDef(h, key) { return ARCHETYPES[h.archetype].skills[key]; }
@@ -212,10 +231,11 @@ var AI_SKILL_ORDER = {
   mage: ["r", "q", "w", "e"], tank: ["r", "q", "w", "e"],
   assassin: ["r", "q", "e", "w"], kong: ["r", "q", "e", "w"],
   peach: ["r", "q", "w", "e"],   // 任務二十六碧姬 AI 點技順序
-  samus: ["r", "q", "e", "w"]   // 任務二十八薩姆斯 AI 點技順序
+  samus: ["r", "q", "e", "w"],   // 任務二十八薩姆斯 AI 點技順序
+  fox: ["r", "q", "e", "w"]   // 任務三十二火狐 AI 點技順序
 };
 function isMeleeLike(h) { return h.archetype === "melee" || h.archetype === "tank" || h.archetype === "assassin" || h.archetype === "kong"; }
-function isRangedLike(h) { return h.archetype === "ranged" || h.archetype === "mage" || h.archetype === "peach" || h.archetype === "samus"; }
+function isRangedLike(h) { return h.archetype === "ranged" || h.archetype === "mage" || h.archetype === "peach" || h.archetype === "samus" || h.archetype === "fox"; }
 
 /* Gemini 任務三再改版：技能小字標籤查詢表（獨立於 ARCHETYPES，
    只在 updateSkillButtons 初始化/切換英雄時寫入一次，不進 updateHUD） */
@@ -227,5 +247,6 @@ var SKILL_TAGS = {
   assassin: { q: "傷害", w: "位移", e: "爆發", r: "斬殺" },
   kong: { q: "蓄力", w: "位移", e: "暈眩", r: "支援" },
   peach: { q: "治療", w: "控制", e: "護盾", r: "控制" },   // 任務二十六碧姬公主
-  samus: { q: "蓄能", w: "位移", e: "追蹤", r: "雷射" }   // 任務二十八薩姆斯
+  samus: { q: "蓄能", w: "位移", e: "追蹤", r: "雷射" },   // 任務二十八薩姆斯
+  fox: { q: "三連", w: "幻影", e: "護盾", r: "掃射" }   // 任務三十二火狐
 };

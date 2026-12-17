@@ -560,7 +560,7 @@
     color: #d9ecff; font-size: 14.5px; font-weight: 900;
   }
   .heroTab.sel { background: linear-gradient(160deg, #2f9be8, #1668b8); border-color: #bfe6ff; color: #fff; }
-  .heroPickWrap { display: grid; grid-template-columns: minmax(190px, 0.92fr) 1.45fr; gap: 12px; height: 264px; margin: 2px 0 4px; }
+  .heroPickWrap { display: grid; grid-template-columns: minmax(190px, 0.92fr) 1.45fr; gap: 12px; height: 284px; margin: 2px 0 4px; }
   .heroGrid {
     overflow-y: auto; touch-action: pan-y; display: grid; align-content: start;
     grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 7px; padding-right: 3px;
@@ -850,12 +850,12 @@
     .panel { width: min(900px, 96vh); max-height: calc(100dvw - 96px); }
     /* 任務十一：手機旋轉雙欄選角（左列表/右詳情各自捲動，enableRotatedScroll 接管） */
     .heroPickWrap { height: 176px; }
-    /* 任務二十六：7 英雄（對手 8 格）改 3 欄緊湊格，3 列全數可見不裁切 */
+    /* 任務三十二：9 英雄（對手 10 格）3 欄 x 4 列緊湊格，176px 內全數可見不裁切 */
     .heroGrid { grid-template-columns: repeat(3, 1fr); gap: 5px; }
-    .heroCell { padding: 5px 6px; border-radius: 11px; }
-    .heroCell .hic { font-size: 16px; margin-right: 3px; }
-    .heroCell .hnm { font-size: 12px; }
-    .heroCell .hrole { font-size: 10px; }
+    .heroCell { padding: 3px 5px; border-radius: 11px; line-height: 1.15; }
+    .heroCell .hic { font-size: 14px; margin-right: 3px; }
+    .heroCell .hnm { font-size: 11px; }
+    .heroCell .hrole { font-size: 9px; margin-top: 1px; }
     .heroDetail .skillList { grid-template-columns: 1fr; }
     .heroGrid, .heroDetail { touch-action: none; }
     .panel h1 { font-size: clamp(22px, 4.5vh, 30px); }
@@ -948,5 +948,25 @@
   /* 舞台寬度較窄的手機（視窗高 <= 780，舞台寬 <= 780）：擊殺播報維持置中頂部 */
   @media (orientation: portrait) and (max-height: 780px) {
     #killBanner { top: 48px; }
+  }
+
+  /* 任務三十二觸控版面（手機/平板 pointer: coarse）全面隱藏鍵盤快捷字母：
+     技能鈕 Q/W/E/R（.skillBtn[data-skill] .key）與三鍵 H/G/V（.util-key）
+     皆不顯示，桌面 pointer: fine 保留。放在檔尾覆寫手機/平板/旋轉斷點的
+     字級規則；隱藏後技能鈕圖示上移、魔力/短標籤/等級圓點分層置中不留空，
+     鎖定態隱藏底圖示，鎖頭/Lv6、魔力、短標籤、圓點互不重疊。
+     三鍵圖示+中文標籤本為 flex 置中，移除右上字母後微放大填滿。 */
+  @media (pointer: coarse) {
+    .skillBtn[data-skill] .key,
+    .util-btn .util-key { display: none !important; }
+    .skillBtn[data-skill] .icon { transform: translateY(-13px); }
+    .skillBtn .cost { bottom: 20px; }
+    .skillBtn .sk-tag { bottom: 9px; }
+    .skillBtn.skill-locked .icon { opacity: 0; }
+    .skillBtn .skill-lock { align-items: flex-start; padding-top: 10px; }
+    .skillBtn.skill-locked .cost { bottom: 20px; }
+    .skillBtn.skill-locked .sk-tag { bottom: 9px; }
+    .util-btn .util-icon { font-size: 20px; }
+    .util-btn .util-label { font-size: 10px; }
   }
 

@@ -1234,7 +1234,7 @@ function updateSkillButtons(archId) {
     var hex = document.querySelector('.skill-up-hex[data-up="' + k + '"]');
     if (hex) hex.setAttribute("aria-label", "升級 " + k.toUpperCase() + " 技能 " + d.name);
   });
-  $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "🔮", tank: "🛡️", assassin: "🥷", kong: "🦍", peach: "👑", samus: "🔫" }[archId] || "⚔️";
+  $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "🔮", tank: "🛡️", assassin: "🥷", kong: "🦍", peach: "👑", samus: "🔫", fox: "🦊" }[archId] || "⚔️";
 }
 document.querySelectorAll(".heroTab").forEach(function (btn) {
   btn.addEventListener("click", function () {
@@ -1867,6 +1867,9 @@ window.MOBA_DEBUG = {
   // 任務三十新增（只增不刪）：普攻距離圈狀態/繪製驗證
   get attackPressed() { return attackPressed; },
   drawAttackRange: drawAttackRange,
+  // 任務三十二新增（只增不刪）：火狐被動/三連與血條刻度驗證
+  foxOpenCombo: foxOpenCombo, foxBasicHitPassive: foxBasicHitPassive,
+  foxFireTripleShot: foxFireTripleShot, drawHeroHpTicks: drawHeroHpTicks,
   recallDur: RECALL_DUR, recoveryCd: RECOVERY_CD, flickerCd: FLICKER_CD,
   flickerDist: FLICKER_DIST, blueBuffRespawn: BLUE_BUFF_RESPAWN,
   get selectedAiHeroId() { return selectedAiHeroId; },
