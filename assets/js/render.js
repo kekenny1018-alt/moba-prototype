@@ -711,7 +711,7 @@ function drawMonster(mon, now) {
   drawBar(mon.x, mon.y - 68, 92, 10, mon.hp / mon.maxHp, hpBarColor(mon.team || "neutral", "monster"), now);   // 任務十八：中立野怪琥珀 #f59e0b
   drawUnitStatus(mon, now, 112);
 }
-/* ===== 任務四十九：去背頭像直出（無圓形外框）＋ 配件微調 ＋ 蓄力/雷射砲口錨點 ===== */
+/* ===== 任務五十：移除朝向光弧箭頭、配件微調、砲口錨點與火狐紅光劍子彈 ===== */
 var HERO_SPRITES = {};
 var HERO_SPRITE_MAX_DIM = 256;
 var HERO_PROPS = {};
@@ -720,21 +720,21 @@ var HERO_PROP_MAX_DIM = 192;
 // 可擴充配件映射設定：未來新增角色只需補設定與 assets/img/props/<file>
 var HERO_PROPS_CONFIG = {
   fox: {
-    front: { file: "fox_gun.png", w: 36, h: 24, attachX: 16, offsetY: 6, ax: 0.22, ay: 0.45, rotOffset: 0, motion: "recoil" },
+    front: { file: "fox_gun.png", w: 36, h: 24, attachX: 16, offsetY: 6, ax: 0.22, ay: 0.45, rotOffset: 0, motion: "recoil", muzzleX: 0.95, muzzleY: 0.24 },
     back:  { file: "fox_tail.png", w: 44, h: 21, attachX: -12, offsetY: 5, ax: 0.88, ay: 0.45, rotOffset: 0, swayAmp: 0.18 }
   },
   samus: {
     front: { file: "samus_cannon.png", w: 48, h: 24, attachX: 13, offsetY: 12, ax: 0.16, ay: 0.50, rotOffset: 0, motion: "recoil", muzzleX: 0.96, muzzleY: 0.50 }
   },
   peach: {
-    front: { file: "peach_parasol.png", w: 46, h: 46, attachX: 23, offsetY: -4, ax: 0.28, ay: 0.76, rotOffset: 0.22, motion: "lunge" }
+    front: { file: "peach_parasol.png", w: 48, h: 48, attachX: 8, offsetY: 14, ax: 0.32, ay: 0.78, rotOffset: 0.42, motion: "lunge", behindHead: true }
   },
   sheik: {
-    front: { file: "sheik_hand.png", w: 44, h: 16, attachX: 8, offsetY: 13, ax: 0.15, ay: 0.52, rotOffset: 0, motion: "lunge" },
+    front: { file: "sheik_hand.png", w: 44, h: 16, attachX: 8, offsetY: 17, ax: 0.15, ay: 0.52, rotOffset: 0, motion: "lunge" },
     back:  { file: "sheik_scarf.png", w: 50, h: 14, attachX: -16, offsetY: 2, ax: 0.90, ay: 0.48, rotOffset: 0, swayAmp: 0.22 }
   },
   kong: {
-    front: { file: "kong_arm.png", w: 46, h: 24, attachX: 8, offsetY: 13, ax: 0.14, ay: 0.52, rotOffset: 0, motion: "lunge", tipX: 0.86, tipY: 0.48 }
+    front: { file: "kong_arm.png", w: 40, h: 21, attachX: 8, offsetY: 17, ax: 0.14, ay: 0.52, rotOffset: 0, motion: "lunge", tipX: 0.86, tipY: 0.48 }
   }
 };
 
@@ -866,6 +866,15 @@ function getSamusMuzzleWorld(h, angleOverride) {
   return { x: h.x + loc.x, y: h.y + loc.y, angle: loc.angle };
 }
 
+function getFoxMuzzleWorld(h, angleOverride) {
+  var pset = HERO_PROPS_CONFIG.fox;
+  var cfg = pset && pset.front;
+  var nx = (cfg && cfg.muzzleX != null) ? cfg.muzzleX : 0.95;
+  var ny = (cfg && cfg.muzzleY != null) ? cfg.muzzleY : 0.24;
+  var loc = getHeroPropAnchorLocal(h, "front", nx, ny, angleOverride, true);
+  return { x: h.x + loc.x, y: h.y + loc.y, angle: loc.angle };
+}
+
 function drawHeroProp(h, propCfg, isBack, now) {
   var psp = propCfg && propCfg.file ? getPropSprite(propCfg.file) : null;
   if (!psp) return;
@@ -886,13 +895,13 @@ function drawHeroProp(h, propCfg, isBack, now) {
 }
 
 function drawHeroToken(h, sp, now) {
-  var col = TEAM[h.team];
   var cy = -4;
   var tokenR = (h.archetype === "tank" || h.archetype === "kong") ? 27 : 25;
   var propsCfg = HERO_PROPS_CONFIG[h.archetype];
 
-  // 1. 後配件（尾巴／圍巾，繪製在頭像下層、反方向）
+  // 1. 後配件（尾巴／圍巾，與標記 behindHead 的前配件如碧姬陽傘，繪製在頭像下層）
   if (propsCfg && propsCfg.back) drawHeroProp(h, propsCfg.back, true, now);
+  if (propsCfg && propsCfg.front && propsCfg.front.behindHead) drawHeroProp(h, propsCfg.front, false, now);
 
   // 2. 頭像下方柔和陰影（敵我辨識由腳底陣營光環承擔）
   var sg = ctx.createRadialGradient(0, cy + tokenR + 1, 2, 0, cy + tokenR + 1, tokenR + 4);
@@ -901,7 +910,7 @@ function drawHeroToken(h, sp, now) {
   ctx.fillStyle = sg;
   ctx.beginPath(); ctx.ellipse(0, cy + tokenR + 1, tokenR + 2, 8, 0, 0, Math.PI * 2); ctx.fill();
 
-  // 3. 去背頭像本體直出（無外圈圓框，永遠正向不旋轉／不倒立）
+  // 3. 去背頭像本體直出（無外圈圓框與朝向箭頭，永遠正向不旋轉／不倒立）
   var boxD = tokenR * 2.18;
   var sc = Math.min(boxD / sp.w, boxD / sp.h);
   var dw = sp.w * sc, dh = sp.h * sc;
@@ -927,28 +936,8 @@ function drawHeroToken(h, sp, now) {
     }
   }
 
-  // 4. 外緣朝向指示光弧＋小箭頭（一目了然面向與指向技方向）
-  ctx.save();
-  ctx.translate(0, cy);
-  ctx.rotate(h.facing);
-  ctx.strokeStyle = col.light;
-  ctx.lineWidth = 2.4;
-  ctx.lineCap = "round";
-  ctx.beginPath(); ctx.arc(0, 0, tokenR + 4.5, -0.40, 0.40); ctx.stroke();
-
-  ctx.fillStyle = col.light;
-  ctx.strokeStyle = "rgba(5,12,24,.85)";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(tokenR + 10.5, 0);
-  ctx.lineTo(tokenR + 5.0, -4.2);
-  ctx.lineTo(tokenR + 5.0, 4.2);
-  ctx.closePath();
-  ctx.fill(); ctx.stroke();
-  ctx.restore();
-
-  // 5. 前配件（槍／臂砲／陽傘／手／拳頭，繪製在頭像上層）
-  if (propsCfg && propsCfg.front) drawHeroProp(h, propsCfg.front, false, now);
+  // 4. 前配件（槍／臂砲／手／拳頭，繪製在頭像上層；behindHead 已於上步驟繪製）
+  if (propsCfg && propsCfg.front && !propsCfg.front.behindHead) drawHeroProp(h, propsCfg.front, false, now);
 
   // 6. 頭像與前配件最上層技能特效（森喜鋼 Q 蓄滿/強化拳、薩姆斯 Q 蓄能球/砲口光）
   if (h.archetype === "kong") {
@@ -2634,31 +2623,34 @@ function render(now) {
       return;
     }
     if (p.foxLaser) {
-      drawProjTrail(p, p.crit ? "#fde047" : "#fb923c", p.crit ? 5.5 : 4.2);
-      // 任務三十三火狐普攻/Q 三連短光束：總長固定 22px（普攻/Q、打英雄/
-      // 小兵/塔/主堡一致，不依距離或建築半徑拉長成棒子），依飛行方向
-      // atan2 旋轉（p.angle 由出手/追蹤移動記錄，缺失時以速度向量推算）
+      drawProjTrail(p, p.crit ? "#ff4d6d" : "#ef4444", p.crit ? 5.2 : 4.0);
+      // 任務五十：火狐普攻/Q 三連改為紅色光劍感細長光束（亮紅外暈＋偏白高亮核心）
       var laserAng = (typeof p.angle === "number" && isFinite(p.angle))
         ? p.angle : Math.atan2(p.vy || 0, p.vx || 1);
-      var laserHalf = 11;   // 總長 22px
+      var laserHalf = 13;   // 總長 26px
       var lx = Math.cos(laserAng), ly = Math.sin(laserAng);
       ctx.save(); ctx.lineCap = "round";
-      ctx.shadowColor = "#fb923c"; ctx.shadowBlur = LOW_FX ? 0 : 12;
-      ctx.strokeStyle = "#fb923c"; ctx.lineWidth = p.crit ? 7 : 5.5;
+      ctx.shadowColor = "#ef4444"; ctx.shadowBlur = LOW_FX ? 0 : 16;
+      ctx.strokeStyle = "rgba(239,68,68,.38)"; ctx.lineWidth = p.crit ? 11.5 : 9.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x - lx * laserHalf, p.y - ly * laserHalf);
+      ctx.lineTo(p.x + lx * laserHalf, p.y + ly * laserHalf);
+      ctx.stroke();
+      ctx.strokeStyle = "#ff2a43"; ctx.lineWidth = p.crit ? 6.5 : 5.2;
       ctx.beginPath();
       ctx.moveTo(p.x - lx * laserHalf, p.y - ly * laserHalf);
       ctx.lineTo(p.x + lx * laserHalf, p.y + ly * laserHalf);
       ctx.stroke();
       ctx.shadowBlur = 0;
-      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = p.crit ? 4 : 3;
+      ctx.strokeStyle = "#fecdd3"; ctx.lineWidth = p.crit ? 3.4 : 2.6;
       ctx.beginPath();
-      ctx.moveTo(p.x - lx * laserHalf, p.y - ly * laserHalf);
-      ctx.lineTo(p.x + lx * laserHalf, p.y + ly * laserHalf);
+      ctx.moveTo(p.x - lx * (laserHalf - 1), p.y - ly * (laserHalf - 1));
+      ctx.lineTo(p.x + lx * (laserHalf - 1), p.y + ly * (laserHalf - 1));
       ctx.stroke();
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = p.crit ? 1.8 : 1.4;
       ctx.beginPath();
-      ctx.moveTo(p.x - lx * (laserHalf - 3), p.y - ly * (laserHalf - 3));
-      ctx.lineTo(p.x + lx * laserHalf, p.y + ly * laserHalf);
+      ctx.moveTo(p.x - lx * (laserHalf - 2.5), p.y - ly * (laserHalf - 2.5));
+      ctx.lineTo(p.x + lx * (laserHalf - 2.5), p.y + ly * (laserHalf - 2.5));
       ctx.stroke();
       ctx.restore();
       return;

@@ -169,28 +169,28 @@ function foxFireTripleShot(h) {
     target = pickAttackTarget(h, h.foxTripleAngle);
     h.foxTripleTarget = target;
   }
+  var fireAngle = target ? safeAngleTo(h, target, h.facing)
+    : ((typeof h.foxTripleAngle === "number" && isFinite(h.foxTripleAngle)) ? h.foxTripleAngle : h.facing);
+  h.facing = fireAngle; h.atkAnimAngle = fireAngle;
+  var fmz = (typeof getFoxMuzzleWorld === "function")
+    ? getFoxMuzzleWorld(h, fireAngle)
+    : { x: h.x + Math.cos(fireAngle) * 24, y: h.y - 12 + Math.sin(fireAngle) * 24 };
   if (target) {
-    h.facing = safeAngleTo(h, target, h.facing);
-    h.atkAnimAngle = h.facing;
     G.projectiles.push({ kind: "basic", team: h.team, source: h, target: target,
-      x: h.x + Math.cos(h.facing) * 24, y: h.y - 12 + Math.sin(h.facing) * 24,
-      speed: 920, dmg: dmg, radius: crit ? 7 : 5.5, life: 1.6, angle: h.facing,
-      color: "#fb923c", lifesteal: true, crit: crit, dmgType: "phys",
+      x: fmz.x, y: fmz.y,
+      speed: 920, dmg: dmg, radius: crit ? 7 : 5.5, life: 1.6, angle: fireAngle,
+      color: "#ef4444", lifesteal: true, crit: crit, dmgType: "phys",
       onHitDmg: 0, foxTriple: true, foxLaser: true });
   } else {
-    var a = (typeof h.foxTripleAngle === "number" && isFinite(h.foxTripleAngle))
-      ? h.foxTripleAngle : h.facing;
-    h.facing = a; h.atkAnimAngle = a;
     G.projectiles.push({ kind: "basicStraight", team: h.team, source: h, target: null,
-      x: h.x + Math.cos(a) * 24, y: h.y - 12 + Math.sin(a) * 24,
-      vx: Math.cos(a) * 920, vy: Math.sin(a) * 920,
+      x: fmz.x, y: fmz.y,
+      vx: Math.cos(fireAngle) * 920, vy: Math.sin(fireAngle) * 920,
       ox: h.x, oy: h.y, maxRange: s.range,
-      dmg: dmg, radius: crit ? 7 : 5.5, life: s.range / 920 + 0.08, angle: a,
-      color: "#fb923c", lifesteal: true, crit: crit, dmgType: "phys",
+      dmg: dmg, radius: crit ? 7 : 5.5, life: s.range / 920 + 0.08, angle: fireAngle,
+      color: "#ef4444", lifesteal: true, crit: crit, dmgType: "phys",
       onHitDmg: 0, foxTriple: true, foxLaser: true });
   }
-  addParticles(h.x + Math.cos(h.facing) * 30, h.y - 12 + Math.sin(h.facing) * 30,
-    6, "#38bdf8", 150, 0.3, 3.5);
+  addParticles(fmz.x, fmz.y, 6, "#ef4444", 150, 0.3, 3.5);
   if (h.isPlayer) beep(1240, 0.06, "triangle", 0.025, 760);
   if (h.foxTripleShots <= 0) {
     h.foxTripleActive = false; h.foxTripleTarget = null; h.foxTripleTimer = 0;
@@ -1428,28 +1428,34 @@ function basicAttack(h, aimAngle) {
   var projColor = h.archetype === "mage" ? "#c4b5fd"
     : (h.archetype === "peach" ? "#f472b6"
     : (h.archetype === "samus" ? "#38bdf8"
-    : (h.archetype === "fox" ? "#fb923c" : TEAM[h.team].main)));
+    : (h.archetype === "fox" ? "#ef4444" : TEAM[h.team].main)));
+  var shotAng = target2
+    ? safeAngleTo(h, target2, h.facing)
+    : ((aimAngle !== null && aimAngle !== undefined) ? aimAngle : h.facing);
+  h.facing = shotAng; h.atkAnimAngle = shotAng;
+  var shotStart = (h.archetype === "fox" && typeof getFoxMuzzleWorld === "function")
+    ? getFoxMuzzleWorld(h, shotAng)
+    : ((h.archetype === "samus" && typeof getSamusMuzzleWorld === "function")
+      ? getSamusMuzzleWorld(h, shotAng)
+      : { x: h.x + Math.cos(shotAng) * 22, y: h.y - 12 + Math.sin(shotAng) * 22 });
   if (target2) {
-    h.facing = safeAngleTo(h, target2, h.facing);   // 任務二十九：與目標重疊沿 facing 發射
-    h.atkAnimAngle = h.facing;
     G.projectiles.push({ kind: "basic", team: h.team, source: h, target: target2,
-      x: h.x + Math.cos(h.facing) * 22, y: h.y - 12 + Math.sin(h.facing) * 22,
+      x: shotStart.x, y: shotStart.y,
       speed: h.archetype === "mage" ? 600 : (h.archetype === "fox" ? 920 : 680),
-      dmg: dmg, radius: crit ? 9 : 7, life: 1.6, angle: h.facing,
+      dmg: dmg, radius: crit ? 9 : 7, life: 1.6, angle: shotAng,
       color: projColor, lifesteal: true, crit: crit, dmgType: arch.basicType,
       onHitDmg: onHitDmg, foxLaser: h.archetype === "fox" });
   } else {
-    var a2 = (aimAngle !== null && aimAngle !== undefined) ? aimAngle : h.facing;
-    h.facing = a2; h.atkAnimAngle = a2;
     var projSpeed = h.archetype === "fox" ? 920 : 680;
     G.projectiles.push({ kind: "basicStraight", team: h.team, source: h, target: null,
-      x: h.x + Math.cos(a2) * 22, y: h.y - 12 + Math.sin(a2) * 22,
-      vx: Math.cos(a2) * projSpeed, vy: Math.sin(a2) * projSpeed,
+      x: shotStart.x, y: shotStart.y,
+      vx: Math.cos(shotAng) * projSpeed, vy: Math.sin(shotAng) * projSpeed,
       ox: h.x, oy: h.y, maxRange: s.range,   // 任務二十一：建築命中以出手點判定 range+st.r
-      dmg: dmg, radius: crit ? 9 : 7, life: s.range / projSpeed + 0.08, angle: a2, color: projColor,
+      dmg: dmg, radius: crit ? 9 : 7, life: s.range / projSpeed + 0.08, angle: shotAng, color: projColor,
       lifesteal: true, crit: crit, dmgType: arch.basicType, onHitDmg: onHitDmg,
       foxLaser: h.archetype === "fox" });
   }
+  if (h.archetype === "fox") addParticles(shotStart.x, shotStart.y, 4, "#f87171", 110, 0.18, 2.8);
   if (h.isPlayer) beep(h.archetype === "mage" ? 980 : (h.archetype === "peach" ? 1040 : (h.archetype === "samus" ? 1120 : (h.archetype === "fox" ? 1240 : 880))), 0.07, "triangle", 0.025, 620);
   return true;
 }
@@ -1957,8 +1963,10 @@ function castSkill(h, key, aim) {
     var missileSide = (h.samusMissileSide === -1) ? -1 : 1;
     h.samusMissileSide = -missileSide;   // 下一發換邊交替
     var launchAngle = aim.angle + missileSide * 0.45;
-    var missileX = h.x + Math.cos(aim.angle) * 28;
-    var missileY = h.y - 14 + Math.sin(aim.angle) * 28;
+    var mmz = (typeof getSamusMuzzleWorld === "function")
+      ? getSamusMuzzleWorld(h, aim.angle)
+      : { x: h.x + Math.cos(aim.angle) * 28, y: h.y - 14 + Math.sin(aim.angle) * 28 };
+    var missileX = mmz.x, missileY = mmz.y;
     G.projectiles.push({ kind: "samusMissile", team: h.team, source: h, target: null,
       lockTarget: null, side: missileSide, aimAngle: aim.angle, launchAngle: launchAngle,
       x: missileX, y: missileY,
@@ -1966,7 +1974,7 @@ function castSkill(h, key, aim) {
       angle: launchAngle, speed: 300, age: 0, dmg: (80 + 0.42 * s.ap) * rm,   // 任務四十三薩姆斯 E 下修
       radius: 10, life: 1.8, traveled: 0, maxDist: 460, trail: [{ x: missileX, y: missileY }],
       color: "#fb923c", skill: true, dmgType: "magic" });   // 任務二十九 E 傷害上調
-    addParticles(h.x, h.y - 10, 14, "#fb923c", 170, 0.4, 4);
+    addParticles(missileX, missileY, 14, "#fb923c", 170, 0.4, 4);
     if (h.isPlayer) sfx("cast");
   } else if (key === "e" && arch === "fox") {
     // 反射罩（任務四十二）：護盾 (60+0.58ad)*rm、2.5 秒移速 +25%/攻速 +30%（heroStats 1.30）

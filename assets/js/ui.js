@@ -1972,7 +1972,7 @@ window.MOBA_DEBUG = {
   towerBaseDmg: TOWER_BASE_DMG, towerDmgPerMin: TOWER_DMG_PER_MIN,
   heroSprites: HERO_SPRITES, getHeroSprite: getHeroSprite,
   heroProps: HERO_PROPS, heroPropsConfig: HERO_PROPS_CONFIG, getPropSprite: getPropSprite,
-  getSamusMuzzleWorld: getSamusMuzzleWorld,
+  getSamusMuzzleWorld: getSamusMuzzleWorld, getFoxMuzzleWorld: getFoxMuzzleWorld,
   get selectedAiHeroId() { return selectedAiHeroId; },
   selectHero: function (id) {
     selectedHero = id;
