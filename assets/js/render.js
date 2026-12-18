@@ -2074,7 +2074,41 @@ function drawAimIndicator(now) {
   }
   ctx.restore();
 }
+function applyRenderInterp(alpha) {
+  if (!G || !G.online || typeof alpha !== "number" || alpha >= 0.999) return null;
+  var a = alpha < 0 ? 0 : (alpha > 1 ? 1 : alpha);
+  var snap = (typeof RENDER_TELEPORT_SNAP === "number" ? RENDER_TELEPORT_SNAP : 150);
+  var snapSq = snap * snap;
+  var saved = [];
+  function interpList(list) {
+    if (!list) return;
+    for (var i = 0; i < list.length; i++) {
+      var u = list[i];
+      if (!u || typeof u._prevX !== "number" || typeof u._prevY !== "number") continue;
+      var dx = u.x - u._prevX, dy = u.y - u._prevY;
+      if (dx * dx + dy * dy <= snapSq) {
+        saved.push([u, u.x, u.y]);
+        u.x = u._prevX + dx * a;
+        u.y = u._prevY + dy * a;
+      }
+    }
+  }
+  interpList(G.heroes);
+  interpList(G.minions);
+  interpList(G.monsters);
+  interpList(G.projectiles);
+  return saved;
+}
+function restoreRenderInterp(saved) {
+  if (!saved) return;
+  for (var i = 0; i < saved.length; i++) {
+    saved[i][0].x = saved[i][1];
+    saved[i][0].y = saved[i][2];
+  }
+}
 function render(now) {
+  var _interpSaved = applyRenderInterp(G ? G.renderAlpha : 1);
+  try {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.fillStyle = "#26573d";   // 與斜向草地同色系
   ctx.fillRect(0, 0, VW, VH);
@@ -2779,6 +2813,9 @@ function render(now) {
   if (G.mode === "playing" && !p.alive) {
     ctx.fillStyle = "rgba(10,12,24,.45)";
     ctx.fillRect(0, 0, VW, VH);
+  }
+  } finally {
+    restoreRenderInterp(_interpSaved);
   }
 }
 function drawMinimap() {

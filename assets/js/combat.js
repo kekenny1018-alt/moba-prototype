@@ -163,7 +163,7 @@ function foxFireTripleShot(h) {
     return false;
   h.foxTripleShots -= 1;
   var s = heroStats(h);
-  var crit = Math.random() < s.crit;
+  var crit = nextRand() < s.crit;
   var dmg = (8 + 0.35 * s.ad) * (h.foxTripleRankMul || 1) * (crit ? s.critDmg : 1);   // 任務四十三火狐 Q 下修
   var target = h.foxTripleTarget;
   if (target && !target.alive) {
@@ -538,6 +538,7 @@ function castFlicker(h, dirAngle) {
   var oldFx = h.x, oldFy = h.y;
   var ft = computeFlickerTarget(h, angle, FLICKER_DIST);
   h.x = ft.x; h.y = ft.y;
+  h._prevX = h.x; h._prevY = h.y;
   h.facing = angle; h.dashTime = 0;
   spawnBlinkAfterimages(h, oldFx, oldFy, h.x, h.y, angle);
   addParticles(h.x, h.y - 8, 22, "#fde68a", 210, 0.45, 5);
@@ -1366,7 +1367,7 @@ function basicAttack(h, aimAngle) {
   var arch = ARCHETYPES[h.archetype];
   h.atkCd = 1 / s.atkSpd;
   h.atkAnim = 0.26;
-  var crit = h.archetype !== "mage" && h.archetype !== "samus" && Math.random() < s.crit;   // 法術彈普攻不爆擊
+  var crit = h.archetype !== "mage" && h.archetype !== "samus" && nextRand() < s.crit;   // 法術彈普攻不爆擊
   var dmg = basicDamageOf(h) * (h.empowered ? 1.30 : 1) * (crit ? s.critDmg : 1);   // 任務四十五：刺客 W 1.35->1.30、基礎暴傷 1.55
   // 任務十三森喜鋼重拳：放開 Q 後下次普攻 1.25~2.55 倍（任務四十三，命中才消耗，揮空保留）；
   // dmg 保持未乘倍率的基礎值，近戰結算時單位乘 kongMul、建築夾 min(kongMul,2.0)，
@@ -2841,7 +2842,7 @@ function updateHeroCommon(h, dt) {
   // 被動金錢（任務三十七經濟收斂：9.0 -> 7.5/s；配合補刀 40/30/95、
   // 擊殺 280、拆塔 230、藍 buff 160，75% 補刀約 8 分鐘 8.3k、10 分鐘 10.4k，
   // 滿 6 裝約 12 分鐘前後，避免裝備節奏遠快於等級）
-  var goldRate = 7.5 * (h.isPlayer ? 1 : G.diff.goldMul);
+  var goldRate = 7.5 * ((h.isPlayer || (G && G.online)) ? 1 : G.diff.goldMul);
   h.gold += goldRate * dt; h.goldEarned += goldRate * dt;
   // 任務二十一被動經驗：3.5/s（每分 210），僅存活（死亡分支上方已 return）
   gainXp(h, 3.5 * dt);

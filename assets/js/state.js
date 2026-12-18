@@ -206,12 +206,26 @@ function trainOn(key) { return !!(G && G.training && G.train && G.train[key]); }
 
 /* ---------- 遊戲狀態 ---------- */
 var G = null;
+function initGameRng(seed) {
+  var s = (seed >>> 0) || 0x12345678;
+  if (G) { G.rngSeed = s; G.rngState = s; }
+  return s;
+}
+function nextRand() {
+  if (!G) return Math.random();
+  if (!G.rngState) G.rngState = (G.rngSeed >>> 0) || 0x12345678;
+  var t = (G.rngState = (G.rngState + 0x6D2B79F5) >>> 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
 function newGameState(diffKey, heroId) {
   return {
     mode: "menu",            // menu | playing | paused | shop | train | info | ended
     training: false, train: null,
     online: false, onlineRole: "offline",
     _nextNetId: 1,
+    tick: 0, rngSeed: 0x12345678, rngState: 0x12345678, renderAlpha: 1,
     diff: DIFFS[diffKey] || DIFFS.normal,
     diffKey: diffKey || "normal",
     heroId: ARCHETYPES[heroId] ? heroId : "ranged",
@@ -317,7 +331,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
 }
 function heroStats(h) {
   var arch = ARCHETYPES[h.archetype];
-  var d = h.isPlayer ? { hpMul: 1, adMul: 1, skillMul: 1 } : G.diff;
+  var d = (h.isPlayer || (typeof G !== "undefined" && G && G.online)) ? { hpMul: 1, adMul: 1, skillMul: 1 } : G.diff;
   var hasBuff = typeof G !== "undefined" && G && G.time < h.blueBuffUntil;
   // 任務二十：成長步長 lvStep=(level-1)*0.72（Lv1 不變、Lv18 共 12.24 步，
   // 比舊 Lv12 的 11 步高約 11%，保留任務十九裝備差距不被基礎屬性蓋過）
@@ -559,31 +573,25 @@ function gainXp(h, amt) {
 function spawnWave() {
   G.waveCount++;
   var scale = 1 + G.time / 60 * 0.06;            // 隨時間變強，保證能結束
-  var extra = Math.min(2, Math.floor(G.waveCount / 4));
   ["blue", "red"].forEach(function (team) {
-    var nexus = nexusOf(team);
     var pushSign = teamPushSign(team);   // 任務十四：沿 s 軸推向敵方（藍 +1 / 紅 -1）
-    var comp = ["melee", "melee", "melee", "caster", "caster"];
-    for (var i = 0; i < extra; i++) comp.push("melee");
-    // 拆掉對方內塔後，該隊獲得攻城兵
+    // 任務五十八：兵線改為固定一波 3 隻（2 近戰 + 1 遠程；拆掉對方內塔後 1 隻近戰升級為攻城車）
     var foeInner = G.structures.filter(function (s) {
       return s.team !== team && s.kind === "tower" && s.order === 1;
     })[0];
-    if (foeInner && !foeInner.alive) comp.push("siege");
+    var comp = (foeInner && !foeInner.alive)
+      ? ["siege", "melee", "caster"]
+      : ["melee", "melee", "caster"];
     // 主堡前方出兵（s 座標）：藍 lanePoint(275,laneOff)、紅 lanePoint(len-275,laneOff)
     // （不經過泉水；隊形錯位沿 s 軸 pushSign*(i%3)*34）
     var spawnS = team === "blue" ? 275 : LANE.len - 275;
     comp.forEach(function (type, i) {
-      var laneOff = [-52, -26, 0, 26, 52, -38, 38, 0][i % 8];
-      // 小兵 AD 10/12/21；任務三十七補刀金錢 40/30/95（原 45/34/110，配合跳錢下修）。
-      // 任務二十一 HP 小幅回調：melee 360->420、caster 250->290、siege 980->1120。
-      // 經驗重校：基準 melee 52 / caster 44（2+2 隻假設）依實際隻數
-      // 3 近戰+2 遠程等比調整為 42 / 37，單波 200 XP（規格 185–210，
-      // 原 34/30 單波 162），> 升 2 等 150，清第一波必升 2；siege 125（原 70）
-      // 隨時間 x(1+min(10,分鐘)*0.06) 成長（下方 xpScale，10 分鐘封頂 x1.6）
-      var base = type === "melee" ? { hp: 420, ad: 10, range: 42, r: 17, speed: 92, gold: 40, xp: 42 }
-               : type === "caster" ? { hp: 290, ad: 12, range: 155, r: 15, speed: 92, gold: 30, xp: 37 }
-               : { hp: 1120, ad: 21, range: 52, r: 26, speed: 78, gold: 95, xp: 125 };
+      var laneOff = [-26, 0, 26][i % 3];
+      // 任務五十八經濟重校（3 隻/波）：單波總金錢 62*2+56 = 180（原 40*3+30*2 = 180）、
+      // 單波總經驗 68*2+64 = 200（原 42*3+37*2 = 200），維持第一波穩升 2 等與整體發育節奏
+      var base = type === "melee" ? { hp: 490, ad: 12, range: 42, r: 17, speed: 92, gold: 62, xp: 68 }
+               : type === "caster" ? { hp: 340, ad: 15, range: 155, r: 15, speed: 92, gold: 56, xp: 64 }
+               : { hp: 1220, ad: 24, range: 52, r: 26, speed: 78, gold: 110, xp: 135 };
       var sp = lanePoint(spawnS + pushSign * (i % 3) * 34, laneOff);
       G.minions.push({
         id: "m" + (++G._nextNetId),
@@ -594,7 +602,7 @@ function spawnWave() {
         ad: base.ad * scale, range: base.range, speed: base.speed,
         goldValue: base.gold,
         xpValue: Math.round(base.xp * (1 + Math.min(10, G.time / 60) * 0.06)),
-        atkCd: Math.random() * 0.4, alive: true, flash: 0,
+        atkCd: nextRand() * 0.4, alive: true, flash: 0,
         facing: team === "blue" ? LANE.angle : LANE.angle + Math.PI,
         aggroTarget: null, aggroUntil: 0, walkPhase: Math.random() * 6,
         slowUntil: 0, slowFactor: 0, stunUntil: 0, shield: 0, shieldUntil: 0,

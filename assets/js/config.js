@@ -122,6 +122,11 @@ var TOWER_BASE_DMG = 142, TOWER_DMG_PER_MIN = 9.5;   // 任務四十八：防禦
 var TOWER_HERO_HIT_CAP = TOWER_HP_OUTER / 8;   // 任務四十七：英雄對防禦塔/主堡單次總傷害上限改為外塔血量 1/8（目前 4000/8 = 500；無兵線時同步 x0.25 = 125）
 var ITEM_SELL_RATIO = 0.7;   // 任務五十一：裝備出售退還購買價比例（70%）
 var PARTICLE_CAP_DESKTOP = 120, PARTICLE_CAP_PHONE = 75;
+var LOCKSTEP_HZ = 30;                 // 任務五十八：幀同步邏輯頻率（實測不順可集中切回 20）
+var LOCKSTEP_STEP_DT = 1 / LOCKSTEP_HZ;
+var LOCKSTEP_INPUT_DELAY = 3;         // 任務五十八：3 幀 ≈ 100ms 輸入緩衝（20Hz 時可改 2）
+var LOCKSTEP_CHECKSUM_INTERVAL = 60;  // 每 60 幀（2.0 秒）核對一次同步 checksum
+var RENDER_TELEPORT_SNAP = 150;       // 視覺插值瞬移門檻：單幀位移 > 150px 直接對齊不插值
 initLane(200, 1400, 2800, 200);   // 任務十五：左下->右上斜向，len≈2863.56、angle≈-24.78°
 
 /* 任務五十三：斜向地圖 180° 點對稱野區配置（藍側 3 組＋紅側 180° 鏡像 3 組） */
