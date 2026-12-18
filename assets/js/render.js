@@ -711,7 +711,7 @@ function drawMonster(mon, now) {
   drawBar(mon.x, mon.y - 68, 92, 10, mon.hp / mon.maxHp, hpBarColor(mon.team || "neutral", "monster"), now);   // 任務十八：中立野怪琥珀 #f59e0b
   drawUnitStatus(mon, now, 112);
 }
-/* ===== 任務四十八：圓形大亂鬥頭像棋子框 ＋ 前後旋轉配件掛載 ===== */
+/* ===== 任務四十九：去背頭像直出（無圓形外框）＋ 配件微調 ＋ 蓄力/雷射砲口錨點 ===== */
 var HERO_SPRITES = {};
 var HERO_SPRITE_MAX_DIM = 256;
 var HERO_PROPS = {};
@@ -721,20 +721,20 @@ var HERO_PROP_MAX_DIM = 192;
 var HERO_PROPS_CONFIG = {
   fox: {
     front: { file: "fox_gun.png", w: 36, h: 24, attachX: 16, offsetY: 6, ax: 0.22, ay: 0.45, rotOffset: 0, motion: "recoil" },
-    back:  { file: "fox_tail.png", w: 44, h: 21, attachX: -18, offsetY: 4, ax: 0.88, ay: 0.45, rotOffset: 0, swayAmp: 0.18 }
+    back:  { file: "fox_tail.png", w: 44, h: 21, attachX: -12, offsetY: 5, ax: 0.88, ay: 0.45, rotOffset: 0, swayAmp: 0.18 }
   },
   samus: {
-    front: { file: "samus_cannon.png", w: 42, h: 21, attachX: 14, offsetY: 5, ax: 0.16, ay: 0.50, rotOffset: 0, motion: "recoil" }
+    front: { file: "samus_cannon.png", w: 48, h: 24, attachX: 13, offsetY: 12, ax: 0.16, ay: 0.50, rotOffset: 0, motion: "recoil", muzzleX: 0.96, muzzleY: 0.50 }
   },
   peach: {
-    front: { file: "peach_parasol.png", w: 42, h: 42, attachX: 16, offsetY: 2, ax: 0.36, ay: 0.78, rotOffset: 0.35, motion: "lunge" }
+    front: { file: "peach_parasol.png", w: 46, h: 46, attachX: 23, offsetY: -4, ax: 0.28, ay: 0.76, rotOffset: 0.22, motion: "lunge" }
   },
   sheik: {
-    front: { file: "sheik_hand.png", w: 44, h: 16, attachX: 14, offsetY: 6, ax: 0.15, ay: 0.52, rotOffset: 0, motion: "lunge" },
+    front: { file: "sheik_hand.png", w: 44, h: 16, attachX: 8, offsetY: 13, ax: 0.15, ay: 0.52, rotOffset: 0, motion: "lunge" },
     back:  { file: "sheik_scarf.png", w: 50, h: 14, attachX: -16, offsetY: 2, ax: 0.90, ay: 0.48, rotOffset: 0, swayAmp: 0.22 }
   },
   kong: {
-    front: { file: "kong_arm.png", w: 46, h: 24, attachX: 15, offsetY: 6, ax: 0.14, ay: 0.52, rotOffset: 0, motion: "lunge" }
+    front: { file: "kong_arm.png", w: 46, h: 24, attachX: 8, offsetY: 13, ax: 0.14, ay: 0.52, rotOffset: 0, motion: "lunge", tipX: 0.86, tipY: 0.48 }
   }
 };
 
@@ -804,35 +804,82 @@ function getPropSprite(file) {
   return (entry.state === "ready" && entry.canvas) ? entry : null;
 }
 
-function drawHeroProp(h, propCfg, isBack, now) {
-  var psp = propCfg && propCfg.file ? getPropSprite(propCfg.file) : null;
-  if (!psp) return;
+function heroPropAngle(h, isBack) {
+  if (!isBack && h.archetype === "samus") {
+    return h.samusBeam ? h.samusBeam.angle
+      : (h.samusChargingQ && h.samusChargeAngle != null ? h.samusChargeAngle : h.facing);
+  }
+  return h.facing;
+}
 
-  // 朝左半側 (cos < 0) 自動垂直翻轉，避免武器／身體配件上下顛倒
-  var cf = Math.cos(h.facing);
+function heroPropFlipY(h, angle) {
+  var cf = Math.cos(angle);
   if (cf < -0.08) h.propFlipY = -1;
   else if (cf > 0.08) h.propFlipY = 1;
-  var flipY = h.propFlipY || (cf < 0 ? -1 : 1);
+  return h.propFlipY || (cf < 0 ? -1 : 1);
+}
 
-  ctx.save();
-  ctx.translate(0, -4);
-  ctx.rotate(h.facing);
-  ctx.scale(1, flipY);
-
+function heroPropMotion(h, propCfg, isBack, now, skipMotion) {
   if (isBack) {
     var sway = h.moving
       ? Math.sin(h.walkPhase * 1.15) * (propCfg.swayAmp || 0.18)
       : Math.sin(now / 420 + (h.team === "red" ? 1.7 : 0)) * 0.05;
-    ctx.translate(propCfg.attachX || -16, propCfg.offsetY || 0);
-    if (propCfg.rotOffset || sway) ctx.rotate((propCfg.rotOffset || 0) + sway);
-  } else {
-    var aT = Math.max(h.atkAnim || 0, h.castAnim || 0);
-    var pulse = aT > 0 ? Math.sin(clamp(aT / 0.24, 0, 1) * Math.PI) : 0;
-    var kick = propCfg.motion === "recoil" ? -pulse * 6.5 : pulse * 9.0;
-    var pitch = propCfg.motion === "recoil" ? -pulse * 0.10 : pulse * 0.12;
-    ctx.translate((propCfg.attachX || 14) + kick, propCfg.offsetY || 0);
-    if (propCfg.rotOffset || pitch) ctx.rotate((propCfg.rotOffset || 0) + pitch);
+    return { kick: 0, rot: (propCfg.rotOffset || 0) + sway };
   }
+  if (skipMotion || (h.archetype === "samus" && h.samusBeam)) {
+    return { kick: 0, rot: propCfg.rotOffset || 0 };
+  }
+  var aT = Math.max(h.atkAnim || 0, h.castAnim || 0);
+  var pulse = aT > 0 ? Math.sin(clamp(aT / 0.24, 0, 1) * Math.PI) : 0;
+  var kick = propCfg.motion === "recoil" ? -pulse * 6.5 : pulse * 9.0;
+  var pitch = propCfg.motion === "recoil" ? -pulse * 0.10 : pulse * 0.12;
+  return { kick: kick, rot: (propCfg.rotOffset || 0) + pitch };
+}
+
+function getHeroPropAnchorLocal(h, side, normX, normY, angleOverride, skipMotion) {
+  var pset = HERO_PROPS_CONFIG[h.archetype];
+  var cfg = pset && pset[side];
+  var isBack = side === "back";
+  var angle = (typeof angleOverride === "number" && isFinite(angleOverride))
+    ? angleOverride : heroPropAngle(h, isBack);
+  if (!cfg) {
+    return { x: Math.cos(angle) * 30, y: -4 + Math.sin(angle) * 30, angle: angle, flipY: 1 };
+  }
+  var flipY = heroPropFlipY(h, angle);
+  var m = heroPropMotion(h, cfg, isBack, 0, !!skipMotion);
+  var px0 = (normX - cfg.ax) * cfg.w;
+  var py0 = (normY - cfg.ay) * cfg.h;
+  var cr = Math.cos(m.rot), sr = Math.sin(m.rot);
+  var px1 = px0 * cr - py0 * sr + (cfg.attachX || 0) + m.kick;
+  var py1 = px0 * sr + py0 * cr + (cfg.offsetY || 0);
+  var py2 = py1 * flipY;
+  var ca = Math.cos(angle), sa = Math.sin(angle);
+  return { x: px1 * ca - py2 * sa, y: -4 + px1 * sa + py2 * ca, angle: angle, flipY: flipY };
+}
+
+function getSamusMuzzleWorld(h, angleOverride) {
+  var pset = HERO_PROPS_CONFIG.samus;
+  var cfg = pset && pset.front;
+  var nx = (cfg && cfg.muzzleX != null) ? cfg.muzzleX : 0.96;
+  var ny = (cfg && cfg.muzzleY != null) ? cfg.muzzleY : 0.50;
+  var loc = getHeroPropAnchorLocal(h, "front", nx, ny, angleOverride, true);
+  return { x: h.x + loc.x, y: h.y + loc.y, angle: loc.angle };
+}
+
+function drawHeroProp(h, propCfg, isBack, now) {
+  var psp = propCfg && propCfg.file ? getPropSprite(propCfg.file) : null;
+  if (!psp) return;
+
+  var angle = heroPropAngle(h, isBack);
+  var flipY = heroPropFlipY(h, angle);
+  var m = heroPropMotion(h, propCfg, isBack, now, false);
+
+  ctx.save();
+  ctx.translate(0, -4);
+  ctx.rotate(angle);
+  ctx.scale(1, flipY);
+  ctx.translate((isBack ? (propCfg.attachX || -16) : (propCfg.attachX || 14)) + m.kick, propCfg.offsetY || 0);
+  if (m.rot) ctx.rotate(m.rot);
 
   ctx.drawImage(psp.canvas, -propCfg.w * propCfg.ax, -propCfg.h * propCfg.ay, propCfg.w, propCfg.h);
   ctx.restore();
@@ -841,93 +888,129 @@ function drawHeroProp(h, propCfg, isBack, now) {
 function drawHeroToken(h, sp, now) {
   var col = TEAM[h.team];
   var cy = -4;
-  var tokenR = (h.archetype === "tank" || h.archetype === "kong") ? 26 : 24;
+  var tokenR = (h.archetype === "tank" || h.archetype === "kong") ? 27 : 25;
   var propsCfg = HERO_PROPS_CONFIG[h.archetype];
 
   // 1. 後配件（尾巴／圍巾，繪製在頭像下層、反方向）
   if (propsCfg && propsCfg.back) drawHeroProp(h, propsCfg.back, true, now);
 
-  // 2. 棋子下方柔和陰影
+  // 2. 頭像下方柔和陰影（敵我辨識由腳底陣營光環承擔）
   var sg = ctx.createRadialGradient(0, cy + tokenR + 1, 2, 0, cy + tokenR + 1, tokenR + 4);
-  sg.addColorStop(0, "rgba(0,0,0,.38)");
+  sg.addColorStop(0, "rgba(0,0,0,.35)");
   sg.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = sg;
   ctx.beginPath(); ctx.ellipse(0, cy + tokenR + 1, tokenR + 2, 8, 0, 0, Math.PI * 2); ctx.fill();
 
-  // 3. 圓形裁切正向頭像（cover 填滿置中，永不旋轉／不倒立）
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(0, cy, tokenR, 0, Math.PI * 2);
-  ctx.clip();
-
-  ctx.fillStyle = h.team === "blue" ? "#0f2942" : "#3a0d1b";
-  ctx.fillRect(-tokenR, cy - tokenR, tokenR * 2, tokenR * 2);
-
-  var coverD = tokenR * 2.08;
-  var sc = Math.max(coverD / sp.w, coverD / sp.h);
+  // 3. 去背頭像本體直出（無外圈圓框，永遠正向不旋轉／不倒立）
+  var boxD = tokenR * 2.18;
+  var sc = Math.min(boxD / sp.w, boxD / sp.h);
   var dw = sp.w * sc, dh = sp.h * sc;
   ctx.drawImage(sp.canvas, -dw / 2, cy - dh / 2, dw, dh);
 
   if (h.flash > 0) {
     var hfa = clamp(h.flash / 0.085, 0, 1);
-    ctx.fillStyle = "rgba(255,255,255," + (hfa * (h.flashCrit ? 0.78 : 0.62)).toFixed(3) + ")";
-    ctx.fillRect(-tokenR, cy - tokenR, tokenR * 2, tokenR * 2);
-  }
-  ctx.restore();
-
-  // 4. 雙層陣營色環外框 ＋ 受擊／暴擊外緣回饋
-  ctx.strokeStyle = "rgba(5,12,24,.88)";
-  ctx.lineWidth = 5.4;
-  ctx.beginPath(); ctx.arc(0, cy, tokenR + 1.8, 0, Math.PI * 2); ctx.stroke();
-
-  ctx.strokeStyle = col.main;
-  ctx.lineWidth = 3.4;
-  ctx.beginPath(); ctx.arc(0, cy, tokenR + 1.4, 0, Math.PI * 2); ctx.stroke();
-
-  ctx.strokeStyle = col.light;
-  ctx.lineWidth = 1.3;
-  ctx.beginPath(); ctx.arc(0, cy, tokenR - 0.6, 0, Math.PI * 2); ctx.stroke();
-
-  if (h.flash > 0) {
-    var fa = clamp(h.flash / 0.085, 0, 1);
+    if (sp.flashCanvas) {
+      var prevAlpha = ctx.globalAlpha;
+      ctx.globalAlpha = prevAlpha * hfa * (h.flashCrit ? 0.90 : 0.78);
+      ctx.drawImage(sp.flashCanvas, -dw / 2, cy - dh / 2, dw, dh);
+      ctx.globalAlpha = prevAlpha;
+    }
     if (h.flashCrit) {
-      var cg = ctx.createRadialGradient(0, cy, tokenR * 0.6, 0, cy, tokenR + 12);
-      cg.addColorStop(0, "rgba(253,224,71," + (fa * 0.42).toFixed(3) + ")");
+      var cg = ctx.createRadialGradient(0, cy, tokenR * 0.5, 0, cy, tokenR + 12);
+      cg.addColorStop(0, "rgba(253,224,71," + (hfa * 0.42).toFixed(3) + ")");
       cg.addColorStop(1, "rgba(253,224,71,0)");
       ctx.fillStyle = cg;
       ctx.beginPath(); ctx.arc(0, cy, tokenR + 12, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(253,224,71," + (fa * 0.96).toFixed(3) + ")";
-      ctx.lineWidth = 4.0;
-      ctx.beginPath(); ctx.arc(0, cy, tokenR + 3.5, 0, Math.PI * 2); ctx.stroke();
-    } else {
-      ctx.strokeStyle = "rgba(255,255,255," + (fa * 0.92).toFixed(3) + ")";
-      ctx.lineWidth = 3.0;
-      ctx.beginPath(); ctx.arc(0, cy, tokenR + 2.8, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "rgba(253,224,71," + (hfa * 0.96).toFixed(3) + ")";
+      ctx.lineWidth = 3.6;
+      ctx.beginPath(); ctx.arc(0, cy, tokenR + 2, 0, Math.PI * 2); ctx.stroke();
     }
   }
 
-  // 5. 外緣朝向指示光弧＋小箭頭（一目了然面向與指向技方向）
+  // 4. 外緣朝向指示光弧＋小箭頭（一目了然面向與指向技方向）
   ctx.save();
   ctx.translate(0, cy);
   ctx.rotate(h.facing);
   ctx.strokeStyle = col.light;
-  ctx.lineWidth = 2.6;
+  ctx.lineWidth = 2.4;
   ctx.lineCap = "round";
-  ctx.beginPath(); ctx.arc(0, 0, tokenR + 5.2, -0.44, 0.44); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, tokenR + 4.5, -0.40, 0.40); ctx.stroke();
 
   ctx.fillStyle = col.light;
   ctx.strokeStyle = "rgba(5,12,24,.85)";
   ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(tokenR + 11.5, 0);
-  ctx.lineTo(tokenR + 5.5, -4.5);
-  ctx.lineTo(tokenR + 5.5, 4.5);
+  ctx.moveTo(tokenR + 10.5, 0);
+  ctx.lineTo(tokenR + 5.0, -4.2);
+  ctx.lineTo(tokenR + 5.0, 4.2);
   ctx.closePath();
   ctx.fill(); ctx.stroke();
   ctx.restore();
 
-  // 6. 前配件（槍／臂砲／陽傘／手／拳頭，繪製在頭像上層）
+  // 5. 前配件（槍／臂砲／陽傘／手／拳頭，繪製在頭像上層）
   if (propsCfg && propsCfg.front) drawHeroProp(h, propsCfg.front, false, now);
+
+  // 6. 頭像與前配件最上層技能特效（森喜鋼 Q 蓄滿/強化拳、薩姆斯 Q 蓄能球/砲口光）
+  if (h.archetype === "kong") {
+    var kongFull = h.kongChargingQ && h.kongChargeTime >= (h.kongMaxCharge || 1.4);
+    if (h.kongChargedAtkReady || kongFull) {
+      var kcfg = propsCfg && propsCfg.front;
+      var fist = getHeroPropAnchorLocal(h, "front", (kcfg && kcfg.tipX) || 0.86, (kcfg && kcfg.tipY) || 0.48, h.facing, false);
+      var pulseR = 11 + Math.sin(now / 95) * 2.5;
+      // 周圍旋轉金橘氣場圈（強化普攻待機明確辨識）
+      ctx.save();
+      ctx.strokeStyle = kongFull ? "rgba(251,146,60,.95)" : "rgba(251,191,36,.92)";
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([12, 7]);
+      ctx.lineDashOffset = -now / 26;
+      ctx.beginPath(); ctx.arc(0, cy, tokenR + 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 拳頭頂端金橘發光能量球
+      var fg = ctx.createRadialGradient(fist.x, fist.y, 2, fist.x, fist.y, pulseR + 9);
+      fg.addColorStop(0, "rgba(255,255,255,.95)");
+      fg.addColorStop(0.38, kongFull ? "rgba(251,146,60,.92)" : "rgba(251,191,36,.90)");
+      fg.addColorStop(1, "rgba(251,146,60,0)");
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(fist.x, fist.y, pulseR + 9, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(fist.x, fist.y, pulseR * 0.72, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (h.kongWindup) {
+      var wp2 = clamp(h.kongWindup.t / h.kongWindup.dur, 0, 1);
+      ctx.font = Math.round(30 + wp2 * 14) + "px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("🔨", Math.cos(h.facing) * 10, -34 - wp2 * 12);
+    }
+  } else if (h.archetype === "samus") {
+    var scfg = propsCfg && propsCfg.front;
+    var cannonAng = heroPropAngle(h, false);
+    var mz = getHeroPropAnchorLocal(h, "front", (scfg && scfg.muzzleX) || 0.96, (scfg && scfg.muzzleY) || 0.50, cannonAng, !!h.samusBeam);
+    var chargeRatio = h.samusChargingQ ? clamp(h.samusChargeTime / (h.samusMaxCharge || 1.4), 0, 1) : 0;
+    if (h.samusChargingQ || h.samusBeam || (h.samusEmpoweredAtk && G.time < (h.samusEmpoweredUntil || 0))) {
+      var glowR = h.samusChargingQ
+        ? (6 + 16 * chargeRatio)
+        : (h.samusBeam ? 13 : (9.5 + Math.sin(now / 100) * 2));
+      var mg = ctx.createRadialGradient(mz.x, mz.y, 1, mz.x, mz.y, glowR + 10);
+      mg.addColorStop(0, "rgba(255,255,255,.95)");
+      mg.addColorStop(0.45, "rgba(56,189,248,.88)");
+      mg.addColorStop(1, "rgba(56,189,248,0)");
+      ctx.fillStyle = mg;
+      ctx.beginPath(); ctx.arc(mz.x, mz.y, glowR + 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath(); ctx.arc(mz.x, mz.y, glowR, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(mz.x, mz.y, glowR * 0.46, 0, Math.PI * 2); ctx.fill();
+      if (h.samusChargingQ && chargeRatio >= 1) {
+        ctx.strokeStyle = Math.sin(now / 70) > 0 ? "#ffffff" : "#7dd3fc";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(mz.x, mz.y, glowR + 6 + Math.sin(now / 70) * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
 }
 
 function drawHero(h, now) {
@@ -961,6 +1044,12 @@ function drawHero(h, now) {
     ctx.beginPath(); ctx.ellipse(h.x, h.y + 21 - flyLift, 33 + Math.sin(now / 110) * 2, 12.5, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = "rgba(226,232,240,.7)"; ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.ellipse(h.x, h.y + 21 - flyLift, 28, 10.5, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (h.archetype === "kong" && h.kongChargedAtkReady) {
+    ctx.strokeStyle = "rgba(251,146,60,.95)"; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 36 + Math.sin(now / 95) * 3, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(253,224,71,.75)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 42 + Math.sin(now / 95 + 1) * 3, 16, 0, 0, Math.PI * 2); ctx.stroke();
   }
   if (h.empowered) {
     ctx.strokeStyle = "rgba(196,181,253,.9)"; ctx.lineWidth = 3;
@@ -2163,22 +2252,14 @@ function render(now) {
       var haiP = clamp(a.t / a.dur, 0, 1);
       var asp = a.archetype ? getHeroSprite(a.archetype) : null;
       if (asp) {
-        var ar = (a.archetype === "tank" || a.archetype === "kong") ? 26 : 24;
-        var acov = ar * 2.08;
-        var asc = Math.max(acov / asp.w, acov / asp.h);
+        var ar = (a.archetype === "tank" || a.archetype === "kong") ? 27 : 25;
+        var abox = ar * 2.18;
+        var asc = Math.min(abox / asp.w, abox / asp.h);
         var adw = asp.w * asc, adh = asp.h * asc;
         ctx.save();
         ctx.translate(a.x, a.y - 4);
         ctx.globalAlpha = 0.42 * (1 - haiP);
-        ctx.beginPath(); ctx.arc(0, 0, ar, 0, Math.PI * 2); ctx.clip();
         ctx.drawImage(asp.flashCanvas || asp.canvas, -adw / 2, -adh / 2, adw, adh);
-        ctx.restore();
-        ctx.save();
-        ctx.translate(a.x, a.y - 4);
-        ctx.globalAlpha = 0.50 * (1 - haiP);
-        ctx.strokeStyle = a.color || TEAM[a.team].main;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.arc(0, 0, ar + 1, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
         ctx.globalAlpha = 1;
       } else {
@@ -2299,8 +2380,10 @@ function render(now) {
   G.heroes.forEach(function (h) {
     if (!h.alive || !h.samusBeam) return;
     var beam = h.samusBeam;
-    var bx = h.x + Math.cos(beam.angle) * 30, by = h.y - 10 + Math.sin(beam.angle) * 30;
-    var ex = h.x + Math.cos(beam.angle) * beam.len, ey = h.y - 10 + Math.sin(beam.angle) * beam.len;
+    var mz = getSamusMuzzleWorld(h, beam.angle);
+    var bx = mz.x, by = mz.y;
+    var beamVisLen = Math.max(60, beam.len - 50);
+    var ex = bx + Math.cos(beam.angle) * beamVisLen, ey = by + Math.sin(beam.angle) * beamVisLen;
     ctx.save(); ctx.lineCap = "round";
     ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = LOW_FX ? 0 : 26;
     ctx.strokeStyle = "rgba(56,189,248,.28)"; ctx.lineWidth = beam.halfW * 2;   // 任務二十九總寬 80

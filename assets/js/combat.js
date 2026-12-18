@@ -1603,14 +1603,17 @@ function samusReleaseCharge(h, aimAngle) {
   h.castAnim = 0.24;
   samusStartCooldown(h);   // 所有放開路徑統一進冷卻（吃 CDR/train cdMul）
   var s = heroStats(h), rm = skillRankMul(h, "q");
+  var mz = (typeof getSamusMuzzleWorld === "function")
+    ? getSamusMuzzleWorld(h, angle)
+    : { x: h.x + Math.cos(angle) * 28, y: h.y - 10 + Math.sin(angle) * 28 };
   G.projectiles.push({ kind: "samusCharge", team: h.team, source: h, target: null,
-    x: h.x + Math.cos(angle) * 28, y: h.y - 10 + Math.sin(angle) * 28,
+    x: mz.x, y: mz.y,
     vx: Math.cos(angle) * 720, vy: Math.sin(angle) * 720, angle: angle,
     dmg: (52 + 0.34 * s.ap + ratio * (113 + 0.56 * s.ap)) * rm,   // 任務四十三收斂（滿蓄 165+0.90ap）
     radius: 10 + 18 * ratio, ratio: ratio, fullCharge: ratio >= 0.99,
     life: 440 / 720, traveled: 0, maxDist: 440, hitIds: {},   // 任務三十 Q 最遠 440
     color: "#38bdf8", skill: true, dmgType: "magic" });
-  addParticles(h.x + Math.cos(angle) * 30, h.y - 10 + Math.sin(angle) * 30,
+  addParticles(mz.x, mz.y,
     ratio >= 0.99 ? 26 : 14, "#38bdf8", 220, 0.45, 5);
   if (h.isPlayer) sfx("cast");
   return true;
@@ -2815,9 +2818,12 @@ function updateHeroCommon(h, dt) {
         if (beamHitHero) samusTriggerPassive(h);
       }
       if (Math.random() < dt * 24) {
-        var sparkD = 60 + Math.random() * (beam.len - 60);
-        addParticles(h.x + Math.cos(beam.angle) * sparkD,
-          h.y - 10 + Math.sin(beam.angle) * sparkD, 2, "#7dd3fc", 90, 0.3, 3.5);
+        var sparkD = 40 + Math.random() * Math.max(40, beam.len - 80);
+        var smz = (typeof getSamusMuzzleWorld === "function")
+          ? getSamusMuzzleWorld(h, beam.angle)
+          : { x: h.x + Math.cos(beam.angle) * 30, y: h.y - 10 + Math.sin(beam.angle) * 30 };
+        addParticles(smz.x + Math.cos(beam.angle) * sparkD,
+          smz.y + Math.sin(beam.angle) * sparkD, 2, "#7dd3fc", 90, 0.3, 3.5);
       }
       if (beam.t >= beam.dur) h.samusBeam = null;
     }
