@@ -32,14 +32,16 @@ var decor = [];
 (function makeDecor() {
   var seed = 20261217;
   function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
-  var buffP = lanePoint(LANE.midS, -410);   // 任務二十七：藍 buff 外推新座標，排除半徑 135 不變
   for (var i = 0; i < 260; i++) {   // 任務十五：全圖 3000x1600 嘗試約 260 次填滿斜角森林（離屏快取）
     var x = 40 + rnd() * (WORLD.w - 80), y = 40 + rnd() * (WORLD.h - 80);   // 四邊 40 邊距
     var lc = toLaneCoord(x, y);
     if (Math.abs(lc.d) < 165) continue;                 // 兵線通道留空
     if (Math.abs(lc.s - LANE.midS) < 110) continue;     // 河道走廊留空
     if (lc.s < 320 || lc.s > LANE.len - 320) continue;  // 兩端基地/泉水/主堡區留空
-    if (distXY(x, y, buffP.x, buffP.y) < 135) continue; // 藍 buff 小島留空
+    var nearCamp = JUNGLE_CAMPS.some(function (c) {
+      return distXY(x, y, c.x, c.y) < (c.campType === "small" ? 95 : 120);
+    });
+    if (nearCamp) continue;
     decor.push({ x: x, y: y, r: 16 + rnd() * 30, type: rnd() < 0.72 ? "tree" : "rock", tone: rnd() });
   }
 })();
@@ -252,42 +254,48 @@ function drawMapStatic(ctx) {
     ctx.beginPath(); ctx.arc(LANE.midS + px2, 108, 5, 0, Math.PI * 2); ctx.fill();
   });
   ctx.restore();
-  // 藍 buff 野區小島（世界座標正立）：短野區小徑連通主道 + 小島/水晶/正立標籤
-  (function drawJunglePit() {
-    var mp = lanePoint(LANE.midS, -410);   // 任務二十七 ≈ (1328,428)；小徑自動延伸連回主道/河道橋
-    var px = mp.x, py = mp.y;
-    var roadEdge = lanePoint(LANE.midS, -108);
-    ctx.strokeStyle = "rgba(160,139,102,.85)"; ctx.lineWidth = 46; ctx.lineCap = "round";
+  // 任務五十三：6 組 180° 對稱野區巢穴與連通路徑（離屏靜態快取）
+  JUNGLE_CAMPS.forEach(function (c) {
+    var px = c.x, py = c.y;
+    var isSmall = c.campType === "small";
+    var roadEdge = lanePoint(c.s, c.d < 0 ? -104 : 104);
+    ctx.strokeStyle = "rgba(160,139,102,.78)"; ctx.lineWidth = isSmall ? 32 : 42; ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(roadEdge.x, roadEdge.y); ctx.stroke();
-    ctx.strokeStyle = "rgba(179,156,114,.9)"; ctx.lineWidth = 34;
+    ctx.strokeStyle = "rgba(179,156,114,.85)"; ctx.lineWidth = isSmall ? 22 : 30;
     ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(roadEdge.x, roadEdge.y); ctx.stroke();
-    ctx.fillStyle = "rgba(20,60,40,.55)";
-    ctx.beginPath(); ctx.ellipse(px, py + 8, 168, 118, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#8a7a56";
-    ctx.beginPath(); ctx.ellipse(px, py, 150, 104, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#9c8a62";
-    ctx.beginPath(); ctx.ellipse(px, py - 4, 132, 90, 0, 0, Math.PI * 2); ctx.fill();
-    // 藍色水晶簇（野區虛線動畫移至 drawMapDynamic）
-    [[-118, 34, 22], [116, 28, 18], [-96, -52, 15], [102, -58, 20]].forEach(function (c) {
-      var cx = px + c[0], cy = py + c[1], sz = c[2];
-      ctx.fillStyle = "#2563eb";
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - sz); ctx.lineTo(cx + sz * 0.45, cy + sz * 0.5);
-      ctx.lineTo(cx - sz * 0.45, cy + sz * 0.5);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#93c5fd";
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - sz); ctx.lineTo(cx + sz * 0.45, cy + sz * 0.5);
-      ctx.lineTo(cx, cy + sz * 0.5);
-      ctx.closePath(); ctx.fill();
-    });
-    ctx.font = "900 15px 'PingFang TC','Microsoft JhengHei',sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(4,12,22,.6)";
-    roundRectOn(ctx, px - 62, py + 76, 124, 22, 10); ctx.fill();
-    ctx.fillStyle = "#bfdbfe";
-    ctx.fillText("🔵 藍 buff 野區", px, py + 91);
-  })();
+
+    var rx = isSmall ? 96 : 136, ry = isSmall ? 68 : 94;
+    ctx.fillStyle = "rgba(20,60,40,.52)";
+    ctx.beginPath(); ctx.ellipse(px, py + 7, rx + 14, ry + 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = isSmall ? "#7e7656" : "#8a7a56";
+    ctx.beginPath(); ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = isSmall ? "#8f8663" : "#9c8a62";
+    ctx.beginPath(); ctx.ellipse(px, py - 3, rx - 14, ry - 11, 0, 0, Math.PI * 2); ctx.fill();
+
+    if (c.campType === "blue" || c.campType === "red") {
+      var cDark = c.campType === "blue" ? "#2563eb" : "#dc2626";
+      var cLight = c.campType === "blue" ? "#93c5fd" : "#fca5a5";
+      [[-104, 28, 19], [104, 24, 17], [-84, -46, 14], [90, -50, 18]].forEach(function (cr) {
+        var cx = px + cr[0], cy = py + cr[1], sz = cr[2];
+        ctx.fillStyle = cDark;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - sz); ctx.lineTo(cx + sz * 0.45, cy + sz * 0.5);
+        ctx.lineTo(cx - sz * 0.45, cy + sz * 0.5);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = cLight;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - sz); ctx.lineTo(cx + sz * 0.45, cy + sz * 0.5);
+        ctx.lineTo(cx, cy + sz * 0.5);
+        ctx.closePath(); ctx.fill();
+      });
+      ctx.font = "900 14px 'PingFang TC','Microsoft JhengHei',sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(4,12,22,.6)";
+      roundRectOn(ctx, px - 48, py + 66, 96, 20, 9); ctx.fill();
+      ctx.fillStyle = c.campType === "blue" ? "#bfdbfe" : "#fecaca";
+      ctx.fillText(c.campType === "blue" ? "🔵 藍區" : "🔴 紅區", px, py + 80);
+    }
+  });
   // 裝飾樹石（生成時已排除兵線/河道/基地/藍 buff，見 decor）
   decor.forEach(function (d) {
     if (d.type === "tree") {
@@ -351,13 +359,17 @@ function drawMapStatic(ctx) {
 }
 /* 動態元素（依 now 變化，AABB 裁剪）：野區虛線圈、雙泉水回復圈虛線 */
 function drawMapDynamic(ctx, now, vx0, vy0, vx1, vy1) {
-  var mp = lanePoint(LANE.midS, -410), px = mp.x, py = mp.y;   // 任務二十七藍 buff ≈ (1328,428)
-  if (px + 168 >= vx0 && px - 168 <= vx1 && py + 118 >= vy0 && py - 118 <= vy1) {
-    ctx.strokeStyle = "rgba(96,165,250,.75)"; ctx.lineWidth = 3.5;
-    ctx.setLineDash([16, 11]); ctx.lineDashOffset = -now / 45;
-    ctx.beginPath(); ctx.ellipse(px, py, 150, 104, 0, 0, Math.PI * 2); ctx.stroke();
+  JUNGLE_CAMPS.forEach(function (c) {
+    var isSmall = c.campType === "small";
+    var rx = isSmall ? 96 : 136, ry = isSmall ? 68 : 94;
+    if (c.x + rx + 16 < vx0 || c.x - rx - 16 > vx1 || c.y + ry + 16 < vy0 || c.y - ry - 16 > vy1) return;
+    ctx.strokeStyle = c.campType === "red" ? "rgba(248,113,113,.70)"
+      : (isSmall ? "rgba(134,239,172,.55)" : "rgba(96,165,250,.75)");
+    ctx.lineWidth = isSmall ? 2.5 : 3.2;
+    ctx.setLineDash([14, 10]); ctx.lineDashOffset = -now / 45;
+    ctx.beginPath(); ctx.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
-  }
+  });
   ["blue", "red"].forEach(function (team) {
     var f = FOUNTAIN_POS[team];   // 任務十二：回復虛線圈改畫泉水（105），非主堡
     if (f.x + FOUNTAIN_ATK_R < vx0 || f.x - FOUNTAIN_ATK_R > vx1 ||
@@ -628,62 +640,112 @@ function drawMinion(m, now) {
 }
 function drawMonster(mon, now) {
   if (!mon) return;
+  var ct = mon.campType || "blue";
+  var isSmall = ct === "small", isRed = ct === "red";
   if (!mon.alive) {
-    // 重生倒數標示
     var remain = Math.max(0, Math.ceil(mon.respawnAt - G.time));
     ctx.globalAlpha = 0.55;
-    ctx.strokeStyle = "#93c5fd"; ctx.lineWidth = 3;
-    ctx.setLineDash([10, 9]);
-    ctx.beginPath(); ctx.arc(mon.homeX, mon.homeY, 44, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = isRed ? "#fca5a5" : (isSmall ? "#86efac" : "#93c5fd");
+    ctx.lineWidth = isSmall ? 2.4 : 3;
+    ctx.setLineDash([9, 8]);
+    ctx.beginPath(); ctx.arc(mon.homeX, mon.homeY, isSmall ? 30 : 42, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
-    ctx.font = "900 17px 'PingFang TC','Microsoft JhengHei',sans-serif";
+    ctx.font = "900 " + (isSmall ? "14px" : "16px") + " 'PingFang TC','Microsoft JhengHei',sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(4,12,22,.7)";
-    roundRect(mon.homeX - 66, mon.homeY - 16, 132, 30, 13); ctx.fill();
-    ctx.fillStyle = "#bfdbfe";
-    ctx.fillText("🔵 重生 " + remain + " 秒", mon.homeX, mon.homeY + 5);
+    ctx.fillStyle = "rgba(4,12,22,.72)";
+    var pw = isSmall ? 104 : 122;
+    roundRect(mon.homeX - pw / 2, mon.homeY - 15, pw, 28, 12); ctx.fill();
+    ctx.fillStyle = isRed ? "#fecaca" : (isSmall ? "#bbf7d0" : "#bfdbfe");
+    ctx.fillText((isRed ? "🔴 " : (isSmall ? "🌿 " : "🔵 ")) + remain + "s", mon.homeX, mon.homeY + 4);
     return;
   }
-  var bob = mon.moving ? Math.abs(Math.sin(mon.walkPhase)) * 4 : Math.sin(now / 520) * 2;
+
+  var bob = mon.moving ? Math.abs(Math.sin(mon.walkPhase)) * 4 : Math.sin(now / 520 + mon.homeX) * 2;
+  var fx = Math.cos(mon.facing), fy = Math.sin(mon.facing);
+
+  if (isSmall) {
+    // 小野怪：森林小樹妖精靈
+    ctx.fillStyle = "rgba(0,0,0,.28)";
+    ctx.beginPath(); ctx.ellipse(mon.x + 3, mon.y + 20, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(134,239,172,.65)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(mon.x, mon.y + 19, 25, 9, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.save(); ctx.translate(mon.x, mon.y - bob);
+    var sg = ctx.createRadialGradient(-6, -10, 3, 0, 0, 24);
+    sg.addColorStop(0, "#86efac"); sg.addColorStop(0.55, "#22c55e"); sg.addColorStop(1, "#14532d");
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(187,247,208,.85)"; ctx.lineWidth = 2.2; ctx.stroke();
+    // 頭頂嫩葉
+    ctx.fillStyle = "#4ade80";
+    ctx.beginPath(); ctx.ellipse(-7, -21, 8, 4.5, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(7, -21, 8, 4.5, 0.5, 0, Math.PI * 2); ctx.fill();
+    // 雙眼
+    ctx.fillStyle = "#fef08a";
+    ctx.beginPath(); ctx.arc(fx * 7 - fy * 6, -4 + fy * 4 + fx * 3, 3.0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(fx * 7 + fy * 6, -4 + fy * 4 - fx * 3, 3.0, 0, Math.PI * 2); ctx.fill();
+    if (G.time < mon.slowUntil) {
+      ctx.fillStyle = "rgba(165,243,252,.4)";
+      ctx.beginPath(); ctx.arc(0, -2, 23, 0, Math.PI * 2); ctx.fill();
+    }
+    if (mon.flash > 0) {
+      ctx.fillStyle = "rgba(255,255,255," + (mon.flash * 3.4) + ")";
+      ctx.beginPath(); ctx.arc(0, -2, 23, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    if (isStunned(mon)) { ctx.font = "20px sans-serif"; ctx.textAlign = "center"; ctx.fillText("💫", mon.x, mon.y - 48); }
+    ctx.font = "900 13px 'PingFang TC','Microsoft JhengHei',sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(4,12,22,.68)";
+    roundRect(mon.x - 36, mon.y - 68, 72, 18, 8); ctx.fill();
+    ctx.fillStyle = "#bbf7d0";
+    ctx.fillText("🌿 小野怪", mon.x, mon.y - 54);
+    drawBar(mon.x, mon.y - 44, 62, 8, mon.hp / mon.maxHp, hpBarColor(mon.team || "neutral", "monster"), now);
+    drawUnitStatus(mon, now, 84);
+    return;
+  }
+
+  // 藍／紅 Buff 石像魔像
   ctx.fillStyle = "rgba(0,0,0,.32)";
   ctx.beginPath(); ctx.ellipse(mon.x + 5, mon.y + 30, 38, 13, 0, 0, Math.PI * 2); ctx.fill();
-  // 藍色光環
-  ctx.strokeStyle = "rgba(96,165,250,.85)"; ctx.lineWidth = 3.5;
+  ctx.strokeStyle = isRed ? "rgba(248,113,113,.85)" : "rgba(96,165,250,.85)"; ctx.lineWidth = 3.5;
   ctx.beginPath(); ctx.ellipse(mon.x, mon.y + 28, 44 + Math.sin(now / 260) * 3, 15, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.save(); ctx.translate(mon.x, mon.y - bob);
-  var fx = Math.cos(mon.facing), fy = Math.sin(mon.facing);
-  // 石臂
-  ctx.fillStyle = "#475569";
+  // 雙臂
+  ctx.fillStyle = isRed ? "#572822" : "#475569";
   ctx.beginPath(); ctx.arc(-34, 6 + Math.sin(mon.walkPhase) * 3, 16, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(34, 6 - Math.sin(mon.walkPhase) * 3, 16, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#64748b";
+  ctx.fillStyle = isRed ? "#7c2d12" : "#64748b";
   ctx.beginPath(); ctx.arc(-34, 2 + Math.sin(mon.walkPhase) * 3, 11, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(34, 2 - Math.sin(mon.walkPhase) * 3, 11, 0, Math.PI * 2); ctx.fill();
-  // 身體（藍灰石像）
+  // 身體
   var bg = ctx.createRadialGradient(-10, -18, 6, 0, 0, 42);
-  bg.addColorStop(0, "#93c5fd"); bg.addColorStop(0.5, "#3b6ea5"); bg.addColorStop(1, "#1e3a5f");
+  if (isRed) {
+    bg.addColorStop(0, "#fca5a5"); bg.addColorStop(0.5, "#dc2626"); bg.addColorStop(1, "#7f1d1d");
+  } else {
+    bg.addColorStop(0, "#93c5fd"); bg.addColorStop(0.5, "#3b6ea5"); bg.addColorStop(1, "#1e3a5f");
+  }
   ctx.fillStyle = bg;
   ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = "rgba(191,219,254,.8)"; ctx.lineWidth = 3; ctx.stroke();
-  // 背部水晶
-  ctx.fillStyle = "#60a5fa";
+  ctx.strokeStyle = isRed ? "rgba(254,202,202,.82)" : "rgba(191,219,254,.8)"; ctx.lineWidth = 3; ctx.stroke();
+  // 背部晶角／熔岩角
+  ctx.fillStyle = isRed ? "#f97316" : "#60a5fa";
   [[-16, -30, 20], [2, -40, 26], [18, -28, 17]].forEach(function (c) {
     ctx.beginPath();
     ctx.moveTo(c[0], c[1] - c[2]); ctx.lineTo(c[0] + 8, c[1] + 8); ctx.lineTo(c[0] - 8, c[1] + 8);
     ctx.closePath(); ctx.fill();
   });
-  // 核心
+  // 菱形核心
   var pulse = 1 + Math.sin(now / 300) * 0.12;
   ctx.save(); ctx.translate(0, 2); ctx.scale(pulse, pulse);
-  ctx.shadowColor = "#60a5fa"; ctx.shadowBlur = LOW_FX ? 0 : 22;
-  ctx.fillStyle = "#dbeafe";
+  ctx.shadowColor = isRed ? "#f97316" : "#60a5fa"; ctx.shadowBlur = LOW_FX ? 0 : 22;
+  ctx.fillStyle = isRed ? "#fef08a" : "#dbeafe";
   ctx.beginPath();
   ctx.moveTo(0, -15); ctx.lineTo(10, 0); ctx.lineTo(0, 15); ctx.lineTo(-10, 0);
   ctx.closePath(); ctx.fill();
   ctx.restore();
   // 眼睛（朝向）
-  ctx.fillStyle = "#eff6ff";
+  ctx.fillStyle = isRed ? "#fef9c3" : "#eff6ff";
   ctx.beginPath(); ctx.arc(fx * 12 - fy * 9, -16 + fy * 6 + fx * 4, 4.2, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(fx * 12 + fy * 9, -16 + fy * 6 - fx * 4, 4.2, 0, Math.PI * 2); ctx.fill();
   if (G.time < mon.slowUntil) {
@@ -699,16 +761,15 @@ function drawMonster(mon, now) {
     ctx.font = "24px sans-serif"; ctx.textAlign = "center";
     ctx.fillText("💫", mon.x, mon.y - 66);
   }
-  // 名稱與血條
   ctx.font = "900 15px 'PingFang TC','Microsoft JhengHei',sans-serif";
   ctx.textAlign = "center";
-  var label = "🔵 藍紋魔像（藍 buff）";
+  var label = isRed ? "🔴 紅 Buff" : "🔵 藍 Buff";
   var tw = ctx.measureText(label).width;
   ctx.fillStyle = "rgba(4,12,22,.7)";
   roundRect(mon.x - tw / 2 - 8, mon.y - 96, tw + 16, 22, 10); ctx.fill();
-  ctx.fillStyle = "#bfdbfe";
+  ctx.fillStyle = isRed ? "#fecaca" : "#bfdbfe";
   ctx.fillText(label, mon.x, mon.y - 80);
-  drawBar(mon.x, mon.y - 68, 92, 10, mon.hp / mon.maxHp, hpBarColor(mon.team || "neutral", "monster"), now);   // 任務十八：中立野怪琥珀 #f59e0b
+  drawBar(mon.x, mon.y - 68, 92, 10, mon.hp / mon.maxHp, hpBarColor(mon.team || "neutral", "monster"), now);
   drawUnitStatus(mon, now, 112);
 }
 /* ===== 任務五十：移除朝向光弧箭頭、配件微調、砲口錨點與火狐紅光劍子彈 ===== */
@@ -1102,16 +1163,27 @@ function drawHero(h, now) {
     ctx.fillStyle = "#fbcfe8";
     ctx.fillText("🍑 綻放吟唱中", h.x, h.y + 51);
   }
-  // 藍 buff 光環：藍色圈 + 環繞光球
-  if (G.time < h.blueBuffUntil) {
-    ctx.strokeStyle = "rgba(96,165,250,.95)"; ctx.lineWidth = 3.5;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 38 + Math.sin(now / 240) * 3, 14, 0, 0, Math.PI * 2); ctx.stroke();
-    for (var bi = 0; bi < 3; bi++) {
-      var ba = now / 620 + bi * Math.PI * 2 / 3;
-      ctx.fillStyle = "#93c5fd";
-      ctx.shadowColor = "#60a5fa"; ctx.shadowBlur = LOW_FX ? 0 : 12;
+  // 藍／紅 Buff 光環：單 Buff 單色環＋3 顆繞行光球；雙 Buff 並存交錯顯示
+  var hasBlueB = G.time < (h.blueBuffUntil || 0);
+  var hasRedB = G.time < (h.redBuffUntil || 0);
+  if (hasBlueB || hasRedB) {
+    if (hasBlueB) {
+      ctx.strokeStyle = "rgba(96,165,250,.95)"; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 37 + Math.sin(now / 240) * 2.5, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (hasRedB) {
+      ctx.strokeStyle = "rgba(248,113,113,.95)"; ctx.lineWidth = 3.2;
+      var rr = hasBlueB ? 43 : 37;
+      ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, rr + Math.cos(now / 240) * 2.5, hasBlueB ? 16 : 13.5, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    var orbCount = (hasBlueB && hasRedB) ? 4 : 3;
+    for (var bi = 0; bi < orbCount; bi++) {
+      var ba = now / 600 + bi * Math.PI * 2 / orbCount;
+      var useRed = hasRedB && (!hasBlueB || (bi % 2 === 1));
+      ctx.fillStyle = useRed ? "#fca5a5" : "#93c5fd";
+      ctx.shadowColor = useRed ? "#ef4444" : "#60a5fa"; ctx.shadowBlur = LOW_FX ? 0 : 12;
       ctx.beginPath();
-      ctx.arc(h.x + Math.cos(ba) * 36, h.y - 8 + Math.sin(ba) * 15, 5.5, 0, Math.PI * 2);
+      ctx.arc(h.x + Math.cos(ba) * 36, h.y - 8 + Math.sin(ba) * 15, 5.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.shadowBlur = 0;
     }
@@ -1716,11 +1788,14 @@ function drawHero(h, now) {
     ctx.fillStyle = "#ffe4e6";
     ctx.fillText(warn, h.x, h.y - 99);
   }
-  if (G.time < h.blueBuffUntil && !h.isPlayer) {
-    ctx.font = "900 13px 'PingFang TC','Microsoft JhengHei',sans-serif";
+  if ((G.time < (h.blueBuffUntil || 0) || G.time < (h.redBuffUntil || 0)) && !h.isPlayer) {
+    var bStr = "";
+    if (G.time < (h.blueBuffUntil || 0)) bStr += "🔵" + Math.ceil(h.blueBuffUntil - G.time) + "s ";
+    if (G.time < (h.redBuffUntil || 0)) bStr += "🔴" + Math.ceil(h.redBuffUntil - G.time) + "s";
+    ctx.font = "900 12.5px 'PingFang TC','Microsoft JhengHei',sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = "#bfdbfe";
-    ctx.fillText("🔵 " + Math.ceil(h.blueBuffUntil - G.time) + "s", h.x, h.y - 86);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillText(bStr.trim(), h.x, h.y - 86);
   }
 }
 /* 任務十森喜鋼預警：E 矩形槌擊警戒框（任務十三鎖定 ox/oy/angle，任務二十四 136x112 依前搖進度填滿）、
@@ -2291,10 +2366,10 @@ function render(now) {
     ctx.restore();
   });
   G.structures.forEach(function (st) { drawStructure(st, now); });
-  if (G.monster && !G.monster.alive) drawMonster(G.monster, now);
+  (G.monsters || []).forEach(function (mon) { if (mon && !mon.alive) drawMonster(mon, now); });
   var units = G.minions.filter(function (m) { return m.alive; })
     .concat(G.heroes.filter(function (h) { return h.alive; }));
-  if (G.monster && G.monster.alive) units.push(G.monster);
+  (G.monsters || []).forEach(function (mon) { if (mon && mon.alive) units.push(mon); });
   units.sort(function (a, b) { return a.y - b.y; });
   units.forEach(function (u) {
     if (u.kind === "hero") drawHero(u, now);
@@ -2741,26 +2816,32 @@ function drawMinimap() {
     mmx.fillStyle = TEAM[m.team].main;
     mmx.beginPath(); mmx.arc(m.x * sx, m.y * sy, 3.4, 0, Math.PI * 2); mmx.fill();
   });
-  // 藍 buff 野怪：存活亮藍點，死亡灰色 + 倒數
-  if (G.monster) {
-    var mon = G.monster;
+  // 6 組野怪：藍點／紅點／小黃點，死亡轉灰＋Buff 顯示倒數
+  (G.monsters || []).forEach(function (mon) {
+    if (!mon) return;
     var mx = mon.homeX * sx, my = mon.homeY * sy;
+    var isSmall = mon.campType === "small", isRed = mon.campType === "red";
+    var mr = isSmall ? 5.5 : 8.5;
     if (mon.alive) {
-      mmx.fillStyle = "#3b82f6";
-      mmx.beginPath(); mmx.arc(mx, my, 10, 0, Math.PI * 2); mmx.fill();
-      mmx.strokeStyle = "#dbeafe"; mmx.lineWidth = 3; mmx.stroke();
-      mmx.fillStyle = "#fff";
-      mmx.font = "900 13px sans-serif"; mmx.textAlign = "center";
-      mmx.fillText("藍", mx, my + 4.5);
+      mmx.fillStyle = isRed ? "#ef4444" : (isSmall ? "#facc15" : "#3b82f6");
+      mmx.beginPath(); mmx.arc(mx, my, mr, 0, Math.PI * 2); mmx.fill();
+      mmx.strokeStyle = isRed ? "#fecaca" : (isSmall ? "#fef9c3" : "#dbeafe");
+      mmx.lineWidth = isSmall ? 2 : 2.6; mmx.stroke();
+      if (!isSmall) {
+        mmx.fillStyle = "#fff";
+        mmx.font = "900 11px sans-serif"; mmx.textAlign = "center";
+        mmx.fillText(isRed ? "紅" : "藍", mx, my + 3.8);
+      }
     } else {
-      mmx.fillStyle = "rgba(100,116,139,.85)";
-      mmx.beginPath(); mmx.arc(mx, my, 10, 0, Math.PI * 2); mmx.fill();
-      mmx.strokeStyle = "rgba(203,213,225,.8)"; mmx.lineWidth = 2.5; mmx.stroke();
-      mmx.fillStyle = "#e2e8f0";
-      mmx.font = "900 12px sans-serif"; mmx.textAlign = "center";
-      mmx.fillText(String(Math.max(0, Math.ceil(mon.respawnAt - G.time))), mx, my + 4);
+      mmx.fillStyle = "rgba(100,116,139,.65)";
+      mmx.beginPath(); mmx.arc(mx, my, mr - 1, 0, Math.PI * 2); mmx.fill();
+      if (!isSmall) {
+        mmx.fillStyle = "#e2e8f0";
+        mmx.font = "900 10px sans-serif"; mmx.textAlign = "center";
+        mmx.fillText(String(Math.max(0, Math.ceil(mon.respawnAt - G.time))), mx, my + 3.5);
+      }
     }
-  }
+  });
   G.heroes.forEach(function (h) {
     if (!h.alive) return;
     var mmStealthed = typeof sheikIsStealthed === "function" && sheikIsStealthed(h);
@@ -2768,8 +2849,9 @@ function drawMinimap() {
     mmx.globalAlpha = mmStealthed ? 0.35 : 1;
     mmx.fillStyle = TEAM[h.team].main;
     mmx.beginPath(); mmx.arc(h.x * sx, h.y * sy, 8, 0, Math.PI * 2); mmx.fill();
-    mmx.strokeStyle = G.time < h.blueBuffUntil ? "#60a5fa" : "#fff";
-    mmx.lineWidth = G.time < h.blueBuffUntil ? 4.5 : 3; mmx.stroke();
+    var hasBB = G.time < (h.blueBuffUntil || 0), hasRB = G.time < (h.redBuffUntil || 0);
+    mmx.strokeStyle = (hasBB && hasRB) ? "#facc15" : (hasBB ? "#60a5fa" : (hasRB ? "#f87171" : "#fff"));
+    mmx.lineWidth = (hasBB || hasRB) ? 4.2 : 3; mmx.stroke();
     mmx.globalAlpha = 1;
   });
   var s = viewScale();

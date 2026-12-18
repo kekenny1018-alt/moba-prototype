@@ -215,7 +215,7 @@ function newGameState(diffKey, heroId) {
     heroId: ARCHETYPES[heroId] ? heroId : "ranged",
     time: 0,
     waveTimer: 2.2, waveCount: 0,
-    heroes: [], minions: [], structures: [], projectiles: [], pickups: [],   // 任務二十六：碧姬大桃子拾取物
+    heroes: [], minions: [], structures: [], monsters: [], monster: null, projectiles: [], pickups: [],   // 任務二十六：碧姬大桃子拾取物；任務五十三：6 組野怪陣列
     particles: [], texts: [], aoes: [], fountainBeams: [], fountainTimer: 0.25,
     kills: { blue: 0, red: 0 },
     firstBlood: false,
@@ -256,10 +256,11 @@ function makeHero(team, archetype, x, y, isPlayer) {
     itemInvincibleUntil: 0, tenacityUntil: 0, atkSpdDownUntil: 0,
     flameTickAt: 0, demonBurnUntil: 0, demonBurnDps: 0,
     demonBurnSource: null, demonBurnTickAt: 0,
+    redBurnUntil: 0, redBurnDps: 0, redBurnSource: null, redBurnTickAt: 0,
     itemSpeedUntil: 0, itemSpeedFactor: 0,
     cds: { q: 0, w: 0, e: 0, r: 0 }, atkCd: 0, atkAnim: 0, atkAnimAngle: 0, castAnim: 0,
     slowUntil: 0, slowFactor: 0, stunUntil: 0, healCutUntil: 0,
-    blueBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99,
+    blueBuffUntil: 0, redBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99,
     dashTime: 0, dashVx: 0, dashVy: 0, empowered: false, dashHitDone: false, trainHpBonus: 0,
     speedBuffUntil: 0, speedBuffFactor: 0,   // 任務七：刺客幽影步短暫加速計時器（遊俠翻滾加速共用）
     // 任務九 BUFF/標記計時器（makeHero 初始化清零、復活時亦清零，避免狀態殘留）
@@ -303,7 +304,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     dashAfterimageT: 0, dashAfterimageCount: 0,
     kills: 0, deaths: 0, goldEarned: 0, dmgDealt: 0, streak: 0,
     ai: { think: 0, state: "push", subMode: "wave", stateLockUntil: 0,
-          tx: x, ty: y, moveGoalX: x, moveGoalY: y, isMovingToGoal: false,
+          tx: x, ty: y, moveGoalX: x, moveGoalY: y, isMovingToGoal: false, jungleTarget: null,
           strafeDir: 1, strafeT: 0, buyIdx: 0,
           lastX: x, lastY: y, stuckT: 0, unstuckUntil: 0, unstuckDirY: 1,
           edgeStuckT: 0, edgeRetreatUntil: 0, kongReleaseAt: 0, samusReleaseAt: 0,
@@ -408,7 +409,7 @@ function basicDamageOf(h) {
 }
 function enemyUnitsOf(team) {
   var list = G.minions.concat(G.heroes);
-  if (G.monster) list.push(G.monster);
+  (G.monsters || []).forEach(function (mon) { if (mon && mon.alive) list.push(mon); });
   return list.filter(function (u) { return u.alive && u.team !== team; });
 }
 /* 任務十森喜鋼霸體：Q 蓄力 / E 前搖 / R 吟唱飛行期間免疫定身與暈眩，
@@ -456,16 +457,23 @@ function makeStructure(team, kind, s, order) {   // 任務十四：以沿線距�
     name: kind === "nexus" ? "主堡" : (order === 0 ? "外塔" : "內塔")
   };
 }
-function makeMonster() {
-  var mp = lanePoint(LANE.midS, -410);   // 任務二十七外推：中線 d=-410 左上方野區 ≈ (1328,428)，離兵線再遠 138
+function makeMonster(camp) {
+  var c = camp || JUNGLE_CAMPS[0];
+  var spec = JUNGLE_CAMP_TYPES[c.campType] || JUNGLE_CAMP_TYPES.blue;
   return {
-    kind: "monster", team: "neutral", name: "藍紋魔像",
-    x: mp.x, y: mp.y, homeX: mp.x, homeY: mp.y, r: 31,
-    hp: 1500, maxHp: 1500, ad: 40, alive: true, atkCd: 0, flash: 0,
-    facing: LANE.angle + Math.PI / 2, aggro: null, respawnAt: 0, respawns: 0,   // 面向兵線
+    kind: "monster", team: "neutral", id: c.id, side: c.side, campType: c.campType,
+    name: spec.label,
+    x: c.x, y: c.y, homeX: c.x, homeY: c.y, r: spec.r,
+    hp: spec.hp, maxHp: spec.hp, ad: spec.ad, speed: spec.speed, atkCdBase: spec.atkCd,
+    goldValue: spec.gold, xpValue: spec.xp, healPct: spec.healPct,
+    respawnDur: spec.respawn, buffType: spec.buff,
+    alive: false, spawnedOnce: false, atkCd: 0, flash: 0,
+    facing: c.d < 0 ? (LANE.angle + Math.PI / 2) : (LANE.angle - Math.PI / 2),
+    aggro: null, respawnAt: JUNGLE_INITIAL_SPAWN, respawns: 0,
     walkPhase: 0, moving: false, slowUntil: 0, slowFactor: 0, stunUntil: 0,
-    shield: 0, shieldUntil: 0, sleepUntil: 0,   // 任務二十六：睡眠/中毒/奇諾比奧盾通用欄位
+    shield: 0, shieldUntil: 0, sleepUntil: 0,
     poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
+    redBurnUntil: 0, redBurnDps: 0, redBurnSource: null, redBurnTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     speedBuffUntil: 0, speedBuffFactor: 0
   };
@@ -478,7 +486,8 @@ function setupWorld(diffKey, heroId, aiHeroId) {
   var aiArch = (aiHeroId && aiHeroId !== "random" && ARCHETYPES[aiHeroId])
     ? aiHeroId : others[Math.floor(Math.random() * others.length)];
   G.aiHeroId = aiArch;
-  G.monster = makeMonster();
+  G.monsters = JUNGLE_CAMPS.map(makeMonster);
+  G.monster = G.monsters[0] || null;
   // 任務十二泉水/主堡分離：出生在各自泉水中心（藍 200,1400 / 紅 2800,200）
   var player = makeHero("blue", playerArch, FOUNTAIN_POS.blue.x, FOUNTAIN_POS.blue.y, true);
   var ai = makeHero("red", aiArch, FOUNTAIN_POS.red.x, FOUNTAIN_POS.red.y, false);
@@ -587,6 +596,7 @@ function spawnWave() {
         aggroTarget: null, aggroUntil: 0, walkPhase: Math.random() * 6,
         slowUntil: 0, slowFactor: 0, stunUntil: 0, shield: 0, shieldUntil: 0,
         sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
+        redBurnUntil: 0, redBurnDps: 0, redBurnSource: null, redBurnTickAt: 0,
         toadShieldUntil: 0, toadOwner: null, toadDps: 0,
         speedBuffUntil: 0, speedBuffFactor: 0   // 任務二十六：碧姬 Q 加速/E 護盾/睡眠/中毒
       });

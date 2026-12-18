@@ -451,6 +451,7 @@ function updateStatusBar() {
     add(1, "sleep", "😴", "st-sleep", "睡眠", p.sleepUntil || 0);   // 任務二十六
     add(2, "poison", "☠️", "st-poison", "中毒", p.poisonUntil || 0);
     add(2, "blue", "🔵", "st-blue", "藍 buff", p.blueBuffUntil || 0);
+    add(2, "red", "🔴", "st-red", "紅 buff", p.redBuffUntil || 0);
     add(3, "rec", "💚", "st-green", "恢復中", p.recoveryUntil || 0);
     add(4, "super", "🛡️", "st-gold", "霸體", p.kongSuperArmorUntil || 0);
     add(5, "break", "🎯", "st-red", "破甲", p.armorBreakUntil || 0);
@@ -1848,10 +1849,16 @@ function trainAction(act) {
     ai.trainHpBonus = 0; refreshHero(ai, false); ai.hp = Math.min(ai.hp, ai.maxHp);
   }
   else if (act === "respawnBuff") {
-    var mon = G.monster;
-    mon.alive = true; mon.x = mon.homeX; mon.y = mon.homeY; mon.aggro = null;
-    mon.hp = mon.maxHp; mon.respawnAt = 0;
-    addParticles(mon.x, mon.y, 40, "#60a5fa", 240, 0.8, 6);
+    (G.monsters || []).forEach(function (mon) {
+      if (!mon) return;
+      var spec = JUNGLE_CAMP_TYPES[mon.campType] || JUNGLE_CAMP_TYPES.blue;
+      mon.alive = true; mon.spawnedOnce = true;
+      mon.x = mon.homeX; mon.y = mon.homeY; mon.aggro = null;
+      mon.maxHp = Math.round(spec.hp + mon.respawns * spec.hpPerRespawn + G.time / 60 * spec.hpPerMin);
+      mon.hp = mon.maxHp; mon.respawnAt = 0;
+      addParticles(mon.x, mon.y, mon.campType === "small" ? 18 : 34,
+        mon.campType === "red" ? "#ef4444" : (mon.campType === "small" ? "#4ade80" : "#60a5fa"), 220, 0.75, 5);
+    });
   }
   else if (act === "minions") {
     t.minions = !t.minions;
@@ -1951,7 +1958,7 @@ function update(dt) {
   G.heroes.forEach(function (h) { updateHeroCommon(h, dt); });
   updateAI(G.aiHero, dt);
   G.minions.forEach(function (m) { updateMinion(m, dt); });
-  updateMonster(G.monster, dt);
+  (G.monsters || []).forEach(function (mon) { updateMonster(mon, dt); });
   G.structures.forEach(function (s) { updateTower(s, dt); s.flash = Math.max(0, (s.flash || 0) - dt); });
   updateFountains(dt);   // 任務十二：泉水雷射（獨立於主堡存活）
   separateUnits();
@@ -2148,6 +2155,9 @@ window.MOBA_DEBUG = {
   itemInvincible: itemInvincible, armOmniWeapon: armOmniWeapon,
   recallDur: RECALL_DUR, recoveryCd: RECOVERY_CD, flickerCd: FLICKER_CD,
   flickerDist: FLICKER_DIST, blueBuffRespawn: BLUE_BUFF_RESPAWN,
+  jungleCamps: JUNGLE_CAMPS, jungleInitialSpawn: JUNGLE_INITIAL_SPAWN,
+  buffDuration: BUFF_DURATION, buffRespawn: BUFF_RESPAWN,
+  smallCampRespawn: SMALL_CAMP_RESPAWN, jungleLeashRange: JUNGLE_LEASH_RANGE,
   DIFFS: DIFFS, towerHeroHitCap: TOWER_HERO_HIT_CAP,
   towerBaseDmg: TOWER_BASE_DMG, towerDmgPerMin: TOWER_DMG_PER_MIN,
   heroSprites: HERO_SPRITES, getHeroSprite: getHeroSprite,

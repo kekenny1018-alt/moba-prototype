@@ -111,10 +111,38 @@ var KONG_MAX_HOLD = 2.4;
    藍 buff 野怪重生 105 -> 70s（killUnit 寫 respawnAt、小地圖倒數自動同步） */
 var RECALL_DUR = 3.0, RECOVERY_CD = 45, RECOVERY_DUR = 5.0, RECOVERY_RATIO = 0.10;
 var FLICKER_CD = 75, FLICKER_DIST = 96;
-var BLUE_BUFF_RESPAWN = 70;
+var JUNGLE_INITIAL_SPAWN = 15;   // 任務五十三：開局 15 秒刷新全場 6 組野怪
+var BUFF_RESPAWN = 65;           // 任務五十三：藍／紅 Buff 重生 65 秒
+var SMALL_CAMP_RESPAWN = 42;     // 任務五十三：小野怪重生 42 秒
+var BUFF_DURATION = 50;          // 任務五十三：藍／紅 Buff 持續 50 秒
+var JUNGLE_LEASH_RANGE = 285;    // 任務五十三：野怪拉脫半徑（超過即高速回巢回滿血）
+var BLUE_BUFF_RESPAWN = BUFF_RESPAWN;
 var TOWER_HP_OUTER = 4000, TOWER_HP_INNER = 4500, NEXUS_HP = 5200;
 var TOWER_BASE_DMG = 142, TOWER_DMG_PER_MIN = 9.5;   // 任務四十八：防禦塔基礎傷害上修約 +35%（105->142，每分鐘成長 7->9.5）
 var TOWER_HERO_HIT_CAP = TOWER_HP_OUTER / 8;   // 任務四十七：英雄對防禦塔/主堡單次總傷害上限改為外塔血量 1/8（目前 4000/8 = 500；無兵線時同步 x0.25 = 125）
 var ITEM_SELL_RATIO = 0.7;   // 任務五十一：裝備出售退還購買價比例（70%）
 var PARTICLE_CAP_DESKTOP = 120, PARTICLE_CAP_PHONE = 75;
 initLane(200, 1400, 2800, 200);   // 任務十五：左下->右上斜向，len≈2863.56、angle≈-24.78°
+
+/* 任務五十三：斜向地圖 180° 點對稱野區配置（藍側 3 組＋紅側 180° 鏡像 3 組） */
+var JUNGLE_CAMP_TYPES = {
+  blue:  { label: "藍 Buff", icon: "🔵", r: 30, hp: 1350, hpPerMin: 55, hpPerRespawn: 200, ad: 38, adPerRespawn: 4, atkCd: 1.10, speed: 110, gold: 130, xp: 145, healPct: 0,    respawn: BUFF_RESPAWN,       buff: "blue" },
+  red:   { label: "紅 Buff", icon: "🔴", r: 30, hp: 1350, hpPerMin: 55, hpPerRespawn: 200, ad: 42, adPerRespawn: 4, atkCd: 1.05, speed: 112, gold: 130, xp: 145, healPct: 0,    respawn: BUFF_RESPAWN,       buff: "red"  },
+  small: { label: "小野怪",  icon: "🌿", r: 21, hp: 580,  hpPerMin: 26, hpPerRespawn: 85,  ad: 16, adPerRespawn: 2, atkCd: 1.15, speed: 105, gold: 75,  xp: 85,  healPct: 0.08, respawn: SMALL_CAMP_RESPAWN, buff: null   }
+};
+var JUNGLE_CAMPS = (function () {
+  var defs = [
+    { id: "blue_blue",  side: "blue", campType: "blue",  s: 1070, d: -350 },
+    { id: "blue_small", side: "blue", campType: "small", s: 730,  d: -295 },
+    { id: "blue_red",   side: "blue", campType: "red",   s: 1070, d: 350  }
+  ];
+  var list = [];
+  defs.forEach(function (c) {
+    var p1 = lanePoint(c.s, c.d);
+    list.push({ id: c.id, side: c.side, campType: c.campType, s: c.s, d: c.d, x: p1.x, y: p1.y });
+    var ms = LANE.len - c.s, md = -c.d;
+    var p2 = lanePoint(ms, md);
+    list.push({ id: c.id.replace("blue_", "red_"), side: "red", campType: c.campType, s: ms, d: md, x: p2.x, y: p2.y });
+  });
+  return list;
+})();

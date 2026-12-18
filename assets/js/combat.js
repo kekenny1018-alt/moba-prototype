@@ -24,6 +24,7 @@ function clearDotEffects(u) {
   // 任務三十七保命互動：死神/涅槃觸發與復活完成時清除灼燒/中毒，
   // 避免無敵/吟唱期間累積的 DOT tick 在結束瞬間追趕結算致死或卡死。
   u.demonBurnUntil = 0; u.demonBurnDps = 0; u.demonBurnSource = null; u.demonBurnTickAt = 0;
+  u.redBurnUntil = 0; u.redBurnDps = 0; u.redBurnSource = null; u.redBurnTickAt = 0;
   u.poisonUntil = 0; u.poisonDps = 0; u.poisonSource = null; u.poisonTickAt = 0;
 }
 function itemInvincible(u) {
@@ -365,6 +366,19 @@ function updatePoison(u) {
     u.poisonTickAt += 0.5;
     damage(u, (u.poisonDps || 0) * 0.5, u.poisonSource || null,
       { dmgType: "magic", isDot: true, poison: true });
+  }
+}
+/* 任務五十三紅 Buff 灼燒：普攻命中附帶 2 秒真實傷害（每 0.5s 一跳，刷新不疊層） */
+function updateRedBurn(u) {
+  if (!u || !u.alive || !G || G.time >= (u.redBurnUntil || 0)) return;
+  if (!u.redBurnTickAt || u.redBurnTickAt > u.redBurnUntil) u.redBurnTickAt = G.time + 0.5;
+  if (u.redBurnTickAt < G.time - 0.5) u.redBurnTickAt = G.time;
+  var guard = 0;
+  while (u.alive && G.time >= u.redBurnTickAt && u.redBurnTickAt <= u.redBurnUntil && guard++ < 6) {
+    u.redBurnTickAt += 0.5;
+    damage(u, (u.redBurnDps || 0) * 0.5, u.redBurnSource || null,
+      { dmgType: "true", isDot: true, itemProc: true });
+    if (u.alive) addParticles(u.x, u.y - 10, 3, "#f97316", 90, 0.25, 3.2);
   }
 }
 function healHero(h, amt, source, opts) {
@@ -852,6 +866,15 @@ function damage(target, amount, source, opts) {
       // 聖劍暴擊加速 +12%/1.2s；颶風雙刀暴擊韌性 25%/2s
       if (opts.crit && hasItem(source, "holy_sword")) grantItemSpeed(source, 0.12, 1.2);
       if (opts.crit && hasItem(source, "hurricane")) source.tenacityUntil = G.time + 2.0;
+      // 任務五十三紅 Buff：普攻命中附帶 20% 緩速（1.5 秒）＋ 2 秒真實傷害灼燒
+      if (G.time < (source.redBuffUntil || 0) && target.alive &&
+          target.kind !== "tower" && target.kind !== "nexus" && !opts.onHit && !opts.isDot) {
+        applySlow(target, 0.20, 1.5);
+        target.redBurnUntil = G.time + 2.0;
+        target.redBurnDps = 12 + (source.level || 1) * 2.2;
+        target.redBurnSource = source;
+        if (!target.redBurnTickAt || target.redBurnTickAt < G.time) target.redBurnTickAt = G.time + 0.5;
+      }
       if (target.alive && target.kind !== "tower" && target.kind !== "nexus") {
         // 龍骨劍：普攻附當前生命 2.5% 物理（任務四十五）（內建 0.3s、小兵/野怪上限 80）
         if (hasItem(source, "dragon_sword") && G.time >= (source.dragonCdUntil || 0)) {
@@ -915,18 +938,33 @@ function killUnit(target, source, opts) {
   if (target.kind === "monster") {
     target.aggro = null;
     target.respawns++;
-    target.respawnAt = G.time + BLUE_BUFF_RESPAWN;   // 任務二十四：105 -> 70 秒
-    addParticles(target.x, target.y, 60, "#60a5fa", 300, 1.0, 6);
-    addParticles(target.x, target.y, 30, "#dbeafe", 200, 0.8, 5);
+    target.respawnAt = G.time + (target.respawnDur || BUFF_RESPAWN);
+    var pCol = target.campType === "red" ? "#ef4444" : (target.campType === "small" ? "#4ade80" : "#60a5fa");
+    var pCol2 = target.campType === "red" ? "#fed7aa" : (target.campType === "small" ? "#bbf7d0" : "#dbeafe");
+    addParticles(target.x, target.y, target.campType === "small" ? 28 : 55, pCol, 280, 0.9, 5.5);
+    addParticles(target.x, target.y, target.campType === "small" ? 14 : 28, pCol2, 190, 0.75, 4.5);
     if (source && source.kind === "hero") {
-      gainGold(source, 160, target);
-      gainXp(source, 160);
-      source.blueBuffUntil = G.time + 75;
-      addText(source.x, source.y, "🔵 藍 buff！", "#7dd3fc", true);
-      announce(source.isPlayer ? "🔵 獲得藍 buff！" : "⚠️ 敵方拿到藍 buff",
-        "75 秒內回魔加快＋冷卻縮減 15%");
-      feed(source.name + " 擊殺藍紋魔像，獲得藍 buff（75 秒）");
-      sfx("level");
+      gainGold(source, target.goldValue || 130, target);
+      gainXp(source, target.xpValue || 145);
+      if (target.buffType === "blue") {
+        source.blueBuffUntil = G.time + BUFF_DURATION;
+        addText(source.x, source.y, "🔵 藍 buff！", "#7dd3fc", true);
+        announce(source.isPlayer ? "🔵 獲得藍 buff！" : "⚠️ 敵方拿到藍 buff",
+          BUFF_DURATION + " 秒內回魔大幅加快＋冷卻縮減 15%");
+        feed(source.name + " 擊殺" + target.name + "，獲得藍 buff（" + BUFF_DURATION + " 秒）");
+        sfx("level");
+      } else if (target.buffType === "red") {
+        source.redBuffUntil = G.time + BUFF_DURATION;
+        addText(source.x, source.y, "🔴 紅 buff！", "#fca5a5", true);
+        announce(source.isPlayer ? "🔴 獲得紅 buff！" : "⚠️ 敵方拿到紅 buff",
+          BUFF_DURATION + " 秒內普攻附帶緩速與真實灼燒");
+        feed(source.name + " 擊殺" + target.name + "，獲得紅 buff（" + BUFF_DURATION + " 秒）");
+        sfx("level");
+      } else if ((target.healPct || 0) > 0) {
+        var healed = healHero(source, source.maxHp * target.healPct, source);
+        if (healed > 0) addText(source.x, source.y - 16, "💚 +" + Math.round(healed), "#86efac");
+        addParticles(source.x, source.y - 10, 14, "#4ade80", 140, 0.45, 4);
+      }
     }
   } else if (target.kind === "minion") {
     // 經驗：附近敵方英雄
@@ -967,7 +1005,7 @@ function killUnit(target, source, opts) {
     target.recallActive = false; target.recallTimer = 0;   // 任務二十四：死亡清回城/恢復，utilCds 不重置
     target.recoveryUntil = 0; target.recoveryRate = 0;
     var killer = (source && source.kind === "hero") ? source : null;
-    // 藍 buff 規則：死亡時轉移給擊殺者（剩餘時間照算），無擊殺者則消失
+    // 藍／紅 buff 規則：死亡時轉移給擊殺者（剩餘時間照算），無擊殺者則消失
     if (G.time < target.blueBuffUntil) {
       if (killer && killer.alive) {
         killer.blueBuffUntil = Math.max(killer.blueBuffUntil, target.blueBuffUntil);
@@ -976,6 +1014,15 @@ function killUnit(target, source, opts) {
       }
       target.blueBuffUntil = 0;
     }
+    if (G.time < (target.redBuffUntil || 0)) {
+      if (killer && killer.alive) {
+        killer.redBuffUntil = Math.max(killer.redBuffUntil || 0, target.redBuffUntil);
+        addText(killer.x, killer.y - 18, "🔴 紅 buff 奪取！", "#fca5a5", true);
+        feed("紅 buff 從 " + target.name + " 轉移到 " + killer.name);
+      }
+      target.redBuffUntil = 0;
+    }
+    clearDotEffects(target);
     if (killer) {
       killer.kills++; gainGold(killer, 280, target); gainXp(killer, 190);
     }
@@ -1171,51 +1218,58 @@ function updateFountains(dt) {
   }
 }
 
-/* ---------- 野怪：藍 buff 魔像 ---------- */
+/* ---------- 野怪：180° 對稱 6 組野區（藍 Buff / 紅 Buff / 小野怪） ---------- */
 function updateMonster(mon, dt) {
   if (!mon) return;
   mon.flash = Math.max(0, mon.flash - dt);
   if (!mon.alive) {
     if (G.time >= mon.respawnAt && G.mode === "playing") {
+      var spec = JUNGLE_CAMP_TYPES[mon.campType] || JUNGLE_CAMP_TYPES.blue;
       mon.alive = true;
       mon.x = mon.homeX; mon.y = mon.homeY; mon.aggro = null;
-      mon.maxHp = Math.round(1500 + mon.respawns * 260 + G.time / 60 * 60);
+      mon.maxHp = Math.round(spec.hp + mon.respawns * spec.hpPerRespawn + G.time / 60 * spec.hpPerMin);
       mon.hp = mon.maxHp;
-      mon.ad = 40 + mon.respawns * 5;
-      addParticles(mon.x, mon.y, 44, "#60a5fa", 240, 0.9, 6);
-      feed("🔵 藍 buff 野怪已在河道左上方重生");
+      mon.ad = spec.ad + mon.respawns * spec.adPerRespawn;
+      var spCol = mon.campType === "red" ? "#ef4444" : (mon.campType === "small" ? "#4ade80" : "#60a5fa");
+      addParticles(mon.x, mon.y, mon.campType === "small" ? 20 : 38, spCol, 220, 0.85, 5.5);
+      if (!mon.spawnedOnce) {
+        mon.spawnedOnce = true;
+      } else if (mon.campType !== "small") {
+        feed((mon.campType === "red" ? "🔴 " : "🔵 ") + (mon.side === "blue" ? "藍側" : "紅側") + mon.name + "已重生");
+      }
     }
     return;
   }
   mon.atkCd -= dt;
-  updatePoison(mon);   // 任務二十六：中毒結算（打有盾單位被反傷）
+  updatePoison(mon);
+  updateRedBurn(mon);
   if (!mon.alive) return;
   if (isStunned(mon) || isSleeping(mon)) { mon.moving = false; return; }
   var target = mon.aggro;
-  var leashBroken = !target || !target.alive ||
-    distXY(mon.homeX, mon.homeY, target.x, target.y) > 430 ||
-    dist(mon, target) > 460;
+  var leashBroken = !target || !target.alive || isKongFlying(target) || sheikIsStealthed(target) ||
+    distXY(mon.homeX, mon.homeY, target.x, target.y) > JUNGLE_LEASH_RANGE ||
+    dist(mon, target) > JUNGLE_LEASH_RANGE + 50;
   if (leashBroken) {
     mon.aggro = null;
-    // 脫戰回位並快速回血
     if (distXY(mon.x, mon.y, mon.homeX, mon.homeY) > 8) {
-      moveToward(mon, mon.homeX, mon.homeY, dt, 150);
+      moveToward(mon, mon.homeX, mon.homeY, dt, 185);
     } else mon.moving = false;
-    mon.hp = Math.min(mon.maxHp, mon.hp + mon.maxHp * 0.09 * dt);
+    mon.hp = Math.min(mon.maxHp, mon.hp + mon.maxHp * 0.22 * dt);
     return;
   }
-  var speed = 108 * (G.time < mon.slowUntil ? 1 - mon.slowFactor : 1);
+  var speed = (mon.speed || 110) * (G.time < mon.slowUntil ? 1 - mon.slowFactor : 1);
   var d = dist(mon, target);
-  if (d <= 62 + target.r) {
+  if (d <= (mon.r || 30) + 32 + target.r) {
     mon.moving = false;
     mon.facing = Math.atan2(target.y - mon.y, target.x - mon.x);
     if (mon.atkCd <= 0) {
-      mon.atkCd = 1.1 * (G.time < (mon.atkSpdDownUntil || 0) ? 1 / 0.75 : 1) *
+      mon.atkCd = (mon.atkCdBase || 1.1) * (G.time < (mon.atkSpdDownUntil || 0) ? 1 / 0.75 : 1) *
         ((target.kind === "hero" && hasItem(target, "paladin_shield") &&
-          dist(mon, target) <= 180) ? 1 / 0.80 : 1);   // 任務三十六降攻速/聖騎光環
+          dist(mon, target) <= 180) ? 1 / 0.80 : 1);
       damage(target, mon.ad, mon, { dmgType: "phys", basic: true });
-      addParticles(target.x, target.y - 10, 9, "#93c5fd", 170, 0.35, 5);
-      G.aoes.push({ kind: "slash", x: mon.x, y: mon.y, r: 92, angle: mon.facing, arc: 1.7, t: 0, dur: 0.2, team: "neutral" });
+      var atkCol = mon.campType === "red" ? "#fca5a5" : (mon.campType === "small" ? "#86efac" : "#93c5fd");
+      addParticles(target.x, target.y - 10, mon.campType === "small" ? 5 : 9, atkCol, 160, 0.35, 4.5);
+      G.aoes.push({ kind: "slash", x: mon.x, y: mon.y, r: (mon.r || 30) + 58, angle: mon.facing, arc: 1.6, t: 0, dur: 0.2, team: "neutral" });
     }
   } else {
     moveToward(mon, target.x, target.y, dt, speed);
@@ -1228,7 +1282,7 @@ function pickAttackTarget(h, aimAngle) {
   var candidates = [];
   G.minions.forEach(function (m) { if (m.alive && m.team !== h.team) candidates.push(m); });
   G.heroes.forEach(function (o) { if (o.alive && o.team !== h.team && !isKongFlying(o) && !sheikIsStealthed(o)) candidates.push(o); });   // 飛行/隱匿不吃普攻鎖定
-  if (G.monster && G.monster.alive) candidates.push(G.monster);
+  (G.monsters || []).forEach(function (mon) { if (mon && mon.alive) candidates.push(mon); });
   G.structures.forEach(function (s) {
     if (s.alive && s.team !== h.team && !structureInvulnerable(s)) candidates.push(s);
   });
@@ -1466,8 +1520,13 @@ function smartAim(h) {
     return { angle: Math.atan2(foe.y - h.y, foe.x - h.x), x: foe.x, y: foe.y };
   var m = nearestEnemyUnit(h, 460, false);
   if (m) return { angle: Math.atan2(m.y - h.y, m.x - h.x), x: m.x, y: m.y };
-  if (G.monster && G.monster.alive && dist(h, G.monster) < 520)
-    return { angle: Math.atan2(G.monster.y - h.y, G.monster.x - h.x), x: G.monster.x, y: G.monster.y };
+  var nearMon = null, nearMonD = 520;
+  (G.monsters || []).forEach(function (mon) {
+    if (!mon || !mon.alive) return;
+    var dm = dist(h, mon);
+    if (dm < nearMonD) { nearMonD = dm; nearMon = mon; }
+  });
+  if (nearMon) return { angle: Math.atan2(nearMon.y - h.y, nearMon.x - h.x), x: nearMon.x, y: nearMon.y };
   return { angle: h.facing, x: h.x + Math.cos(h.facing) * 300, y: h.y + Math.sin(h.facing) * 300 };
 }
 /* 任務十三森喜鋼 E 輕點自動瞄準；任務二十四 E 長 205->136 後搜尋 280 -> 200px：
@@ -2349,7 +2408,7 @@ function updateProjectiles(dt) {
       var needleCos = Math.cos(p.angle || 0), needleSin = Math.sin(p.angle || 0);
       var needleHits = [];
       var needleUnits = G.heroes.concat(G.minions);
-      if (G.monster) needleUnits.push(G.monster);
+      (G.monsters || []).forEach(function (mon) { if (mon && mon.alive) needleUnits.push(mon); });
       needleUnits.forEach(function (nu) {
         if (!nu.alive || nu === p.source || isKongFlying(nu)) return;
         if (nu.kind === "hero" && nu.team === p.team) return;   // 友方英雄不擋針
@@ -2383,7 +2442,7 @@ function updateProjectiles(dt) {
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (!p.hitIds) p.hitIds = {};
       var turnipUnits = G.heroes.concat(G.minions);
-      if (G.monster) turnipUnits.push(G.monster);
+      (G.monsters || []).forEach(function (mon) { if (mon && mon.alive) turnipUnits.push(mon); });
       for (var tj = 0; tj < turnipUnits.length; tj++) {
         var tu = turnipUnits[tj];
         if (!tu.alive || tu === p.source || isKongFlying(tu)) continue;
@@ -2424,7 +2483,7 @@ function updateProjectiles(dt) {
       p.traveled = (p.traveled || 0) + 720 * dt;
       if (!p.hitIds) p.hitIds = {};
       var chargeUnits = G.minions.concat(G.heroes);
-      if (G.monster) chargeUnits.push(G.monster);
+      (G.monsters || []).forEach(function (mon) { if (mon && mon.alive) chargeUnits.push(mon); });
       for (var cj = 0; cj < chargeUnits.length; cj++) {
         var cu = chargeUnits[cj];
         if (!cu.alive || cu.team === p.team || isKongFlying(cu)) continue;
@@ -2467,10 +2526,11 @@ function updateProjectiles(dt) {
           var d1 = distXY(p.x, p.y, m.x, m.y);
           if (d1 < lockD) { lockD = d1; lock = m; }
         });
-        if (G.monster && G.monster.alive) {
-          var d2 = distXY(p.x, p.y, G.monster.x, G.monster.y);
-          if (d2 < lockD) { lockD = d2; lock = G.monster; }
-        }
+        (G.monsters || []).forEach(function (mon) {
+          if (!mon || !mon.alive) return;
+          var d2 = distXY(p.x, p.y, mon.x, mon.y);
+          if (d2 < lockD) { lockD = d2; lock = mon; }
+        });
       }
       p.lockTarget = lock;
       if (lock && p.age >= 0.08) {
@@ -2644,7 +2704,7 @@ function updateHeroCommon(h, dt) {
       }
       h.hp = h.maxHp; h.mp = h.maxMp; h.shield = 0;
       h.magicShield = 0; h.magicShieldUntil = 0; h.lastCombatAt = G.time;   // 任務三十六復活清魔盾/脫戰計時
-      h.stunUntil = 0; h.slowUntil = 0; h.healCutUntil = 0; h.blueBuffUntil = 0;
+      h.stunUntil = 0; h.slowUntil = 0; h.healCutUntil = 0; h.blueBuffUntil = 0; h.redBuffUntil = 0; clearDotEffects(h);
       h.fountainHealCutUntil = 0;   // 任務二十：復活清泉水禁療（技能等級/點數不重置）
       // 任務九：復活清 BUFF/標記/連段狀態，避免殘留
       h.rapidUntil = 0; h.overloadUntil = 0; h.rollShotUntil = 0;
@@ -2684,7 +2744,7 @@ function updateHeroCommon(h, dt) {
       addText(h.x, h.y, "💚 泉水回復中", "#4ade80");
   } else {
     if (!healCut) h.hp = Math.min(h.maxHp, h.hp + 1.6 * dt);
-    var buffRegen = G.time < h.blueBuffUntil ? 7 + h.maxMp * 0.012 : 0;
+    var buffRegen = G.time < h.blueBuffUntil ? Math.max(15, h.maxMp * 0.05) : 0;
     h.mp = Math.min(h.maxMp, h.mp + (3.4 + buffRegen) * dt);
   }
   if (h.isPlayer && trainOn("infMana")) h.mp = h.maxMp;
@@ -2698,6 +2758,7 @@ function updateHeroCommon(h, dt) {
     }
   }
   updatePoison(h);   // 任務二十六：中毒每 0.5s 結算（可能致死，下方流程以 alive 把關）
+  updateRedBurn(h);  // 任務五十三：紅 Buff 真傷灼燒每 0.5s 結算
   if (!h.alive) return;
   /* 任務三十六裝備每幀結算：惡魔灼燒（0.5s 跳）、炎魔光環（0.5s）、
      仙靈吊綴脫戰魔盾、長生脫戰 3.2%/戰鬥 0.8% 回復（受重傷/泉水禁療經 healHero） */

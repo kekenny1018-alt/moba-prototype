@@ -17,6 +17,7 @@ function updateMinion(m, dt) {
   if (!m.alive) return;
   m.atkCd -= dt; m.flash = Math.max(0, m.flash - dt);
   updatePoison(m);   // 任務二十六：中毒結算
+  updateRedBurn(m);  // 任務五十三：紅 Buff 真傷灼燒結算
   if (!m.alive) return;
   if (isStunned(m) || isSleeping(m)) { m.moving = false; return; }
   var pushSign = teamPushSign(m.team);   // 任務十四：沿 s 軸推向敵方
@@ -302,7 +303,9 @@ function updateAI(h, dt) {
         !G.minions.some(function (m) {
           return m.alive && m.team !== h.team && dist(m, h) <= 260;
         }) &&
-        !(G.monster && G.monster.alive && G.monster.aggro === h && dist(G.monster, h) <= 260)) {
+        !(G.monsters || []).some(function (jm) {
+          return jm && jm.alive && jm.aggro === h && dist(jm, h) <= 260;
+        })) {
       if (castRecall(h)) { h.moving = false; return; }
     }
   }
@@ -390,25 +393,48 @@ function updateAI(h, dt) {
         ai.stateLockUntil = G.time + 0.35;
       }
     } else if (ai.state === "jungle") {
-      var mon0 = G.monster;
+      var mon0 = ai.jungleTarget;
       if (!mon0 || !mon0.alive || hpRatio < 0.45 ||
           (foe.alive && dist(knownFoe, mon0) < 320 && hpRatio < 0.72) ||
           G.minions.some(function (m) { return m.alive && m.team === enemyTeam && myTower && dist(m, myTower) < 340; })) {
         ai.state = "push";
+        ai.jungleTarget = null;
         ai.stateLockUntil = G.time + 0.35;
       }
     } else if (G.time >= (ai.stateLockUntil || 0)) {
       ai.state = "push";
-      var mon = G.monster;
+      ai.jungleTarget = null;
       var waveSafe = !G.minions.some(function (m) {
         return m.alive && m.team === enemyTeam && myTower && dist(m, myTower) < 360;
       });
-      var playerAway = !foe.alive || dist(knownFoe, mon) > 420 ||
-        (foe.hp / foe.maxHp < hpRatio - 0.25);
-      if (mon && mon.alive && hpRatio > 0.62 && h.level >= 3 && waveSafe && playerAway &&
-          dist(h, mon) < 980 && G.time > 55 && Math.random() < 0.55) {
-        ai.state = "jungle";
-        ai.stateLockUntil = G.time + 0.5;
+      var noEnemyLaneWave = !G.minions.some(function (m) {
+        return m.alive && m.team === enemyTeam && dist(h, m) < 420;
+      });
+      if (waveSafe && noEnemyLaneWave && hpRatio > 0.56 && h.level >= 2 && (diff.kiteChance || 0.5) >= 0.25) {
+        var bestMon = null, bestMonScore = -1e9;
+        var isApHero = arch === "mage" || arch === "peach" || arch === "samus";
+        (G.monsters || []).forEach(function (cand) {
+          if (!cand || !cand.alive) return;
+          var dCand = dist(h, cand);
+          if (dCand > 960) return;
+          var ownSide = cand.side === h.team;
+          if (!ownSide && ((diff.kiteChance || 0) < 0.85 || hpRatio < 0.78)) return;
+          if (cand.campType !== "small" && (h.level < 3 || hpRatio < 0.65)) return;
+          var foeDistToCamp = foe.alive ? dist(knownFoe, cand) : 9999;
+          var playerAway = !foe.alive || foeDistToCamp > (ownSide ? 420 : 650) ||
+            (foe.hp / foe.maxHp < hpRatio - 0.25);
+          if (!playerAway) return;
+          var sc = (ownSide ? 180 : 0) - dCand * 0.25 +
+            (cand.campType === "blue" && isApHero ? 90 : 0) +
+            (cand.campType === "red" && !isApHero ? 90 : 0) +
+            (cand.campType === "small" && hpRatio < 0.75 ? 70 : 0);
+          if (sc > bestMonScore) { bestMonScore = sc; bestMon = cand; }
+        });
+        if (bestMon && Math.random() < 0.62) {
+          ai.state = "jungle";
+          ai.jungleTarget = bestMon;
+          ai.stateLockUntil = G.time + 0.5;
+        }
       }
     }
 
@@ -416,14 +442,15 @@ function updateAI(h, dt) {
     if (ai.state === "retreat" || ai.state === "heal") {
       ai.tx = myFountain.x; ai.ty = myFountain.y;
       if (distXY(h.x, h.y, myFountain.x, myFountain.y) <= FOUNTAIN_R) ai.state = "heal";
-    } else if (ai.state === "jungle" && G.monster && G.monster.alive) {
-      var mc = toLaneCoord(G.monster.x, G.monster.y);
-      var mp = lanePoint(mc.s + ownSign * (meleeLike ? 66 : 165), mc.d + 26);
+    } else if (ai.state === "jungle" && ai.jungleTarget && ai.jungleTarget.alive) {
+      var jt = ai.jungleTarget;
+      var mc = toLaneCoord(jt.x, jt.y);
+      var mp = lanePoint(mc.s + ownSign * (meleeLike ? 56 : 155), mc.d + (mc.d < 0 ? 22 : -22));
       ai.tx = mp.x; ai.ty = mp.y;
       if (h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
-          dist(h, G.monster) < (meleeLike ? 175 : 460)) {
-        if (tryAiCast("q", { angle: Math.atan2(G.monster.y - h.y, G.monster.x - h.x),
-                            x: G.monster.x, y: G.monster.y }) && arch === "samus")
+          dist(h, jt) < (meleeLike ? 175 : 460)) {
+        if (tryAiCast("q", { angle: Math.atan2(jt.y - h.y, jt.x - h.x),
+                            x: jt.x, y: jt.y }) && arch === "samus")
           ai.samusReleaseAt = G.time + (diff.samusCharge || 0.75);
       }
       if (arch === "tank" && hpRatio < 0.75 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
@@ -823,9 +850,9 @@ function updateAI(h, dt) {
     }
     var s = heroStats(h);
     var target = null;
-    if (ai.state === "jungle" && G.monster && G.monster.alive &&
-        dist(h, G.monster) - G.monster.r <= s.range + 24) {
-      target = G.monster;
+    if (ai.state === "jungle" && ai.jungleTarget && ai.jungleTarget.alive &&
+        dist(h, ai.jungleTarget) - ai.jungleTarget.r <= s.range + 24) {
+      target = ai.jungleTarget;
     } else if (ai.state === "push" || ai.state === "chase") {
       var bd = 1e9;
       G.minions.forEach(function (m) {
