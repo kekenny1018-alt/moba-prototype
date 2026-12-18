@@ -167,7 +167,7 @@ function foxFireTripleShot(h) {
   var dmg = (8 + 0.35 * s.ad) * (h.foxTripleRankMul || 1) * (crit ? s.critDmg : 1);   // 任務四十三火狐 Q 下修
   var target = h.foxTripleTarget;
   if (target && !target.alive) {
-    target = pickAttackTarget(h, h.foxTripleAngle);
+    target = pickAttackTarget(h, h.foxTripleAngle, h.foxTripleTargetMode);
     h.foxTripleTarget = target;
   }
   var fireAngle = target ? safeAngleTo(h, target, h.facing)
@@ -979,8 +979,10 @@ function killUnit(target, source, opts) {
     target.deaths++;
     var killerTeam = enemyOf(target.team);
     G.kills[killerTeam]++;
-    // 訓練場快速復活（約 1.5 秒），一般對戰維持原倒數
-    target.respawn = G.training ? 1.5 : 5 + target.level * 1.3;
+    // 訓練場快速復活（約 1.5 秒）；一般對戰隨等級與 3 分鐘後時間曲線拉長
+    var timeRamp = Math.max(0, (G.time - RESPAWN_TIME_RAMP_START) / 60) * RESPAWN_PER_MIN_AFTER;
+    target.respawn = G.training ? 1.5
+      : Math.min(RESPAWN_MAX, RESPAWN_BASE + target.level * RESPAWN_PER_LV + timeRamp);
     target.shield = 0;
     // 任務十：死亡清除森喜鋼蓄力/強化/霸體/前搖/發射器狀態（強化不跨死亡保留）
     // 任務十七：蓄力中死亡視同結束蓄力，寫入 Q 冷卻（不賦予強化普攻）
@@ -1277,11 +1279,14 @@ function updateMonster(mon, dt) {
 }
 
 /* ---------- 英雄戰鬥 ---------- */
-function pickAttackTarget(h, aimAngle) {
+function pickAttackTarget(h, aimAngle, targetMode) {
+  var mode = (targetMode === "minion" || targetMode === "tower") ? targetMode : "auto";
   var range = heroStats(h).range;
   var candidates = [];
   G.minions.forEach(function (m) { if (m.alive && m.team !== h.team) candidates.push(m); });
-  G.heroes.forEach(function (o) { if (o.alive && o.team !== h.team && !isKongFlying(o) && !sheikIsStealthed(o)) candidates.push(o); });   // 飛行/隱匿不吃普攻鎖定
+  if (mode !== "minion") {
+    G.heroes.forEach(function (o) { if (o.alive && o.team !== h.team && !isKongFlying(o) && !sheikIsStealthed(o)) candidates.push(o); });   // 飛行/隱匿不吃普攻鎖定；補兵鍵不鎖英雄
+  }
   (G.monsters || []).forEach(function (mon) { if (mon && mon.alive) candidates.push(mon); });
   G.structures.forEach(function (s) {
     if (s.alive && s.team !== h.team && !structureInvulnerable(s)) candidates.push(s);
@@ -1290,21 +1295,25 @@ function pickAttackTarget(h, aimAngle) {
   candidates.forEach(function (c) {
     var d = dist(h, c) - c.r;
     // 任務二十一建築判定：對 tower/nexus 用 range + st.r（即 d<=range），
-    // 不加英雄半徑、不用 +26 寬容（根因：舊判定中心距=range+26+st.r，
-    // 遊俠 271 / 開 R 306 / 法師 281 皆 > 舊塔射程 262，可塔外點塔；
-    // 新判定 245 / 280 / 255 皆 < 310-15；任務三十 st.r 塔 40->30 後
-    // 最大點塔中心距再縮 10：遊俠 235 / 開 R 270 / 法師 245）。單位維持 +26。
+    // 不加英雄半徑、不用 +26 寬容；單位維持 +26。
     var isStruct = c.kind === "tower" || c.kind === "nexus";
     if (d > range + (isStruct ? 0 : 26)) return;
     var ang = safeAngleTo(h, c, (aimAngle !== null && aimAngle !== undefined) ? aimAngle : h.facing);   // 任務二十九：重疊沿瞄準/facing
     var score;
-    if (aimAngle !== null && aimAngle !== undefined) {
+    if (mode === "auto" && aimAngle !== null && aimAngle !== undefined) {
       var ad = Math.abs(angDiff(ang, aimAngle));
       if (ad > 1.15) return;
       score = ad * 320 + d * 0.55 - (c.kind === "hero" ? 60 : 0);
     } else {
       score = d - (c.kind === "hero" ? 70 : 0) - (c.hp < basicDamageOf(h) ? 45 : 0) +
         (c.kind === "monster" ? 90 : 0);
+      if (mode === "minion") {
+        if (c.kind === "minion") score -= 10000;
+        else if (c.kind === "monster") score -= 5000;
+        else if (isStruct) score += 5000;
+      } else if (mode === "tower") {
+        if (isStruct) score -= 10000;
+      }
     }
     if (score < bestScore) { bestScore = score; best = c; }
   });
@@ -1355,7 +1364,7 @@ function knockbackUnit(h, u, distPx, angle) {
   u.x = nx; u.y = ny;
   if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); }   // 擊退中斷回城/碧姬吟唱/薩姆斯雷射
 }
-function basicAttack(h, aimAngle) {
+function basicAttack(h, aimAngle, targetMode) {
   if (!h.alive || G.mode !== "playing" || isStunned(h) || isSleeping(h) || h.peachChannelR || h.samusBeam) return false;
   if (G.time < (h.nirvanaUntil || 0)) return false;   // 任務三十六涅槃吟唱不可普攻
   if (h.kongChargingQ || kongLocked(h) || h.samusChargingQ) return false;   // 蓄力/雷射中不可普攻   // 蓄力中可慢移但不可普攻；前搖/發射器亦不可（放開 Q 後才強化下次普攻）
@@ -1397,9 +1406,11 @@ function basicAttack(h, aimAngle) {
 
   if (isMeleeLike(h)) {
     // 近戰揮砍（劍士/守護者）：打前方扇形，可同時打到野怪
-    var target = pickAttackTarget(h, aimAngle);
-    var a = (aimAngle !== null && aimAngle !== undefined) ? aimAngle
-      : (target ? safeAngleTo(h, target, h.facing) : h.facing);
+    var target = pickAttackTarget(h, aimAngle, targetMode);
+    var a = (targetMode && targetMode !== "auto" && target)
+      ? safeAngleTo(h, target, h.facing)
+      : ((aimAngle !== null && aimAngle !== undefined) ? aimAngle
+        : (target ? safeAngleTo(h, target, h.facing) : h.facing));
     h.facing = a; h.atkAnimAngle = a;
     var reach = s.range + 26, hitAny = false;
     var nearestHitUnit = null, nearestHitDist = 1e9;   // 任務十三滿蓄附加只套最近的非建築命中目標
@@ -1466,10 +1477,11 @@ function basicAttack(h, aimAngle) {
   // 任務三十二火狐 Q 武裝後下次普攻啟動三連：第一發立即射出，
   // 其餘 2 發由 updateHeroCommon 每 0.11 秒補射（0.22 秒內共 3 發）
   if (h.archetype === "fox" && (h.foxTripleShots || 0) > 0 && !h.foxTripleActive) {
-    var foxTarget = pickAttackTarget(h, aimAngle);
+    var foxTarget = pickAttackTarget(h, aimAngle, targetMode);
     h.foxTripleActive = true;
     h.foxTripleTimer = 0.11;
     h.foxTripleTarget = foxTarget;
+    h.foxTripleTargetMode = targetMode || "auto";
     h.foxTripleAngle = foxTarget ? safeAngleTo(h, foxTarget, h.facing)
       : ((aimAngle !== null && aimAngle !== undefined) ? aimAngle : h.facing);
     h.facing = h.foxTripleAngle; h.atkAnimAngle = h.facing;
@@ -1478,7 +1490,7 @@ function basicAttack(h, aimAngle) {
   }
 
   // 遠程普攻（遊俠箭矢 / 法師法術彈 / 碧姬粉紅法術彈 / 火狐橘青雷射）
-  var target2 = pickAttackTarget(h, aimAngle);
+  var target2 = pickAttackTarget(h, aimAngle, targetMode);
   var projColor = h.archetype === "mage" ? "#c4b5fd"
     : (h.archetype === "peach" ? "#f472b6"
     : (h.archetype === "samus" ? "#38bdf8"
@@ -1513,43 +1525,105 @@ function basicAttack(h, aimAngle) {
   if (h.isPlayer) beep(h.archetype === "mage" ? 980 : (h.archetype === "peach" ? 1040 : (h.archetype === "samus" ? 1120 : (h.archetype === "fox" ? 1240 : 880))), 0.07, "triangle", 0.025, 620);
   return true;
 }
-function smartAim(h) {
-  // 觸控時自動瞄準：優先敵方英雄，否則最近敵人，再否則面向
-  var foe = G.heroes.filter(function (o) { return o.alive && o.team !== h.team && !sheikIsStealthed(o); })[0];   // 任務三十四：自動瞄準不鎖隱匿
-  if (foe && dist(h, foe) < 540)
-    return { angle: Math.atan2(foe.y - h.y, foe.x - h.x), x: foe.x, y: foe.y };
-  var m = nearestEnemyUnit(h, 460, false);
-  if (m) return { angle: Math.atan2(m.y - h.y, m.x - h.x), x: m.x, y: m.y };
-  var nearMon = null, nearMonD = 520;
-  (G.monsters || []).forEach(function (mon) {
-    if (!mon || !mon.alive) return;
-    var dm = dist(h, mon);
-    if (dm < nearMonD) { nearMonD = dm; nearMon = mon; }
-  });
-  if (nearMon) return { angle: Math.atan2(nearMon.y - h.y, nearMon.x - h.x), x: nearMon.x, y: nearMon.y };
-  return { angle: h.facing, x: h.x + Math.cos(h.facing) * 300, y: h.y + Math.sin(h.facing) * 300 };
-}
-/* 任務十三森喜鋼 E 輕點自動瞄準；任務二十四 E 長 205->136 後搜尋 280 -> 200px：
-   200px 內最近敵方英雄，其次最近敵人（小兵/野怪），無目標朝 facing；
-   拖曳瞄準則同 line 方向邏輯（aimFromDrag 角度）。 */
-function kongEAim(h) {
-  var foe = null, bd = 200;
+/* 任務六十二：智慧輕點自動瞄準（統一索敵優先級：敵方英雄 > 小兵 > 野怪 > 移動方向/朝向；
+   線性彈體/延遲落點技附帶短距離速度預判；範圍落點技直接居中；純逃生位移優先朝移動方向） */
+function smartSkillAim(h, key, moveInfo) {
+  if (!h) return { angle: 0, x: 0, y: 0 };
+  var def = skillDef(h, key);
+  var archId = h.archetype;
+  var fallbackAng = (moveInfo && moveInfo.moving && typeof moveInfo.angle === "number")
+    ? moveInfo.angle : h.facing;
+
+  // 純脫逃位移（遊俠 E、法師 E、薩姆斯 W）：有移動方向時優先朝移動方向翻滾/瞬移
+  var escapeDash = (key === "e" && (archId === "ranged" || archId === "mage")) ||
+                   (key === "w" && archId === "samus");
+  if (escapeDash && moveInfo && moveInfo.moving) {
+    var er = (def && def.aimLength) || 175;
+    return {
+      angle: moveInfo.angle,
+      x: clamp(h.x + Math.cos(moveInfo.angle) * er, 46, WORLD.w - 46),
+      y: clamp(h.y + Math.sin(moveInfo.angle) * er, 60, WORLD.h - 60)
+    };
+  }
+
+  var maxRange = 460;
+  if (def) {
+    if (def.castRange) maxRange = def.castRange;
+    else if (def.aimLength) maxRange = def.aimLength + 36;
+    else if (def.aimRadius) maxRange = def.aimRadius + 40;
+  }
+  if (archId === "kong" && key === "e") maxRange = 200;
+
+  var target = null, bestD = maxRange;
   G.heroes.forEach(function (o) {
-    if (!o.alive || o.team === h.team || sheikIsStealthed(o)) return;
+    if (!o.alive || o.team === h.team || sheikIsStealthed(o) || isKongFlying(o)) return;
     var d = dist(h, o);
-    if (d <= bd) { bd = d; foe = o; }
+    if (d <= bestD) { bestD = d; target = o; }
   });
-  if (!foe) {
-    bd = 200;
+  if (!target && archId !== "kong") {
+    bestD = maxRange;
+    G.minions.forEach(function (m) {
+      if (!m.alive || m.team === h.team) return;
+      var d = dist(h, m);
+      if (d <= bestD) { bestD = d; target = m; }
+    });
+    if (!target) {
+      bestD = maxRange;
+      (G.monsters || []).forEach(function (mon) {
+        if (!mon || !mon.alive) return;
+        var d = dist(h, mon);
+        if (d <= bestD) { bestD = d; target = mon; }
+      });
+    }
+  } else if (!target && archId === "kong" && key === "e") {
+    bestD = maxRange;
     enemyUnitsOf(h.team).forEach(function (u) {
       if (u.kind === "hero") return;
       var d = dist(h, u);
-      if (d <= bd) { bd = d; foe = u; }
+      if (d <= bestD) { bestD = d; target = u; }
     });
   }
-  if (foe) return { angle: Math.atan2(foe.y - h.y, foe.x - h.x), x: foe.x, y: foe.y };
-  return { angle: h.facing, x: h.x + Math.cos(h.facing) * 136, y: h.y + Math.sin(h.facing) * 136 };
+
+  if (!target) {
+    var defReach = (def && (def.aimLength || def.castRange || def.aimRadius)) || 300;
+    return {
+      angle: fallbackAng,
+      x: clamp(h.x + Math.cos(fallbackAng) * defReach, 46, WORLD.w - 46),
+      y: clamp(h.y + Math.sin(fallbackAng) * defReach, 60, WORLD.h - 60)
+    };
+  }
+
+  var tx = target.x, ty = target.y;
+  // 對移動中的敵方英雄做短距離預判（阻尼 0.72 並限制最大提前量防反轉誤射）
+  if (target.kind === "hero") {
+    var vx = target._velX || 0, vy = target._velY || 0;
+    if (vx * vx + vy * vy > 400) {
+      var projSpeedMap = {
+        "ranged:w": 660, "melee:q": 640, "mage:q": 620, "assassin:q": 740,
+        "peach:q": 680, "samus:q": 720, "samus:e": 520, "sheik:q": 880
+      };
+      var delayMap = { "mage:r": 0.35, "fox:r": 0.25, "kong:r": 0.30 };
+      var skTag = archId + ":" + key;
+      var leadT = 0;
+      if (projSpeedMap[skTag]) leadT = (dist(h, target) / projSpeedMap[skTag]) * 0.72;
+      else if (delayMap[skTag]) leadT = delayMap[skTag] * 0.72;
+      if (leadT > 0) {
+        leadT = Math.min(0.45, leadT);
+        var ox = vx * leadT, oy = vy * leadT;
+        var maxOff = (skTag === "kong:r") ? 85 : 72;
+        var oLen = Math.sqrt(ox * ox + oy * oy);
+        if (oLen > maxOff) { ox = ox / oLen * maxOff; oy = oy / oLen * maxOff; }
+        tx = clamp(tx + ox, 46, WORLD.w - 46);
+        ty = clamp(ty + oy, 60, WORLD.h - 60);
+      }
+    }
+  }
+  var dx = tx - h.x, dy = ty - h.y;
+  var ang = (dx * dx + dy * dy > 1) ? Math.atan2(dy, dx) : h.facing;
+  return { angle: ang, x: tx, y: ty };
 }
+function smartAim(h) { return smartSkillAim(h, "q"); }
+function kongEAim(h) { return smartSkillAim(h, "e"); }
 /* 任務十森喜鋼 Q「重拳蓄力」按住/放開；任務十一霸體僅蓄力中＋減傷 35%；
    任務十二蓄力可慢移（heroStats 移速 x0.30）、蓄滿一次性音效/金色粒子回饋（kongFullNotified）。
    任務十三倍率曲線（任務四十三滿蓄 3.51->2.55）mul=1.25+maxAdd*pow(ratio,1.45)，
@@ -1618,15 +1692,7 @@ function kongReleaseCharge(h) {
    命中英雄觸發被動、滿蓄命中 shake 5（尊重 reducedMotion）。
    暈眩/睡眠/死亡走 interruptSamusCharge/死亡清理：取消不發射、寫冷卻不卡。 */
 function samusQAim(h) {
-  // 輕點自動瞄準：440 內最近敵方英雄（任務三十同步 Q 距離），無目標朝 facing
-  var foe = null, bd = 440;
-  G.heroes.forEach(function (o) {
-    if (!o.alive || o.team === h.team || sheikIsStealthed(o)) return;   // 任務三十四：輕點不鎖隱匿
-    var d = dist(h, o);
-    if (d <= bd) { bd = d; foe = o; }
-  });
-  if (foe) return { angle: safeAngleTo(h, foe, h.facing), x: foe.x, y: foe.y };   // 任務二十九：重疊沿 facing
-  return { angle: h.facing, x: h.x + Math.cos(h.facing) * 440, y: h.y + Math.sin(h.facing) * 440 };
+  return smartSkillAim(h, "q");
 }
 function samusStartCooldown(h) {
   var def = skillDef(h, "q"), s = heroStats(h);
@@ -2688,7 +2754,7 @@ function updateHeroCommon(h, dt) {
     h.passiveGoldTimer = (h.passiveGoldTimer || 0) + dt;
     while (h.passiveGoldTimer >= 1 - 1e-9) {
       h.passiveGoldTimer = Math.max(0, h.passiveGoldTimer - 1);
-      var goldRate = 7.5 * ((h.isPlayer || (G && G.online)) ? 1 : G.diff.goldMul);
+      var goldRate = PASSIVE_GOLD_PER_SEC * ((h.isPlayer || (G && G.online)) ? 1 : G.diff.goldMul);
       var goldAcc = (h.passiveGoldCarry || 0) + goldRate;
       var goldGrant = Math.floor(goldAcc + 1e-9);
       h.passiveGoldCarry = Math.round((goldAcc - goldGrant) * 1000) / 1000;
@@ -3327,6 +3393,13 @@ function updateHeroCommon(h, dt) {
   });
   h.x = clamp(h.x, 46, WORLD.w - 46);   // 建築推擠後再夾回世界邊界
   h.y = clamp(h.y, 60, WORLD.h - 60);
+  if (dt > 0.001) {
+    var rawVx = (h.x - (h._vPrevX != null ? h._vPrevX : h.x)) / dt;
+    var rawVy = (h.y - (h._vPrevY != null ? h._vPrevY : h.y)) / dt;
+    if (Math.abs(rawVx) > 650 || Math.abs(rawVy) > 650) { rawVx = 0; rawVy = 0; }
+    h._velX = rawVx; h._velY = rawVy;
+    h._vPrevX = h.x; h._vPrevY = h.y;
+  }
 }
 function separateUnits() {
   /* 任務二十九移除英雄推擠：英雄-小兵、英雄-英雄（含野怪）完全不推擠，

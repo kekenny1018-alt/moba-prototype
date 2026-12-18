@@ -118,11 +118,25 @@ var BUFF_DURATION = 50;          // 任務五十三：藍／紅 Buff 持續 50 �
 var JUNGLE_LEASH_RANGE = 285;    // 任務五十三：野怪拉脫半徑（超過即高速回巢回滿血）
 var JUNGLE_LEASH_HEAL_RATE = 0.22; // 任務六十一：野怪拉脫回巢每秒回血比例調回 22%/s（0.15 -> 0.22）
 var BLUE_BUFF_RESPAWN = BUFF_RESPAWN;
-var TOWER_HP_OUTER = 4000, TOWER_HP_INNER = 4500, NEXUS_HP = 5200;
+var TOWER_HP_OUTER = 4000, TOWER_HP_INNER = 3000, NEXUS_HP = 3600;
 var TOWER_BASE_DMG = 142, TOWER_DMG_PER_MIN = 9.5;   // 任務四十八：防禦塔基礎傷害上修約 +35%（105->142，每分鐘成長 7->9.5）
 var TOWER_HERO_HIT_CAP = TOWER_HP_OUTER / 8;   // 任務四十七/五十九：英雄對防禦塔/主堡單次總傷害上限為外塔血量 1/8（目前 4000/8 = 500；無兵線時同步 x0.10 = 50）
 var TOWER_MINION_DMG_MUL = 0.56;   // 任務五十九：防禦塔對小兵傷害倍率（原寫死 1.3 -> 0.56，配合 3 兵波讓近戰兵多扛 2–3 下）
-var TOWER_NO_MINION_MUL = 0.10;    // 任務五十九：無己方小兵時英雄打塔減傷與單次上限倍率（原 0.25 -> 0.10，為有兵時 1/10）
+var TOWER_NO_MINION_MUL = 0.10;    // 任務五十九/六十二：無己方小兵時英雄打塔減傷與單次上限倍率維持 0.10（為有兵時 1/10）
+var PASSIVE_GOLD_PER_SEC = 9.0;    // 任務六十二：被動金錢 7.5 -> 9.0/s（每秒整數發放 9 金）
+var MINION_RAMP_START = 180;       // 任務六十二：小兵於 3 分鐘（180s）起每分鐘強化
+var MINION_RAMP_HP_PER_MIN = 0.14; // 3 分鐘後每分鐘 +14% 血量（上限 2.4x）
+var MINION_RAMP_AD_PER_MIN = 0.16; // 3 分鐘後每分鐘 +16% 攻擊（上限 2.5x）
+var MINION_RAMP_STRUCT_PER_MIN = 0.20; // 3 分鐘後每分鐘對建築增傷 +20%（上限 2.4x）
+var MINION_HP_SCALE_CAP = 2.4;
+var MINION_AD_SCALE_CAP = 2.5;
+var MINION_STRUCT_MUL_CAP = 2.4;
+var FINALE_TIME = 300;             // 任務六十二：5 分鐘進入決戰時刻加速出兵（21s -> 15s）
+var RESPAWN_BASE = 5;
+var RESPAWN_PER_LV = 1.4;
+var RESPAWN_TIME_RAMP_START = 180; // 3 分鐘後隨對局時間額外拉長復活時間
+var RESPAWN_PER_MIN_AFTER = 1.8;
+var RESPAWN_MAX = 42;
 var ITEM_SELL_RATIO = 0.7;   // 任務五十一：裝備出售退還購買價比例（70%）
 var PARTICLE_CAP_DESKTOP = 120, PARTICLE_CAP_PHONE = 75;
 var LOCKSTEP_HZ = 30;                 // 任務五十八：幀同步邏輯頻率（實測不順可集中切回 20）

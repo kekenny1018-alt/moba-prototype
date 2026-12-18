@@ -57,7 +57,8 @@ function updateMinion(m, dt) {
         (G.time < (m.atkSpdDownUntil || 0) ? 1 / 0.80 : 1) *
         ((target.kind === "hero" && hasItem(target, "paladin_shield") &&
           dist(m, target) <= 180) ? 1 / 0.84 : 1);
-      var structMul = (G.time > 360) ? 1.8 : 1;   // 6 分鐘後決戰時刻
+      var rampMin = Math.max(0, (G.time - MINION_RAMP_START) / 60);
+      var structMul = Math.min(MINION_STRUCT_MUL_CAP, 1 + rampMin * MINION_RAMP_STRUCT_PER_MIN);   // 任務六十二：3 分鐘起對建築逐分增傷
       if (m.type === "caster") {
         var cDmg = m.ad * ((target.kind === "tower" || target.kind === "nexus") ? structMul : 1);
         G.projectiles.push({ kind: "caster", team: m.team, source: m, target: target,

@@ -427,21 +427,38 @@ function drawStructure(s, now) {
     });
     return;
   }
-  // 敵方建築射程警告 + 鎖定線 + 疊層提示（任務二十一：塔圈 310 / 主堡圈 295，讀 structureRange）
+  // 任務二十一/六十二：防禦塔與主堡攻擊範圍常態顯示（平時低透明度虛線，進入範圍琥珀警戒、被鎖定高亮紅框＋鎖定線）
   var sRange = structureRange(s);
-  if (G.player && s.team !== G.player.team && G.player.alive && dist(s, G.player) < sRange + 38) {
-    var danger = s.currentTarget === G.player;
-    ctx.fillStyle = danger ? "rgba(255,60,80,.16)" : "rgba(255,120,120,.07)";
+  var isEnemyStruct = !!(G.player && s.team !== G.player.team);
+  var playerAlive = !!(G.player && G.player.alive);
+  var playerNear = isEnemyStruct && playerAlive && dist(s, G.player) <= sRange + 16;
+  var danger = isEnemyStruct && playerAlive && s.currentTarget === G.player;
+  if (danger) {
+    ctx.fillStyle = "rgba(255,60,80,.16)";
     ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = danger ? "rgba(255,60,80,.85)" : "rgba(255,150,150,.45)";
-    ctx.lineWidth = danger ? 3.5 : 2;
+    ctx.strokeStyle = "rgba(255,60,80,.90)";
+    ctx.lineWidth = 3.5;
     ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.stroke();
-    if (danger) {
-      ctx.strokeStyle = "rgba(255,70,94,.85)"; ctx.lineWidth = 3;
-      ctx.setLineDash([10, 8]); ctx.lineDashOffset = -now / 25;
-      ctx.beginPath(); ctx.moveTo(s.x, s.y - 52); ctx.lineTo(G.player.x, G.player.y - 14); ctx.stroke();
-      ctx.setLineDash([]);
-    }
+    ctx.strokeStyle = "rgba(255,70,94,.85)"; ctx.lineWidth = 3;
+    ctx.setLineDash([10, 8]); ctx.lineDashOffset = -now / 25;
+    ctx.beginPath(); ctx.moveTo(s.x, s.y - 52); ctx.lineTo(G.player.x, G.player.y - 14); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "rgba(255,80,96,.92)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(G.player.x, G.player.y - 4, G.player.r + 9 + Math.sin(now / 90) * 2.5, 0, Math.PI * 2); ctx.stroke();
+  } else if (playerNear) {
+    ctx.fillStyle = "rgba(251,146,60,.08)";
+    ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(251,146,60,.70)";
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  } else {
+    ctx.strokeStyle = s.team === "blue" ? "rgba(56,189,248,.24)" : "rgba(251,113,133,.26)";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
   }
   if (s.stackCount >= 1 && s.stackTarget && s.stackTarget.alive &&
       s.stackTarget.kind === "hero") {

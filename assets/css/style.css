@@ -410,6 +410,17 @@
   #btnAtk { width: 108px; height: 108px; right: 0; bottom: 0; background: radial-gradient(circle at 35% 30%, #ffb35c, #e86a17 68%, #b34a08); }
   #btnAtk .icon { font-size: 44px; }
   #btnAtk.held { filter: brightness(1.45); box-shadow: 0 0 0 5px rgba(255,217,122,.85), 0 5px 16px rgba(0,0,0,.5); transform: scale(.96); }
+  .atk-sub-btn {
+    width: 44px; height: 44px; border-width: 2px;
+    background: radial-gradient(circle at 35% 30%, #475569, #1e293b 70%, #0f172a);
+    border-color: rgba(148,163,184,.72);
+    flex-direction: column; gap: 1px;
+  }
+  .atk-sub-btn .icon { font-size: 17px; line-height: 1; }
+  .atk-sub-lbl { font-size: 9.5px; font-weight: 900; color: #e2e8f0; line-height: 1; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.9); }
+  #btnAtkMinion { right: 98px; bottom: 86px; }
+  #btnAtkTower { right: 2px; bottom: 114px; }
+  .atk-sub-btn.held { filter: brightness(1.4); box-shadow: 0 0 0 3.5px rgba(255,217,122,.9), 0 4px 12px rgba(0,0,0,.55); transform: scale(.95); }
   .skillBtn.aiming { box-shadow: 0 0 0 5px rgba(125,211,252,.95), 0 5px 16px rgba(0,0,0,.5); filter: brightness(1.3); }
   .skillBtn.aimCancel { box-shadow: 0 0 0 5px rgba(255,90,110,.95), 0 5px 16px rgba(0,0,0,.5); filter: grayscale(.5) brightness(.85); }
   #btnQ { width: 80px; height: 80px; right: 116px; bottom: 2px; background: radial-gradient(circle at 35% 30%, #6fd3ff, #1d7fd1 68%, #0f5496); }
@@ -689,12 +700,27 @@
   .aov-rchip.owned { color: #bbf7d0; border-color: rgba(74,222,128,.85); background: rgba(74,222,128,.16); }
   .aov-rchip:active { filter: brightness(1.25); }
   #shopMsg { min-height: 18px; color: #ff9dab; font-weight: 800; font-size: 12px; margin-top: 4px; flex: 0 0 auto; }
-  .aov-detail-foot { flex: 0 0 auto; padding-top: 6px; }
+  .aov-detail-foot { flex: 0 0 auto; padding-top: 6px; display: flex; gap: 6px; align-items: stretch; }
   .aov-action-btn {
-    width: 100%; min-height: 40px; border-radius: 10px; cursor: pointer;
+    flex: 1 1 auto; min-width: 0; min-height: 40px; border-radius: 10px; cursor: pointer;
     font-family: inherit; font-size: 14.5px; font-weight: 900; letter-spacing: .04em;
     background: linear-gradient(180deg, #dfb052, #9b6a16); border: 1.5px solid #fde68a; color: #fffdf5;
     box-shadow: 0 4px 14px rgba(180,120,20,.4); touch-action: manipulation;
+  }
+  .aov-preorder-btn {
+    flex: 0 0 auto; min-height: 40px; padding: 0 10px; border-radius: 10px; cursor: pointer;
+    font-family: inherit; font-size: 12.5px; font-weight: 900; white-space: nowrap;
+    background: rgba(30,58,95,.85); border: 1.5px solid rgba(96,175,245,.65); color: #dbeafe;
+    touch-action: manipulation;
+  }
+  .aov-preorder-btn.active {
+    background: rgba(120,53,15,.85); border-color: #fbbf24; color: #fde68a;
+  }
+  .aov-preorder-btn:active { filter: brightness(1.2); }
+  .aov-pre-tag {
+    position: absolute; top: -4px; right: -4px; padding: 1px 4px; border-radius: 6px;
+    background: #f59e0b; color: #1c1000; font-size: 9px; font-weight: 900;
+    border: 1px solid #fef3c7; pointer-events: none;
   }
   .aov-action-btn:disabled { opacity: .48; filter: grayscale(.55); cursor: not-allowed; box-shadow: none; }
   .aov-action-btn.sell {
@@ -910,6 +936,11 @@
   :where(html.layout-phone) .skill-up-hex[data-up="r"] { right: 16px; bottom: 186px; }
   :where(html.layout-phone) #btnAtk { width: 79px; height: 79px; right: 8px; bottom: 8px; }
   :where(html.layout-phone) #btnAtk .icon { font-size: 31px; }
+  :where(html.layout-phone) .atk-sub-btn { width: 36px; height: 36px; border-width: 1.5px; }
+  :where(html.layout-phone) .atk-sub-btn .icon { font-size: 14px; }
+  :where(html.layout-phone) .atk-sub-lbl { font-size: 8px; }
+  :where(html.layout-phone) #btnAtkMinion { right: 89px; bottom: 6px; }
+  :where(html.layout-phone) #btnAtkTower { right: 2px; bottom: 89px; }
   :where(html.layout-phone) #btnQ { width: 54px; height: 54px; right: 127px; bottom: 5px; }
   :where(html.layout-phone) #btnW { width: 54px; height: 54px; right: 118px; bottom: 68px; }
   :where(html.layout-phone) #btnE { width: 54px; height: 54px; right: 75px; bottom: 114px; }
@@ -1029,6 +1060,11 @@
   :where(html.layout-tablet) .skillBtn.skill-locked .sk-tag { bottom: 12px; }
   :where(html.layout-tablet) #btnAtk { width: 118px; height: 118px; right: 4px; bottom: 4px; }
   :where(html.layout-tablet) #btnAtk .icon { font-size: 52px; }
+  :where(html.layout-tablet) .atk-sub-btn { width: 50px; height: 50px; }
+  :where(html.layout-tablet) .atk-sub-btn .icon { font-size: 19px; }
+  :where(html.layout-tablet) .atk-sub-lbl { font-size: 10px; }
+  :where(html.layout-tablet) #btnAtkMinion { right: 128px; bottom: 8px; }
+  :where(html.layout-tablet) #btnAtkTower { right: 2px; bottom: 127px; }
   :where(html.layout-tablet) #btnQ { width: 78px; height: 78px; right: 183px; bottom: 2px; }
   :where(html.layout-tablet) #btnW { width: 78px; height: 78px; right: 160px; bottom: 97px; }
   :where(html.layout-tablet) #btnE { width: 78px; height: 78px; right: 97px; bottom: 160px; }

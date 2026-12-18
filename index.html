@@ -28,7 +28,7 @@
     String(mode === "phone" ? Math.max(0.85, Math.min(1, vh / 390)) : 1));
 })();
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=61" />
+<link rel="stylesheet" href="assets/css/style.css?v=62" />
 </head>
 <body>
 <div id="stage">
@@ -57,7 +57,7 @@
 <!-- 任務五十七：記分板下方雙方復活倒數列 -->
 <div id="respawnBar" class="hidden" aria-live="polite" aria-label="雙方復活倒數"></div>
 <!-- 任務四十四：頂欄旁極小淡字版本標記（不佔點擊），真機截圖確認非舊快取 -->
-<span id="versionTag" aria-hidden="true">v61</span>
+<span id="versionTag" aria-hidden="true">v62</span>
 <!-- 任務五十五：線上 1v1 連線狀態 / Ping 指示 -->
 <div id="netHudBadge" class="hidden" aria-live="polite"></div>
 <!-- 任務二十五：三鍵上方狀態圖示列（pointer-events none） -->
@@ -108,6 +108,12 @@
   <button class="skillBtn" id="btnAtk" aria-label="普通攻擊（按住持續攻擊）">
     <span class="key">普攻</span><span class="icon" id="atkIcon">⚔️</span>
   </button>
+  <button class="skillBtn atk-sub-btn" id="btnAtkMinion" aria-label="補兵（優先攻擊敵方小兵與野怪）">
+    <span class="icon">🗡️</span><span class="atk-sub-lbl">補兵</span>
+  </button>
+  <button class="skillBtn atk-sub-btn" id="btnAtkTower" aria-label="推塔（優先攻擊敵方防禦塔與主堡）">
+    <span class="icon">🗼</span><span class="atk-sub-lbl">推塔</span>
+  </button>
   <!-- 任務二十二：傳說式外弧金色菱形 + 升級鈕（與技能鈕同層獨立定位、
        非技能子節點；僅 playing 且 canLevelSkill 時顯示，點完隱藏） -->
   <button type="button" class="skill-up-hex hidden" data-up="q" aria-label="升級 Q"><span class="up-plus">+</span></button>
@@ -142,7 +148,7 @@
       <div class="home-grid">
         <div class="home-left">
           <div class="home-brand">
-            <div class="home-badge">1v1 戰術推塔 · v61</div>
+            <div class="home-badge">1v1 戰術推塔 · v62</div>
             <h1><span class="blue">蒼藍</span> <span class="vs-gold">VS</span> <span class="red">緋紅</span></h1>
             <p class="home-sub">斜向單線對決：拆掉敵方兩座防禦塔並摧毀主堡獲勝。支援 10 位英雄、紅藍 Buff 野區、傳說風格商店與線上 30Hz 幀同步對戰。</p>
           </div>
@@ -403,6 +409,7 @@
         <div id="shopMsg"></div>
         <div class="aov-detail-foot">
           <button type="button" class="aov-action-btn" id="shopActionBtn">購買</button>
+          <button type="button" class="aov-preorder-btn hidden" id="shopPreOrderBtn">📌 預購</button>
         </div>
       </div>
     </div>
@@ -498,14 +505,14 @@
 </div>
 
 </div><!-- /#stage -->
-<script src="assets/js/config.js?v=61"></script>
-<script src="assets/js/data.js?v=61"></script>
-<script src="assets/js/state.js?v=61"></script>
-<script src="assets/js/combat.js?v=61"></script>
-<script src="assets/js/ai.js?v=61"></script>
-<script src="assets/js/render.js?v=61"></script>
+<script src="assets/js/config.js?v=62"></script>
+<script src="assets/js/data.js?v=62"></script>
+<script src="assets/js/state.js?v=62"></script>
+<script src="assets/js/combat.js?v=62"></script>
+<script src="assets/js/ai.js?v=62"></script>
+<script src="assets/js/render.js?v=62"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="assets/js/net.js?v=61"></script>
-<script src="assets/js/ui.js?v=61"></script>
+<script src="assets/js/net.js?v=62"></script>
+<script src="assets/js/ui.js?v=62"></script>
 </body>
 </html>

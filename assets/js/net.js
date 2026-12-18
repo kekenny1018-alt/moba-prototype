@@ -56,7 +56,7 @@ var NET = window.NET = {
   function q3(v) { return Math.round((Number(v) || 0) * 1000) / 1000; }
 
   function makeEmptyFrame() {
-    return { mx: 0, my: 0, f: null, ak: 0, aa: null, ev: null };
+    return { mx: 0, my: 0, f: null, ak: 0, aa: null, am: 0, ev: null };
   }
 
   function sanitizeEvent(ev) {
@@ -276,18 +276,19 @@ var NET = window.NET = {
     return true;
   };
 
-  NET.commitLocalTurn = function (targetTick, moveX, moveY, facing, atkHeld, atkAngle) {
+  NET.commitLocalTurn = function (targetTick, moveX, moveY, facing, atkHeld, atkAngle, atkMode) {
     if (!NET.isOnline() || !NET.connected || NET.status !== "ingame") return false;
     var k = Math.floor(targetTick);
     var rmx = q2(clamp(Number(moveX) || 0, -1, 1));
     var rmy = q2(clamp(Number(moveY) || 0, -1, 1));
     var rf = (typeof facing === "number" && isFinite(facing)) ? q3(facing) : null;
     var ak = atkHeld ? 1 : 0;
+    var am = (ak && (atkMode === 1 || atkMode === 2)) ? atkMode : 0;
     var aa = (ak && typeof atkAngle === "number" && isFinite(atkAngle)) ? q3(atkAngle) : null;
     var evList = NET.pendingEvents.length ? NET.pendingEvents.slice() : null;
     NET.pendingEvents.length = 0;
 
-    var frame = { mx: rmx, my: rmy, f: rf, ak: ak, aa: aa, ev: evList };
+    var frame = { mx: rmx, my: rmy, f: rf, ak: ak, aa: aa, am: am, ev: evList };
     if (!NET.turnBuf[k]) NET.turnBuf[k] = {};
     NET.turnBuf[k][NET.localTeam] = frame;
     if (k > NET.sentUpTo) NET.sentUpTo = k;
@@ -298,6 +299,7 @@ var NET = window.NET = {
     if (rf !== null) pkt.f = rf;
     if (ak) {
       pkt.ak = 1;
+      if (am) pkt.am = am;
       if (aa !== null) pkt.aa = aa;
     }
     if (evList) pkt.ev = evList;
@@ -421,6 +423,7 @@ var NET = window.NET = {
         my: q2(clamp(Number(msg.my) || 0, -1, 1)),
         f: (typeof msg.f === "number" && isFinite(msg.f)) ? q3(msg.f) : null,
         ak: msg.ak ? 1 : 0,
+        am: (msg.ak && (msg.am === 1 || msg.am === 2)) ? msg.am : 0,
         aa: (msg.ak && typeof msg.aa === "number" && isFinite(msg.aa)) ? q3(msg.aa) : null,
         ev: cleanEv
       };

@@ -640,7 +640,10 @@ function updateHUD() {
   });
   updateSkillRankUI();   // 任務二十：鎖定/圓點/+ 鈕（簽章髒檢查）
   // 普攻不顯示冷卻，只顯示按住狀態
-  $("btnAtk").classList.toggle("held", !!input.atkHeld && G.mode === "playing");
+  var atkHold = !!input.atkHeld && G.mode === "playing";
+  $("btnAtk").classList.toggle("held", atkHold && (!input.atkMode || input.atkMode === 0));
+  if ($("btnAtkMinion")) $("btnAtkMinion").classList.toggle("held", atkHold && input.atkMode === 1);
+  if ($("btnAtkTower")) $("btnAtkTower").classList.toggle("held", atkHold && input.atkMode === 2);
   renderQuickRec();
   var db = $("deathBanner");
   if (!p.alive && G.mode === "playing") {
@@ -658,8 +661,8 @@ function renderQuickRec(force) {
   // 任務十九：recommendedItems 推買得起的大裝（折抵價）或其散件（最多 2 件）；
   // 滿 6 格持散件仍可能推合成，故不再以格數直接擋下
   var recs = recommendedItems(p);
-  // dirty check：簽名含推薦 id＋折抵後價格，金錢跨過門檻/持有散件改變時才重寫 DOM
-  var sig = p.archetype + "|" + recs.map(function (it) {
+  // dirty check：簽名含推薦 id＋折抵後價格＋預購狀態
+  var sig = p.archetype + "|" + (p.preOrderItemId || "") + "|" + recs.map(function (it) {
     return it.id + ":" + getItemPurchaseInfo(p, it).cost;
   }).join(",") + "|" + p.items.length;
   if (!force && sig === lastRecSig) return;
@@ -669,14 +672,15 @@ function renderQuickRec(force) {
   // 0 件買得起（或裝備已滿）整區隱藏；1 件只顯示 1 顆，不顯示買不起的灰暗按鈕
   $("quickRec").style.display = recs.length ? "" : "none";
   if (!recs.length) return;
+  var isPreOrder = !!p.preOrderItemId;
   recs.forEach(function (item) {
     var btn = document.createElement("button");
     btn.className = "recBtn";
     btn.setAttribute("data-rec", item.id);
     btn.innerHTML = '<span class="ric">' + item.icon + '</span><span class="rtx">' +
-      '<span class="rline"><span class="rnm">' + item.name + '</span>' +
+      '<span class="rline"><span class="rnm">' + (isPreOrder ? "📌 " : "") + item.name + '</span>' +
       '<span class="rpr">🪙' + getItemPurchaseInfo(p, item).cost + '</span></span>' +
-      '<span class="rtag">' + (item.shortTag || "") + "</span></span>";
+      '<span class="rtag">' + (isPreOrder ? "預購推薦" : (item.shortTag || "")) + "</span></span>";
     btn.addEventListener("click", function () { buyQuick(item.id, btn); });
     list.appendChild(btn);
   });
@@ -700,8 +704,9 @@ function buyQuick(id, btn) {
 var input = {
   keys: {}, joyX: 0, joyY: 0, joyActive: false,
   mouseX: 0, mouseY: 0, mouseActive: false, atkHeld: false, atkTapPending: false,
-  moveAngle: 0, moving: false
+  atkMode: 0, moveAngle: 0, moving: false
 };
+function atkModeName(m) { return m === 1 ? "minion" : (m === 2 ? "tower" : "auto"); }
 /* 任務三十普攻距離圈狀態：普攻鍵 pointerdown/touchstart（及空白鍵/滑鼠
    左鍵）設 true，pointerup/pointercancel/touchend/blur 與既有 atkHeld
    清除路徑同步設 false；render drawAttackRange 讀取。 */
@@ -720,33 +725,15 @@ function playerAim() {
 }
 function defaultAim(key) {
   var p = G.player;
+  var mv = (typeof readLocalMoveVector === "function") ? readLocalMoveVector() : { moving: input.moving, angle: input.moveAngle };
   // 任務二十五瞬移輕點方向：搖桿/鍵盤移動向量優先，靜止取 facing（同 castFlicker）
   if (key === "flicker") {
-    var vx = input.joyX || 0, vy = input.joyY || 0;
-    if (input.keys) {
-      if (input.keys["KeyA"] || input.keys["ArrowLeft"]) vx -= 1;
-      if (input.keys["KeyD"] || input.keys["ArrowRight"]) vx += 1;
-      if (input.keys["KeyW"] || input.keys["ArrowUp"]) vy -= 1;
-      if (input.keys["KeyS"] || input.keys["ArrowDown"]) vy += 1;
-    }
-    var fang = Math.sqrt(vx * vx + vy * vy) > 0.16 ? Math.atan2(vy, vx) : p.facing;
+    var fang = mv.moving ? mv.angle : p.facing;
     return { angle: fang, x: p.x + Math.cos(fang) * FLICKER_DIST,
              y: p.y + Math.sin(fang) * FLICKER_DIST };
   }
-  // 任務十：森喜鋼 R 輕點直接空降敵方英雄位置（任務十一 castRange 2600），拖曳可改全場落點
-  if (key === "r" && p.archetype === "kong" && !input.mouseActive) {
-    var foe = G.heroes.filter(function (o) { return o.alive && o.team !== p.team && !sheikIsStealthed(o); })[0];   // 任務三十四：輕點不空降隱匿精確位置
-    if (foe) return { angle: Math.atan2(foe.y - p.y, foe.x - p.x), x: foe.x, y: foe.y };
-  }
-  // 任務十三：森喜鋼 E 輕點自動朝 200 內最近敵英雄/敵人（任務二十四搜尋 280->200，拖曳改方向、拖回中心取消）
-  if (key === "e" && p.archetype === "kong" && !input.mouseActive) return kongEAim(p);
-  // 任務二十八：薩姆斯 Q 輕點朝 440 內最近敵方英雄（任務三十同步）、無目標朝 facing（滑鼠瞄準優先）
-  if (key === "q" && p.archetype === "samus" && !input.mouseActive) return samusQAim(p);
-  if (key === "e" && input.moving)
-    return { angle: input.moveAngle, x: p.x + Math.cos(input.moveAngle) * 260,
-             y: p.y + Math.sin(input.moveAngle) * 260 };
   if (input.mouseActive) return playerAim();
-  return smartAim(p);
+  return smartSkillAim(p, key, mv);
 }
 function playerCast(key) {
   if (G.mode !== "playing" || !G.player.alive) return;
@@ -1230,18 +1217,25 @@ initRotatedScrollPanels();
 setJoystickMode("floating");
 
 var atkPointerId = null;
+function atkModeFromBtnId(id) {
+  return id === "btnAtkMinion" ? 1 : (id === "btnAtkTower" ? 2 : 0);
+}
+function isAtkBtnId(id) {
+  return id === "btnAtk" || id === "btnAtkMinion" || id === "btnAtkTower";
+}
 document.querySelectorAll(".skillBtn").forEach(function (btn) {
   btn.addEventListener("pointerdown", function (e) {
     e.preventDefault();
     if (e.pointerType === "touch") input.mouseActive = false;
     try { btn.setPointerCapture(e.pointerId); } catch (err) {}
-    if (btn.id === "btnAtk") {
+    if (isAtkBtnId(btn.id)) {
       atkPointerId = e.pointerId;
+      input.atkMode = atkModeFromBtnId(btn.id);
       input.atkHeld = attackPressed = true;
       input.atkTapPending = true;
       var atkAng = input.mouseActive ? playerAim().angle : null;
       if (!isOnlineLockstep() && G.mode === "playing" && G.player.alive) {
-        basicAttack(G.player, atkAng);
+        basicAttack(G.player, atkAng, atkModeName(input.atkMode));
       }
     } else {
       startAim(btn.getAttribute("data-skill"), e.pointerType, e.pointerId, btn, e.clientX, e.clientY);
@@ -1255,9 +1249,9 @@ document.querySelectorAll(".skillBtn").forEach(function (btn) {
   });
   btn.addEventListener("pointerup", function (e) {
     e.preventDefault();
-    if (btn.id === "btnAtk") {
+    if (isAtkBtnId(btn.id)) {
       if (e.pointerId === atkPointerId) {
-        atkPointerId = null; input.atkHeld = attackPressed = false;
+        atkPointerId = null; input.atkHeld = attackPressed = false; input.atkMode = 0;
       }
     } else if (aiming && aiming.pointerId === e.pointerId) {
       updateAimDrag(e.clientX, e.clientY);
@@ -1265,24 +1259,23 @@ document.querySelectorAll(".skillBtn").forEach(function (btn) {
     }
   });
   btn.addEventListener("pointercancel", function (e) {
-    if (btn.id === "btnAtk") {
+    if (isAtkBtnId(btn.id)) {
       if (e.pointerId === atkPointerId) {
-        atkPointerId = null; input.atkHeld = attackPressed = false;
+        atkPointerId = null; input.atkHeld = attackPressed = false; input.atkMode = 0;
       }
     } else if (aiming && aiming.pointerId === e.pointerId) endAim(false);
   });
 });
 
-/* 任務三十：普攻鍵 touchstart/touchend/touchcancel/blur 同步 attackPressed
-   （pointer 事件已涵蓋多數裝置，此為規格明列路徑與失焦防卡圈） */
-(function () {
-  var atkBtn = $("btnAtk");
-  if (!atkBtn) return;
-  atkBtn.addEventListener("touchstart", function () { attackPressed = true; }, { passive: true });
-  atkBtn.addEventListener("touchend", function () { attackPressed = false; }, { passive: true });
-  atkBtn.addEventListener("touchcancel", function () { attackPressed = false; }, { passive: true });
-  atkBtn.addEventListener("blur", function () { attackPressed = false; });
-})();
+/* 任務三十：普攻鍵 touchstart/touchend/touchcancel/blur 同步 attackPressed */
+["btnAtk", "btnAtkMinion", "btnAtkTower"].forEach(function (bid) {
+  var ab = $(bid);
+  if (!ab) return;
+  ab.addEventListener("touchstart", function () { attackPressed = true; input.atkMode = atkModeFromBtnId(bid); }, { passive: true });
+  ab.addEventListener("touchend", function () { attackPressed = false; }, { passive: true });
+  ab.addEventListener("touchcancel", function () { attackPressed = false; }, { passive: true });
+  ab.addEventListener("blur", function () { attackPressed = false; input.atkMode = 0; });
+});
 cv.addEventListener("pointermove", function (e) {
   if (e.pointerType !== "mouse") return;
   var sp = toStagePoint(e.clientX, e.clientY);
@@ -1292,6 +1285,7 @@ cv.addEventListener("pointerdown", function (e) {
   if (e.pointerType !== "mouse" || e.button !== 0) return;
   var sp = toStagePoint(e.clientX, e.clientY);
   input.mouseX = sp.x; input.mouseY = sp.y; input.mouseActive = true;
+  input.atkMode = 0;
   input.atkHeld = attackPressed = true;
   input.atkTapPending = true;
   if (!isOnlineLockstep() && G.mode === "playing" && G.player.alive) {
@@ -1330,6 +1324,7 @@ window.addEventListener("keydown", function (e) {
       startAim(skillKey, "key", null, sbtn, input.mouseX, input.mouseY);
     }
     else if (e.code === "Space") {
+      input.atkMode = 0;
       input.atkHeld = attackPressed = true;
       input.atkTapPending = true;
     }
@@ -1362,7 +1357,7 @@ window.addEventListener("keyup", function (e) {
   if (skillKey && aiming && aiming.source === "key" && aiming.key === skillKey) endAim(true);
 });
 window.addEventListener("blur", function () {
-  input.keys = {}; input.atkHeld = attackPressed = false; input.atkTapPending = false;
+  input.keys = {}; input.atkHeld = attackPressed = false; input.atkTapPending = false; input.atkMode = 0;
   endAim(false); resetFloatingJoy();
 });
 document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
@@ -1965,9 +1960,11 @@ function buildShopCard(p, item, selId) {
     (ownedCount > 0 ? " owned" : "") + (!info.canBuy ? " cant" : "");
   btn.setAttribute("data-item", item.id);
 
+  var isPre = p && p.preOrderItemId === item.id;
   var badgeHtml = ownedCount > 0
     ? '<span class="aov-chk">✓</span>'
     : (info.canBuy ? '<span class="aov-can"></span>' : "");
+  var preTagHtml = isPre ? '<span class="aov-pre-tag">預購中</span>' : "";
   var priceHtml = info.deduct > 0
     ? "<s>" + info.origPrice + "</s>🪙 " + info.cost
     : "🪙 " + info.cost;
@@ -1975,6 +1972,7 @@ function buildShopCard(p, item, selId) {
 
   btn.innerHTML =
     '<div class="aov-ico">' + item.icon + badgeHtml + '</div>' +
+    preTagHtml +
     '<div class="aov-meta">' +
       '<div class="aov-nm">' + item.name + '</div>' +
       '<div class="aov-tag">' + (item.shortTag || item.cat) + '</div>' +
@@ -1988,10 +1986,20 @@ function buildShopCard(p, item, selId) {
   return btn;
 }
 
+function togglePreOrderItem(itemId) {
+  var p = G && G.player;
+  if (!p || !itemId) return;
+  p.preOrderItemId = (p.preOrderItemId === itemId) ? null : itemId;
+  lastRecSig = "";
+  updateHUD();
+  if ($("shopOverlay") && $("shopOverlay").classList.contains("show")) renderShop("");
+}
+
 function renderShopDetail(p, msg) {
   var head = $("shopDetailHead");
   var body = $("shopDetailBody");
   var act = $("shopActionBtn");
+  var preBtn = $("shopPreOrderBtn");
   $("shopMsg").textContent = msg || "";
 
   var isSlot = shopSel.mode === "slot" && shopSel.slotIdx >= 0 && shopSel.slotIdx < p.items.length;
@@ -2003,6 +2011,7 @@ function renderShopDetail(p, msg) {
     act.textContent = "請選擇裝備";
     act.disabled = true;
     act.onclick = null;
+    if (preBtn) preBtn.classList.add("hidden");
     return;
   }
 
@@ -2060,6 +2069,18 @@ function renderShopDetail(p, msg) {
     });
   });
 
+  if (preBtn) {
+    if (isSlot) {
+      preBtn.classList.add("hidden");
+      preBtn.onclick = null;
+    } else {
+      var isPreNow = p.preOrderItemId === item.id;
+      preBtn.classList.remove("hidden");
+      preBtn.classList.toggle("active", isPreNow);
+      preBtn.textContent = isPreNow ? "✕ 取消預購" : "📌 預購";
+      preBtn.onclick = function () { togglePreOrderItem(item.id); };
+    }
+  }
   if (isSlot) {
     var refund = sellItemPrice(item);
     act.className = "aov-action-btn sell";
@@ -2141,6 +2162,18 @@ function refreshShopGoldOnly() {
   var isSlot = shopSel.mode === "slot" && shopSel.slotIdx >= 0 && shopSel.slotIdx < p.items.length;
   var item = isSlot ? itemById(p.items[shopSel.slotIdx]) : itemById(shopSel.itemId);
   if (!item) return;
+  if (preBtn) {
+    if (isSlot) {
+      preBtn.classList.add("hidden");
+      preBtn.onclick = null;
+    } else {
+      var isPreNow = p.preOrderItemId === item.id;
+      preBtn.classList.remove("hidden");
+      preBtn.classList.toggle("active", isPreNow);
+      preBtn.textContent = isPreNow ? "✕ 取消預購" : "📌 預購";
+      preBtn.onclick = function () { togglePreOrderItem(item.id); };
+    }
+  }
   if (isSlot) {
     act.className = "aov-action-btn sell";
     act.disabled = false;
@@ -2507,7 +2540,7 @@ function updatePlayer(dt) {
     if (!input.mouseActive) p.facing = input.moveAngle;
   } else p.moving = false;
   if (input.mouseActive) p.facing = playerAim().angle;
-  if (input.atkHeld) basicAttack(p, input.mouseActive ? playerAim().angle : null);
+  if (input.atkHeld) basicAttack(p, input.mouseActive ? playerAim().angle : null, atkModeName(input.atkMode));
 }
 function stepHeroByTurn(h, frame, dt) {
   if (!h || !frame) return;
@@ -2594,7 +2627,7 @@ function stepHeroByTurn(h, frame, dt) {
     h.moving = false;
     if (typeof frame.f === "number" && isFinite(frame.f)) h.facing = frame.f;
   }
-  if (frame.ak) basicAttack(h, (typeof frame.aa === "number" && isFinite(frame.aa)) ? frame.aa : null);
+  if (frame.ak) basicAttack(h, (typeof frame.aa === "number" && isFinite(frame.aa)) ? frame.aa : null, atkModeName(frame.am || 0));
 }
 function capturePrevPositions() {
   if (!G) return;
@@ -2636,15 +2669,19 @@ function computeLockstepChecksum(gameState) {
 function updateLockstepTick(turnPair, stepDt) {
   G.tick = (G.tick || 0) + 1;
   G.time = G.tick * stepDt;
-  if (!G.finaleAnnounced && G.time > 360) {
+  if (!G.minionRampAnnounced && G.time >= MINION_RAMP_START) {
+    G.minionRampAnnounced = true;
+    feed("⚔️ 兵線強化：小兵血量、攻擊與拆塔傷害開始隨時間成長");
+  }
+  if (!G.finaleAnnounced && G.time > FINALE_TIME) {
     G.finaleAnnounced = true;
-    announce("🔥 決戰時刻", "小兵對建築傷害大幅提升，守好主堡！");
-    feed("決戰時刻：小兵拆塔加速");
+    announce("🔥 決戰時刻", "小兵出兵加快、拆塔傷害大幅提升，守好主堡！");
+    feed("決戰時刻：出兵與小兵拆塔加速");
   }
   G.waveTimer -= stepDt;
   if (G.waveTimer <= 0) {
     spawnWave();
-    G.waveTimer = G.time > 360 ? 16 : 21;
+    G.waveTimer = G.time > FINALE_TIME ? 15 : 21;
   }
   stepHeroByTurn(G.heroes[0], turnPair.blue, stepDt);
   stepHeroByTurn(G.heroes[1], turnPair.red, stepDt);
@@ -2678,8 +2715,9 @@ function emitLocalLockstepTurn(targetTick) {
   }
   var atkActive = !!(input.atkHeld || input.atkTapPending);
   var atkAng = (atkActive && input.mouseActive) ? playerAim().angle : null;
+  var atkM = atkActive ? (input.atkMode || 0) : 0;
   input.atkTapPending = false;
-  NET.commitLocalTurn(targetTick, mx, my, facing, atkActive, atkAng);
+  NET.commitLocalTurn(targetTick, mx, my, facing, atkActive, atkAng, atkM);
 }
 var lockstepAccum = 0;
 function stepOnlineLockstep(renderDt) {
@@ -2723,15 +2761,19 @@ function stepOnlineLockstep(renderDt) {
 }
 function update(dt) {
   G.time += dt;
-  if (!G.finaleAnnounced && G.time > 360) {
+  if (!G.minionRampAnnounced && G.time >= MINION_RAMP_START) {
+    G.minionRampAnnounced = true;
+    feed("⚔️ 兵線強化：小兵血量、攻擊與拆塔傷害開始隨時間成長");
+  }
+  if (!G.finaleAnnounced && G.time > FINALE_TIME) {
     G.finaleAnnounced = true;
-    announce("🔥 決戰時刻", "小兵對建築傷害大幅提升，守好主堡！");
-    feed("決戰時刻：小兵拆塔加速");
+    announce("🔥 決戰時刻", "小兵出兵加快、拆塔傷害大幅提升，守好主堡！");
+    feed("決戰時刻：出兵與小兵拆塔加速");
   }
   G.waveTimer -= dt;
   if (G.waveTimer <= 0) {
     if (!G.training || G.train.minions) spawnWave();
-    G.waveTimer = G.time > 360 ? 16 : 21;
+    G.waveTimer = G.time > FINALE_TIME ? 15 : 21;
   }
   // 訓練場建築重生
   if (G.training) G.structures.forEach(function (st) {
@@ -3106,6 +3148,8 @@ window.MOBA_DEBUG = {
   initGameRng: initGameRng, nextRand: nextRand,
   computeLockstepChecksum: computeLockstepChecksum,
   stepHeroByTurn: stepHeroByTurn, updateLockstepTick: updateLockstepTick,
+  smartSkillAim: smartSkillAim, PASSIVE_GOLD_PER_SEC: PASSIVE_GOLD_PER_SEC,
+  MINION_RAMP_START: MINION_RAMP_START, FINALE_TIME: FINALE_TIME,
   showMenuView: showMenuView, openHeroSelect: openHeroSelect,
   drawHeroPreviewCanvas: typeof drawHeroPreviewCanvas === "function" ? drawHeroPreviewCanvas : null,
   get selectedAiHeroId() { return selectedAiHeroId; },

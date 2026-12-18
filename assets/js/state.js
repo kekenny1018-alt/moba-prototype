@@ -66,6 +66,7 @@ function purchaseItem(h, item) {
   info.consumeIdx.slice().sort(function (a, b) { return b - a; })
     .forEach(function (idx) { h.items.splice(idx, 1); });
   h.items.push(item.id);
+  if (h.preOrderItemId === item.id) h.preOrderItemId = null;
   recalcHeroItems(h);
   return info;
 }
@@ -89,6 +90,28 @@ function sellItem(h, slotIndex) {
 }
 function recommendedItems(h) {
   if (!h) return [];
+  // 任務六十二：若有預購大裝，優先推薦買得起的前置小裝；買得起大裝本身時優先推該大裝
+  if (h.preOrderItemId) {
+    var pre = itemById(h.preOrderItemId);
+    if (!pre) {
+      h.preOrderItemId = null;
+    } else {
+      if (getItemPurchaseInfo(h, pre).canBuy) return [pre];
+      if (pre.tier === 2 && pre.recipe && h.items.length < MAX_ITEMS) {
+        var preOwned = {};
+        h.items.forEach(function (id) { preOwned[id] = (preOwned[id] || 0) + 1; });
+        var preMissing = [];
+        pre.recipe.forEach(function (cid) {
+          if (preOwned[cid] > 0) preOwned[cid]--;
+          else if (preMissing.indexOf(cid) < 0) preMissing.push(cid);
+        });
+        return preMissing.map(itemById)
+          .filter(function (it) { return it && h.gold >= it.price; })
+          .slice(0, 2);
+      }
+      return [];
+    }
+  }
   var order = (REC_ORDER[h.archetype] || REC_ORDER.ranged).slice();
   // 依對手類型動態調整：對法師推魔防、對物理推物防、對坦克推穿透/重傷
   var foe = null;
@@ -250,6 +273,8 @@ function makeHero(team, archetype, x, y, isPlayer) {
     propFlipY: Math.cos(initFacing) < 0 ? -1 : 1,
     level: 1, xp: 0, xpNext: xpToNext(1), gold: 500,
     passiveGoldTimer: 0, passiveGoldCarry: 0,
+    preOrderItemId: null,
+    _velX: 0, _velY: 0, _vPrevX: x, _vPrevY: y,
     skillPoints: 1, skillRanks: { q: 0, w: 0, e: 0, r: 0 },   // 任務二十：開局 1 點三選一，死亡不重置
     fountainHealCutUntil: 0,   // 任務二十：泉水雷射禁療到期時間
     // 任務二十四三鍵：utilCds 開局重置、死亡不重置（updateHeroCommon 照常遞減）；
@@ -573,7 +598,10 @@ function gainXp(h, amt) {
 /* ---------- 小兵 ---------- */
 function spawnWave() {
   G.waveCount++;
-  var scale = 1 + G.time / 60 * 0.06;            // 隨時間變強，保證能結束
+  var baseScale = 1 + Math.min(G.time, MINION_RAMP_START) / 60 * 0.04;
+  var rampMin = Math.max(0, (G.time - MINION_RAMP_START) / 60);
+  var hpScale = Math.min(MINION_HP_SCALE_CAP, baseScale + rampMin * MINION_RAMP_HP_PER_MIN);
+  var adScale = Math.min(MINION_AD_SCALE_CAP, baseScale + rampMin * MINION_RAMP_AD_PER_MIN);
   ["blue", "red"].forEach(function (team) {
     var pushSign = teamPushSign(team);   // 任務十四：沿 s 軸推向敵方（藍 +1 / 紅 -1）
     // 任務五十八：兵線改為固定一波 3 隻（2 近戰 + 1 遠程；拆掉對方內塔後 1 隻近戰升級為攻城車）
@@ -599,8 +627,8 @@ function spawnWave() {
         kind: "minion", type: type, team: team,
         x: sp.x, y: sp.y,
         laneOff: laneOff, r: base.r,
-        hp: base.hp * scale, maxHp: base.hp * scale,
-        ad: base.ad * scale, range: base.range, speed: base.speed,
+        hp: base.hp * hpScale, maxHp: base.hp * hpScale,
+        ad: base.ad * adScale, range: base.range, speed: base.speed,
         goldValue: base.gold,
         xpValue: Math.round(base.xp * (1 + Math.min(10, G.time / 60) * 0.06)),
         atkCd: nextRand() * 0.4, alive: true, flash: 0,
