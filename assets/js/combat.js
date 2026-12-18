@@ -183,11 +183,12 @@ function foxFireTripleShot(h) {
       color: "#ef4444", lifesteal: true, crit: crit, dmgType: "phys",
       onHitDmg: 0, foxTriple: true, foxLaser: true });
   } else {
+    var foxStartDist = distXY(h.x, h.y, fmz.x, fmz.y);
     G.projectiles.push({ kind: "basicStraight", team: h.team, source: h, target: null,
       x: fmz.x, y: fmz.y,
       vx: Math.cos(fireAngle) * 920, vy: Math.sin(fireAngle) * 920,
       ox: h.x, oy: h.y, maxRange: s.range,
-      dmg: dmg, radius: crit ? 7 : 5.5, life: s.range / 920 + 0.08, angle: fireAngle,
+      dmg: dmg, radius: crit ? 7 : 5.5, life: Math.max(0.02, (s.range - foxStartDist) / 920), angle: fireAngle,
       color: "#ef4444", lifesteal: true, crit: crit, dmgType: "phys",
       onHitDmg: 0, foxTriple: true, foxLaser: true });
   }
@@ -488,20 +489,7 @@ function castRecovery(h) {
 function computeFlickerTarget(h, angle, dist) {
   var d = (typeof dist === "number" && isFinite(dist)) ? dist : FLICKER_DIST;
   var rawX = h.x + Math.cos(angle) * d, rawY = h.y + Math.sin(angle) * d;
-  var x = rawX, y = rawY;
-  for (var i = 0; i < 3; i++) {
-    x = clamp(x, 46, WORLD.w - 46); y = clamp(y, 60, WORLD.h - 60);
-    G.structures.forEach(function (st) {
-      if (!st.alive) return;
-      var sx = x - st.x, sy = y - st.y, sd = Math.sqrt(sx * sx + sy * sy);
-      var min = st.r + h.r - 6;
-      if (sd < min) {
-        if (sd > 0.01) { x = st.x + sx / sd * min; y = st.y + sy / sd * min; }
-        else { x = st.x - Math.cos(angle) * min; y = st.y - Math.sin(angle) * min; }
-      }
-    });
-  }
-  x = clamp(x, 46, WORLD.w - 46); y = clamp(y, 60, WORLD.h - 60);
+  var x = clamp(rawX, 46, WORLD.w - 46), y = clamp(rawY, 60, WORLD.h - 60);
   return { rawX: rawX, rawY: rawY, x: x, y: y,
            clamped: Math.sqrt((x - rawX) * (x - rawX) + (y - rawY) * (y - rawY)) > 1.5 };
 }
@@ -1294,10 +1282,8 @@ function pickAttackTarget(h, aimAngle, targetMode) {
   var best = null, bestScore = 1e9;
   candidates.forEach(function (c) {
     var d = dist(h, c) - c.r;
-    // 任務二十一建築判定：對 tower/nexus 用 range + st.r（即 d<=range），
-    // 不加英雄半徑、不用 +26 寬容；單位維持 +26。
     var isStruct = c.kind === "tower" || c.kind === "nexus";
-    if (d > range + (isStruct ? 0 : 26)) return;
+    if (d > range) return;
     var ang = safeAngleTo(h, c, (aimAngle !== null && aimAngle !== undefined) ? aimAngle : h.facing);   // 任務二十九：重疊沿瞄準/facing
     var score;
     if (mode === "auto" && aimAngle !== null && aimAngle !== undefined) {
@@ -1349,15 +1335,6 @@ function knockbackUnit(h, u, distPx, angle) {
   for (var i = 0; i < 3; i++) {
     nx = clamp(nx, 46, WORLD.w - 46); ny = clamp(ny, 60, WORLD.h - 60);
     clampFountain();
-    G.structures.forEach(function (st) {
-      if (!st.alive) return;
-      var sx = nx - st.x, sy = ny - st.y, sd = Math.sqrt(sx * sx + sy * sy);
-      var min = st.r + u.r - 6;
-      if (sd < min) {
-        if (sd > 0.01) { nx = st.x + sx / sd * min; ny = st.y + sy / sd * min; }
-        else { nx = st.x - ux * min; ny = st.y - uy * min; }
-      }
-    });
   }
   nx = clamp(nx, 46, WORLD.w - 46); ny = clamp(ny, 60, WORLD.h - 60);
   clampFountain();
@@ -1412,7 +1389,7 @@ function basicAttack(h, aimAngle, targetMode) {
       : ((aimAngle !== null && aimAngle !== undefined) ? aimAngle
         : (target ? safeAngleTo(h, target, h.facing) : h.facing));
     h.facing = a; h.atkAnimAngle = a;
-    var reach = s.range + 26, hitAny = false;
+    var reach = s.range, hitAny = false;
     var nearestHitUnit = null, nearestHitDist = 1e9;   // 任務十三滿蓄附加只套最近的非建築命中目標
     enemyUnitsOf(h.team).forEach(function (u) {
       if (isKongFlying(u) || sheikIsStealthed(u)) return;   // 飛行/隱匿不吃近戰普攻扇形
@@ -1436,7 +1413,7 @@ function basicAttack(h, aimAngle, targetMode) {
         hitAny = true;
       }
     });
-    G.aoes.push({ kind: "slash", x: h.x, y: h.y, r: reach + 18, angle: a, t: 0, dur: 0.2, team: h.team });
+    G.aoes.push({ kind: "slash", x: h.x, y: h.y, r: reach, angle: a, arc: 2.1, t: 0, dur: 0.2, team: h.team });
     // 任務十一劍士被動連斬劍意：技能後 4s 內普攻命中消耗，回復 20+0.20ad（healHero 受重傷影響）、Q 冷卻 -0.8s
     // 任務十七：被動觸發不跳字（移除專屬浮字、回血 silent），僅留粒子回饋
     if (hitAny && h.archetype === "melee" && G.time < (h.meleePassiveUntil || 0)) {
@@ -1512,12 +1489,13 @@ function basicAttack(h, aimAngle, targetMode) {
       color: projColor, lifesteal: true, crit: crit, dmgType: arch.basicType,
       onHitDmg: onHitDmg, foxLaser: h.archetype === "fox" });
   } else {
-    var projSpeed = h.archetype === "fox" ? 920 : 680;
+    var projSpeed = h.archetype === "mage" ? 600 : (h.archetype === "fox" ? 920 : 680);
+    var startDist = distXY(h.x, h.y, shotStart.x, shotStart.y);
     G.projectiles.push({ kind: "basicStraight", team: h.team, source: h, target: null,
       x: shotStart.x, y: shotStart.y,
       vx: Math.cos(shotAng) * projSpeed, vy: Math.sin(shotAng) * projSpeed,
-      ox: h.x, oy: h.y, maxRange: s.range,   // 任務二十一：建築命中以出手點判定 range+st.r
-      dmg: dmg, radius: crit ? 9 : 7, life: s.range / projSpeed + 0.08, angle: shotAng, color: projColor,
+      ox: h.x, oy: h.y, maxRange: s.range,
+      dmg: dmg, radius: crit ? 9 : 7, life: Math.max(0.02, (s.range - startDist) / projSpeed), angle: shotAng, color: projColor,
       lifesteal: true, crit: crit, dmgType: arch.basicType, onHitDmg: onHitDmg,
       foxLaser: h.archetype === "fox" });
   }
@@ -1534,55 +1512,53 @@ function smartSkillAim(h, key, moveInfo) {
   var fallbackAng = (moveInfo && moveInfo.moving && typeof moveInfo.angle === "number")
     ? moveInfo.angle : h.facing;
 
-  // 純脫逃位移（遊俠 E、法師 E、薩姆斯 W）：有移動方向時優先朝移動方向翻滾/瞬移
+  // 純脫逃位移（遊俠 E、法師 E、薩姆斯 W）：優先朝移動方向或當前朝向施放，避免無操作時反衝向敵人
   var escapeDash = (key === "e" && (archId === "ranged" || archId === "mage")) ||
                    (key === "w" && archId === "samus");
-  if (escapeDash && moveInfo && moveInfo.moving) {
-    var er = (def && def.aimLength) || 175;
+  if (escapeDash) {
+    var er = (def && def.aimLength) || (ARCHETYPES[archId] && ARCHETYPES[archId].dashDist) || 160;
     return {
-      angle: moveInfo.angle,
-      x: clamp(h.x + Math.cos(moveInfo.angle) * er, 46, WORLD.w - 46),
-      y: clamp(h.y + Math.sin(moveInfo.angle) * er, 60, WORLD.h - 60)
+      angle: fallbackAng,
+      x: clamp(h.x + Math.cos(fallbackAng) * er, 46, WORLD.w - 46),
+      y: clamp(h.y + Math.sin(fallbackAng) * er, 60, WORLD.h - 60)
     };
   }
 
-  var maxRange = 460;
-  if (def) {
-    if (def.castRange) maxRange = def.castRange;
-    else if (def.aimLength) maxRange = def.aimLength + 36;
-    else if (def.aimRadius) maxRange = def.aimRadius + 40;
-  }
-  if (archId === "kong" && key === "e") maxRange = 200;
+  var skillReach = (def && def.castRange) || (def && def.aimLength) || (def && def.aimRadius) ||
+    (ARCHETYPES[archId] && ARCHETYPES[archId].dashDist) || 260;
 
-  var target = null, bestD = maxRange;
-  G.heroes.forEach(function (o) {
-    if (!o.alive || o.team === h.team || sheikIsStealthed(o) || isKongFlying(o)) return;
-    var d = dist(h, o);
-    if (d <= bestD) { bestD = d; target = o; }
-  });
-  if (!target && archId !== "kong") {
-    bestD = maxRange;
+  function findNearestHero(maxD) {
+    var best = null, bd = maxD;
+    G.heroes.forEach(function (o) {
+      if (!o.alive || o.team === h.team || sheikIsStealthed(o) || isKongFlying(o)) return;
+      var d = dist(h, o) - (o.r || 0);
+      if (d <= bd) { bd = d; best = o; }
+    });
+    return best;
+  }
+  function findNearestUnit(maxD) {
+    var best = null, bd = maxD;
     G.minions.forEach(function (m) {
       if (!m.alive || m.team === h.team) return;
-      var d = dist(h, m);
-      if (d <= bestD) { bestD = d; target = m; }
+      var d = dist(h, m) - (m.r || 0);
+      if (d <= bd) { bd = d; best = m; }
     });
-    if (!target) {
-      bestD = maxRange;
+    if (!best) {
+      bd = maxD;
       (G.monsters || []).forEach(function (mon) {
         if (!mon || !mon.alive) return;
-        var d = dist(h, mon);
-        if (d <= bestD) { bestD = d; target = mon; }
+        var d = dist(h, mon) - (mon.r || 0);
+        if (d <= bd) { bd = d; best = mon; }
       });
     }
-  } else if (!target && archId === "kong" && key === "e") {
-    bestD = maxRange;
-    enemyUnitsOf(h.team).forEach(function (u) {
-      if (u.kind === "hero") return;
-      var d = dist(h, u);
-      if (d <= bestD) { bestD = d; target = u; }
-    });
+    return best;
   }
+
+  // 5 層索敵：技能射程內英雄 > 技能射程內兵/野 > 附近敵方英雄 > 附近兵/野 > 移動方向/面向
+  var target = findNearestHero(skillReach + 65) ||
+               findNearestUnit(skillReach + 45) ||
+               findNearestHero(Math.max(skillReach + 180, 460)) ||
+               findNearestUnit(Math.max(skillReach + 100, 340));
 
   if (!target) {
     var defReach = (def && (def.aimLength || def.castRange || def.aimRadius)) || 300;
@@ -1597,10 +1573,11 @@ function smartSkillAim(h, key, moveInfo) {
   // 對移動中的敵方英雄做短距離預判（阻尼 0.72 並限制最大提前量防反轉誤射）
   if (target.kind === "hero") {
     var vx = target._velX || 0, vy = target._velY || 0;
-    if (vx * vx + vy * vy > 400) {
+    var vSq = vx * vx + vy * vy;
+    if (vSq > 400 && vSq <= 450 * 450) {
       var projSpeedMap = {
-        "ranged:w": 660, "melee:q": 640, "mage:q": 620, "assassin:q": 740,
-        "peach:q": 680, "samus:q": 720, "samus:e": 520, "sheik:q": 880
+        "ranged:w": 850, "mage:q": 840, "assassin:q": 900,
+        "peach:q": 780, "samus:q": 720, "samus:e": 520, "sheik:q": 950
       };
       var delayMap = { "mage:r": 0.35, "fox:r": 0.25, "kong:r": 0.30 };
       var skTag = archId + ":" + key;
@@ -1619,7 +1596,7 @@ function smartSkillAim(h, key, moveInfo) {
     }
   }
   var dx = tx - h.x, dy = ty - h.y;
-  var ang = (dx * dx + dy * dy > 1) ? Math.atan2(dy, dx) : h.facing;
+  var ang = (dx * dx + dy * dy > 1) ? Math.atan2(dy, dx) : fallbackAng;
   return { angle: ang, x: tx, y: ty };
 }
 function smartAim(h) { return smartSkillAim(h, "q"); }
@@ -1804,7 +1781,7 @@ function castSkill(h, key, aim) {
   h.cdTotals[key] = h.cds[key];
   var arch = h.archetype;
   var rm = skillRankMul(h, key);   // 任務二十：本招傷害/護盾/附傷等級倍率
-  aim = aim || (key === "e" && arch === "kong" ? kongEAim(h) : smartAim(h));   // 薩姆斯 Q 已於上方蓄能入口處理
+  aim = aim || smartSkillAim(h, key);   // 薩姆斯 Q 已於上方蓄能入口處理
   if (arch === "sheik") sheikReveal(h);   // 任務三十四：煙內放技現形 0.75s，之後仍在煙內再隱匿
   h.castAnim = 0.24;
 
@@ -2198,16 +2175,6 @@ function castSkill(h, key, aim) {
     h.facing = Math.atan2(ry - h.y, rx - h.x);
     addParticles(h.x, h.y - 8, 20, "#7c3aed", 220, 0.45, 5, "square");
     h.x = rx; h.y = ry;
-    G.structures.forEach(function (st) {
-      if (!st.alive) return;
-      var sd = dist(h, st), smin = st.r + h.r - 6;
-      if (sd < smin) {
-        var snx = sd > 0.01 ? (h.x - st.x) / sd : (h.team === "blue" ? -1 : 1);
-        var sny = sd > 0.01 ? (h.y - st.y) / sd : 0;
-        h.x = clamp(st.x + snx * smin, 46, WORLD.w - 46);
-        h.y = clamp(st.y + sny * smin, 60, WORLD.h - 60);
-      }
-    });
     spawnBlinkAfterimages(h, oldAx, oldAy, h.x, h.y, h.facing);
     var rDmgA = (200 + 1.00 * s.ad) * rm;   // 任務四十五影刃 R 保前收後
     enemyUnitsOf(h.team).forEach(function (u) {
@@ -2642,11 +2609,23 @@ function updateProjectiles(dt) {
       if (p.x < -30 || p.x > WORLD.w + 30 || p.y < -30 || p.y > WORLD.h + 30) dead = true;
     } else {
       p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.kind === "basicStraight" && p.maxRange != null && p.ox != null && p.oy != null) {
+        var dFromO = distXY(p.ox, p.oy, p.x, p.y);
+        if (dFromO >= p.maxRange) {
+          if (dFromO > 0.01) {
+            p.x = p.ox + (p.x - p.ox) / dFromO * p.maxRange;
+            p.y = p.oy + (p.y - p.oy) / dFromO * p.maxRange;
+          }
+          dead = true;
+        }
+      }
       var units = enemyUnitsOf(p.team);
       for (var j = 0; j < units.length; j++) {
         var u = units[j];
         if (p.hitSet && p.hitSet.indexOf(u) >= 0) continue;
         if (p.kind === "basicStraight" && isKongFlying(u)) continue;   // 任務十：飛行中不吃普攻
+        if (p.kind === "basicStraight" && p.maxRange != null && p.ox != null &&
+            distXY(p.ox, p.oy, u.x, u.y) - u.r > p.maxRange) continue;
         if (distXY(p.x, p.y, u.x, u.y - 8) <= p.radius + u.r) {
           var straightDmg = p.dmg;
           if (p.kind === "basicStraight" && u.armorBreakBy === p.source &&
@@ -3213,21 +3192,6 @@ function updateHeroCommon(h, dt) {
         if (foxClampedX !== h.x || foxClampedY !== h.y) {
           h.x = foxClampedX; h.y = foxClampedY; foxBlocked = true;
         }
-        for (var fst = 0; fst < G.structures.length; fst++) {
-          var fStruct = G.structures[fst];
-          if (!fStruct.alive) continue;
-          var fDist = dist(h, fStruct), fMin = fStruct.r + h.r - 6;
-          if (fDist < fMin) {
-            if (fDist > 0.01) {
-              h.x = fStruct.x + (h.x - fStruct.x) / fDist * fMin;
-              h.y = fStruct.y + (h.y - fStruct.y) / fDist * fMin;
-            } else {
-              h.x = foxPrevX; h.y = foxPrevY;
-            }
-            foxBlocked = true;
-            break;
-          }
-        }
         foxDash.traveled += distXY(foxPrevX, foxPrevY, h.x, h.y);
         while (foxDash.afterimages < 4 &&
                foxDash.traveled >= foxDash.afterimages * (185 / 3)) {
@@ -3273,21 +3237,6 @@ function updateHeroCommon(h, dt) {
         var sheikClampedY = clamp(h.y, 60, WORLD.h - 60);
         if (sheikClampedX !== h.x || sheikClampedY !== h.y) {
           h.x = sheikClampedX; h.y = sheikClampedY; sheikBlocked = true;
-        }
-        for (var sst = 0; sst < G.structures.length; sst++) {
-          var sStruct = G.structures[sst];
-          if (!sStruct.alive) continue;
-          var sDist = dist(h, sStruct), sMin = sStruct.r + h.r - 6;
-          if (sDist < sMin) {
-            if (sDist > 0.01) {
-              h.x = sStruct.x + (h.x - sStruct.x) / sDist * sMin;
-              h.y = sStruct.y + (h.y - sStruct.y) / sDist * sMin;
-            } else {
-              h.x = sheikPrevX; h.y = sheikPrevY;
-            }
-            sheikBlocked = true;
-            break;
-          }
         }
         sheikDash.traveled += distXY(sheikPrevX, sheikPrevY, h.x, h.y);
         while (sheikDash.afterimages < 3 &&
@@ -3363,40 +3312,18 @@ function updateHeroCommon(h, dt) {
       var peachHitHero = G.heroes.some(function (o) {
         return o.alive && o.team !== h.team && !isKongFlying(o) && dist(h, o) <= h.r + o.r + 6;
       });
-      var peachHitBuilding = G.structures.some(function (st) {
-        if (!st.alive || dist(h, st) > st.r + h.r) return false;
-        return (st.x - h.x) * h.dashVx + (st.y - h.y) * h.dashVy > 0;   // 朝建築衝才算撞
-      });
       var peachHitEdge = (h.x <= 47 && h.dashVx < 0) || (h.x >= WORLD.w - 47 && h.dashVx > 0) ||
         (h.y <= 61 && h.dashVy < 0) || (h.y >= WORLD.h - 61 && h.dashVy > 0);
-      if (peachHitHero || peachHitBuilding || peachHitEdge || h.dashTime <= 0)
+      if (peachHitHero || peachHitEdge || h.dashTime <= 0)
         peachExplodeW(h);
     }
   }
   h.x = clamp(h.x, 46, WORLD.w - 46);
   h.y = clamp(h.y, 60, WORLD.h - 60);
-  // 與建築碰撞：推開並沿切線滑動，避免直直撞塔卡住（任務十：飛行中森喜鋼不吃推擠）
-  if (!isKongFlying(h)) G.structures.forEach(function (s) {
-    if (!s.alive) return;
-    var d = dist(h, s), min = s.r + h.r - 6;
-    if (d < min) {
-      var nx = d > 0.01 ? (h.x - s.x) / d : (h.team === "blue" ? -1 : 1);
-      var ny = d > 0.01 ? (h.y - s.y) / d : 0;
-      h.x = s.x + nx * min;
-      h.y = s.y + ny * min;
-      var fx = Math.cos(h.facing), fy = Math.sin(h.facing);
-      var tx = -ny, ty = nx;
-      if (tx * fx + ty * fy < 0) { tx = -tx; ty = -ty; }
-      h.x += tx * 200 * dt;
-      h.y += ty * 200 * dt;
-    }
-  });
-  h.x = clamp(h.x, 46, WORLD.w - 46);   // 建築推擠後再夾回世界邊界
-  h.y = clamp(h.y, 60, WORLD.h - 60);
   if (dt > 0.001) {
     var rawVx = (h.x - (h._vPrevX != null ? h._vPrevX : h.x)) / dt;
     var rawVy = (h.y - (h._vPrevY != null ? h._vPrevY : h.y)) / dt;
-    if (Math.abs(rawVx) > 650 || Math.abs(rawVy) > 650) { rawVx = 0; rawVy = 0; }
+    if (rawVx * rawVx + rawVy * rawVy > 450 * 450) { rawVx = 0; rawVy = 0; }
     h._velX = rawVx; h._velY = rawVy;
     h._vPrevX = h.x; h._vPrevY = h.y;
   }

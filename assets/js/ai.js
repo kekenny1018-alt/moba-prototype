@@ -365,6 +365,18 @@ function updateAI(h, dt) {
     var foeTowerDanger = foeTower &&
       dist(knownFoe, foeTower) < structureRange(foeTower) + 33 &&
       !G.minions.some(function (m) { return m.alive && m.team === h.team && dist(m, foeTower) <= structureRange(foeTower) + 30; });
+    var foeTowerAlive = !!(foeTower && foeTower.alive && !structureInvulnerable(foeTower));
+    var allyMinionsUnderFoeTower = foeTowerAlive && G.minions.some(function (m) {
+      return m.alive && m.team === h.team && dist(m, foeTower) <= structureRange(foeTower) + 30;
+    });
+    var allyWaveNearFoeTower = foeTowerAlive && G.minions.some(function (m) {
+      return m.alive && m.team === h.team && dist(m, foeTower) <= structureRange(foeTower) + 280;
+    });
+    var foeDeadPushWindow = foeTowerAlive && !foe.alive && G.minions.some(function (m) {
+      return m.alive && m.team === h.team && dist(m, foeTower) <= 860;
+    });
+    var hasPushPriority = foeTowerAlive && !stackDanger && (allyMinionsUnderFoeTower || foeDeadPushWindow ||
+      (allyWaveNearFoeTower && (dist(h, foeTower) < 640 || pHpRatio < 0.45)));
 
     // 狀態機（嚴格依 4 層優先級 + 0.35s stateLockUntil 保護）
     if (ai.state === "retreat" || ai.state === "heal") {
@@ -395,7 +407,9 @@ function updateAI(h, dt) {
       }
     } else if (ai.state === "jungle") {
       var mon0 = ai.jungleTarget;
+      var monAlmostDead = !!(mon0 && mon0.alive && mon0.hp / Math.max(1, mon0.maxHp) < 0.30 && dist(h, mon0) <= aiRange + 80);
       if (!mon0 || !mon0.alive || hpRatio < 0.45 ||
+          (hasPushPriority && !monAlmostDead) ||
           (foe.alive && dist(knownFoe, mon0) < 320 && hpRatio < 0.72) ||
           G.minions.some(function (m) { return m.alive && m.team === enemyTeam && myTower && dist(m, myTower) < 340; })) {
         ai.state = "push";
@@ -411,7 +425,8 @@ function updateAI(h, dt) {
       var noEnemyLaneWave = !G.minions.some(function (m) {
         return m.alive && m.team === enemyTeam && dist(h, m) < 420;
       });
-      if (waveSafe && noEnemyLaneWave && hpRatio > 0.56 && h.level >= 2 && (diff.kiteChance || 0.5) >= 0.25) {
+      var nearFoeTowerPush = foeTowerAlive && dist(h, foeTower) < 560 && allyWaveNearFoeTower;
+      if (!hasPushPriority && !nearFoeTowerPush && waveSafe && noEnemyLaneWave && hpRatio > 0.60 && h.level >= 2 && (diff.kiteChance || 0.5) >= 0.25) {
         var bestMon = null, bestMonScore = -1e9;
         var isApHero = arch === "mage" || arch === "peach" || arch === "samus";
         (G.monsters || []).forEach(function (cand) {
@@ -431,7 +446,7 @@ function updateAI(h, dt) {
             (cand.campType === "small" && hpRatio < 0.75 ? 70 : 0);
           if (sc > bestMonScore) { bestMonScore = sc; bestMon = cand; }
         });
-        if (bestMon && Math.random() < 0.62) {
+        if (bestMon && Math.random() < 0.45) {
           ai.state = "jungle";
           ai.jungleTarget = bestMon;
           ai.stateLockUntil = G.time + 0.5;
@@ -468,9 +483,11 @@ function updateAI(h, dt) {
       var enemyPressure = !!(myTower && G.minions.some(function (m) {
         return m.alive && m.team === enemyTeam && dist(m, myTower) < 430;
       }));
-      if (playerNear && !foeInFountainBan && (hpRatio > 0.4 || execIntent || ai.state === "chase")) {
+      var preferTowerNow = allyMinionsUnderFoeTower && !stackDanger && !execIntent &&
+        (!foe.alive || pHpRatio >= 0.45) && dist(h, foeTower) < structureRange(foeTower) + 120;
+      if (playerNear && !preferTowerNow && !foeInFountainBan && (hpRatio > 0.4 || execIntent || ai.state === "chase")) {
         var away = Math.atan2(h.y - knownFoe.y, h.x - knownFoe.x);
-        var want = arch === "mage" ? 248 : (arch === "samus" ? 235 : (arch === "ranged" ? 188 : (arch === "fox" ? 185 : (arch === "peach" ? 212 : (arch === "sheik" ? 78 : (arch === "tank" ? 68 : 62))))));
+        var want = arch === "mage" ? 202 : (arch === "samus" ? 192 : (arch === "ranged" ? 188 : (arch === "fox" ? 185 : (arch === "peach" ? 182 : (arch === "sheik" ? 78 : (arch === "tank" ? 68 : 62))))));
         if (ai.state === "chase") want = Math.min(want, aiRange * 0.82);
         if (foeStealthed) want = Math.max(want, 175);
         var kiteMul = Math.max(0.2, diff.kiteChance || 0.55);
@@ -512,7 +529,7 @@ function updateAI(h, dt) {
           });
           if (tanking2 && !stackDanger) {
             var dp = lanePoint(toLaneCoord(foeTower.x, foeTower.y).s +
-              ownSign * (foeTower.r + (meleeLike ? 52 : 168)), meleeLike ? 30 : 0);
+              ownSign * (foeTower.r + (meleeLike ? Math.min(48, aiRange * 0.72) : Math.max(120, aiRange - 28))), meleeLike ? 30 : 0);
             ai.tx = dp.x; ai.ty = dp.y;
           }
         }
@@ -852,27 +869,29 @@ function updateAI(h, dt) {
     var s = heroStats(h);
     var target = null;
     if (ai.state === "jungle" && ai.jungleTarget && ai.jungleTarget.alive &&
-        dist(h, ai.jungleTarget) - ai.jungleTarget.r <= s.range + 24) {
+        dist(h, ai.jungleTarget) - ai.jungleTarget.r <= s.range) {
       target = ai.jungleTarget;
     } else if (ai.state === "push" || ai.state === "chase") {
+      var tankingTower = !!(foeTower && !structureInvulnerable(foeTower) &&
+        dist(h, foeTower) - foeTower.r <= s.range &&
+        G.minions.some(function (m) {
+          return m.alive && m.team === h.team && dist(m, foeTower) <= structureRange(foeTower) + 30;
+        }));
+      if (tankingTower && (!foe.alive || (ai.state !== "chase" && foe.hp / foe.maxHp > 0.55))) {
+        target = foeTower;
+      }
       var bd = 1e9;
-      G.minions.forEach(function (m) {
+      if (!target) G.minions.forEach(function (m) {
         if (!m.alive || m.team === h.team) return;
         var d = dist(h, m) - m.r;
-        if (d > s.range + 20) return;
+        if (d > s.range) return;
         var score = d - (m.hp <= basicDamageOf(h) ? 500 : 0);
         if (score < bd) { bd = score; target = m; }
       });
-      if (!noHeroAggro && !foeStealthed && foe.alive && dist(h, foe) - foe.r <= s.range + 20 &&
-          (ai.state === "chase" || foe.hp / foe.maxHp < 0.6 || !target || Math.random() < 0.4))
+      if (!noHeroAggro && !foeStealthed && foe.alive && dist(h, foe) - foe.r <= s.range &&
+          (ai.state === "chase" || foe.hp / foe.maxHp < 0.6 || (!target && !tankingTower) || Math.random() < 0.4))
         target = foe;
-      if (!target && foeTower && !structureInvulnerable(foeTower) &&
-          dist(h, foeTower) - foeTower.r <= s.range + 20) {
-        var tanking = G.minions.some(function (m) {
-          return m.alive && m.team === h.team && dist(m, foeTower) <= structureRange(foeTower) + 30;
-        });
-        if (tanking) target = foeTower;
-      }
+      if (!target && tankingTower) target = foeTower;
     }
     if (target) basicAttack(h, Math.atan2(target.y - h.y, target.x - h.x));
   }

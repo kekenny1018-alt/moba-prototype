@@ -442,7 +442,7 @@ document.querySelectorAll(".util-btn").forEach(function (btn) {
   btn.addEventListener("pointerdown", function (e) {
     e.stopPropagation(); e.preventDefault();
     lastPointerUtil = Date.now();
-    if (e.pointerType === "touch") input.mouseActive = false;
+    if (e.pointerType === "touch" || e.pointerType === "pen") input.mouseActive = false;
     if (kind === "flicker") {
       try { btn.setPointerCapture(e.pointerId); } catch (err) {}
       startAim("flicker", e.pointerType, e.pointerId, btn, e.clientX, e.clientY);
@@ -460,7 +460,7 @@ document.querySelectorAll(".util-btn").forEach(function (btn) {
         aiming.pointerId === e.pointerId) {
       e.preventDefault();
       lastPointerUtil = Date.now();
-      updateAimDrag(e.clientX, e.clientY);
+      updateAimDrag(e.clientX, e.clientY, true);
       endAim(true);
     }
   });
@@ -723,7 +723,7 @@ function playerAim() {
   }
   return smartAim(G.player);
 }
-function defaultAim(key) {
+function defaultAim(key, source) {
   var p = G.player;
   var mv = (typeof readLocalMoveVector === "function") ? readLocalMoveVector() : { moving: input.moving, angle: input.moveAngle };
   // 任務二十五瞬移輕點方向：搖桿/鍵盤移動向量優先，靜止取 facing（同 castFlicker）
@@ -732,7 +732,7 @@ function defaultAim(key) {
     return { angle: fang, x: p.x + Math.cos(fang) * FLICKER_DIST,
              y: p.y + Math.sin(fang) * FLICKER_DIST };
   }
-  if (input.mouseActive) return playerAim();
+  if ((source === "key" || source === undefined) && input.mouseActive) return playerAim();
   return smartSkillAim(p, key, mv);
 }
 function playerCast(key) {
@@ -792,9 +792,12 @@ function startAim(key, source, pointerId, btn, cx, cy) {
     var fcenter = frect
       ? toStagePoint(frect.left + frect.width / 2, frect.top + frect.height / 2)
       : toStagePoint(cx, cy);
+    var fdown = (typeof cx === "number" && typeof cy === "number" && isFinite(cx) && isFinite(cy))
+      ? toStagePoint(cx, cy) : fcenter;
     aiming = { key: "flicker", source: source, pointerId: pointerId, btn: btn,
-               cx: fcenter.x, cy: fcenter.y, kongCharge: false, samusCharge: false,
-               maxDrag: 0, cancel: false, aim: defaultAim("flicker") };
+               cx: fcenter.x, cy: fcenter.y, startX: fdown.x, startY: fdown.y,
+               dragged: false, kongCharge: false, samusCharge: false,
+               maxDrag: 0, cancel: false, aim: defaultAim("flicker", source) };
     if (btn) btn.classList.add("aiming");
     return true;
   }
@@ -814,8 +817,11 @@ function startAim(key, source, pointerId, btn, cx, cy) {
     var bcenter = brect
       ? toStagePoint(brect.left + brect.width / 2, brect.top + brect.height / 2)
       : toStagePoint(cx, cy);
+    var bdown = (typeof cx === "number" && typeof cy === "number" && isFinite(cx) && isFinite(cy))
+      ? toStagePoint(cx, cy) : bcenter;
     aiming = { key: "r", source: source, pointerId: pointerId, btn: btn,
-               cx: bcenter.x, cy: bcenter.y, kongCharge: false, samusCharge: false,
+               cx: bcenter.x, cy: bcenter.y, startX: bdown.x, startY: bdown.y,
+               dragged: false, kongCharge: false, samusCharge: false,
                samusBeamAim: true, maxDrag: 0, cancel: false,
                aim: { angle: G.player.samusBeam.targetAngle,
                       x: G.player.x + Math.cos(G.player.samusBeam.targetAngle) * 440,
@@ -834,17 +840,17 @@ function startAim(key, source, pointerId, btn, cx, cy) {
     if (G.player.mp < cdDef.mana) { skillFail(key, "魔力不足"); return false; }
     if (kongCharge) {
       if (isStunned(G.player)) { skillFail("q", "暈眩中，無法施放"); return false; }
-      NET.queueEvent(["cs", "q", defaultAim("q").angle]);
+      NET.queueEvent(["cs", "q", defaultAim("q", source).angle]);
     } else if (samusCharge) {
       if (isStunned(G.player)) { skillFail("q", "暈眩中，無法施放"); return false; }
       if (G.player.samusBeam) { skillFail("q", "雷射發射中"); return false; }
-      NET.queueEvent(["cs", "q", defaultAim("q").angle]);
+      NET.queueEvent(["cs", "q", defaultAim("q", source).angle]);
     }
   } else {
     if (kongCharge && !kongStartCharge(G.player)) return false;
     // 任務二十八：薩姆斯 Q 按下即開始蓄能（只扣魔力、放開才進冷卻並發射），
     // 拖曳調整 samusChargeAngle、拖回中心不取消；輕點放開朝最近敵英雄
-    if (samusCharge && !samusStartCharge(G.player, defaultAim(key).angle)) return false;
+    if (samusCharge && !samusStartCharge(G.player, defaultAim(key, source).angle)) return false;
   }
   var def = skillDef(G.player, key);
   if (!kongCharge && !samusCharge && G.player.cds[key] > 0) { skillFail(key, def.name + " 冷卻中"); return false; }
@@ -853,30 +859,41 @@ function startAim(key, source, pointerId, btn, cx, cy) {
   var center = rect
     ? toStagePoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
     : toStagePoint(cx, cy);
+  var downPt = (typeof cx === "number" && typeof cy === "number" && isFinite(cx) && isFinite(cy))
+    ? toStagePoint(cx, cy) : center;
   aiming = {
     key: key, source: source, pointerId: pointerId, btn: btn,
-    cx: center.x, cy: center.y, kongCharge: kongCharge, samusCharge: samusCharge,
-    maxDrag: 0, cancel: false, aim: defaultAim(key)
+    cx: center.x, cy: center.y, startX: downPt.x, startY: downPt.y,
+    dragged: false, kongCharge: kongCharge, samusCharge: samusCharge,
+    maxDrag: 0, cancel: false, aim: defaultAim(key, source)
   };
   if (btn) btn.classList.add("aiming");
   return true;
 }
-function updateAimDrag(cx, cy) {
+function updateAimDrag(cx, cy, isRelease) {
   if (!aiming) return;
   var sp = toStagePoint(cx, cy);
-  var dx = sp.x - aiming.cx, dy = sp.y - aiming.cy;
+  var ox = (typeof aiming.startX === "number") ? aiming.startX : aiming.cx;
+  var oy = (typeof aiming.startY === "number") ? aiming.startY : aiming.cy;
+  var dx = sp.x - ox, dy = sp.y - oy;
   var drag = Math.sqrt(dx * dx + dy * dy);
   aiming.maxDrag = Math.max(aiming.maxDrag, drag);
-  aiming.cancel = !aiming.kongCharge && !aiming.samusCharge && !aiming.samusBeamAim &&
-    aiming.maxDrag > 38 && drag < 20;   // 蓄力/蓄能/雷射轉向不可拖回取消
-  if (drag >= 14) aiming.aim = aimFromDrag(dx, dy);
-  else if (!aiming.cancel && !aiming.samusBeamAim) aiming.aim = defaultAim(aiming.key);
+  if (!aiming.dragged && drag >= (isRelease ? 26 : 20)) aiming.dragged = true;
+  if (!aiming.dragged) {
+    aiming.cancel = false;
+    if (!aiming.samusBeamAim) aiming.aim = defaultAim(aiming.key, aiming.source);
+  } else {
+    aiming.cancel = !aiming.kongCharge && !aiming.samusCharge && !aiming.samusBeamAim &&
+      aiming.maxDrag > 42 && drag < 18;   // 蓄力/蓄能/雷射轉向不可拖回取消
+    if (drag >= 14) aiming.aim = aimFromDrag(dx, dy);
+    else if (!aiming.cancel && !aiming.samusBeamAim) aiming.aim = defaultAim(aiming.key, aiming.source);
+  }
   // 任務二十八：蓄能拖曳即時調發射角；雷射拖曳更新目標轉向角
-  if (aiming.samusCharge && drag >= 14) {
+  if (aiming.samusCharge && aiming.dragged && drag >= 14) {
     if (isOnlineLockstep()) NET.queueEvent(["ca", "q", aiming.aim.angle]);
     else if (G.player.samusChargingQ) G.player.samusChargeAngle = aiming.aim.angle;
   }
-  if (aiming.samusBeamAim && drag >= 14) {
+  if (aiming.samusBeamAim && aiming.dragged && drag >= 14) {
     if (isOnlineLockstep()) NET.queueEvent(["ca", "r", aiming.aim.angle]);
     else if (G.player.samusBeam) G.player.samusBeam.targetAngle = aiming.aim.angle;
   }
@@ -897,9 +914,9 @@ function endAim(castIt) {
     return kongReleaseCharge(G.player);
   }
   // 任務二十八：薩姆斯 Q 放開（或中斷/失焦）一律發射能量球；輕點（未拖曳）
-  // 放開時重算朝 440 內最近敵方英雄、無目標朝 facing，拖曳則朝拖曳角
+  // 放開時重算朝最近敵人/面向，拖曳則朝拖曳角
   if (a.samusCharge) {
-    var relAngle = a.maxDrag >= 14 ? a.aim.angle : defaultAim("q").angle;
+    var relAngle = a.dragged ? a.aim.angle : defaultAim("q", a.source).angle;
     if (isOnlineLockstep()) return NET.queueEvent(["cr", "q", relAngle]);
     return samusReleaseCharge(G.player, relAngle);
   }
@@ -908,15 +925,17 @@ function endAim(castIt) {
   // 任務二十五瞬移放開：拖曳方向/輕點預設方向瞬移；拖回取消不扣冷卻
   if (a.key === "flicker") {
     if (castIt && !a.cancel && G.mode === "playing" && G.player.alive) {
-      if (isOnlineLockstep()) return NET.queueEvent(["ut", "flicker", a.aim.angle]);
-      return castFlicker(G.player, a.aim.angle);
+      var fAng = a.dragged ? a.aim.angle : defaultAim("flicker", a.source).angle;
+      if (isOnlineLockstep()) return NET.queueEvent(["ut", "flicker", fAng]);
+      return castFlicker(G.player, fAng);
     }
     if (castIt && a.cancel) toast("已取消施放");
     return false;
   }
   if (castIt && !a.cancel && G.mode === "playing" && G.player.alive) {
-    if (isOnlineLockstep()) return NET.queueEvent(["sk", a.key, a.aim.angle, a.aim.x, a.aim.y]);
-    return castSkill(G.player, a.key, a.aim);
+    var finalAim = (a.dragged || a.source === "key") ? a.aim : defaultAim(a.key, a.source);
+    if (isOnlineLockstep()) return NET.queueEvent(["sk", a.key, finalAim.angle, finalAim.x, finalAim.y]);
+    return castSkill(G.player, a.key, finalAim);
   }
   if (castIt && a.cancel) toast("已取消施放");
   return false;
@@ -1226,7 +1245,7 @@ function isAtkBtnId(id) {
 document.querySelectorAll(".skillBtn").forEach(function (btn) {
   btn.addEventListener("pointerdown", function (e) {
     e.preventDefault();
-    if (e.pointerType === "touch") input.mouseActive = false;
+    if (e.pointerType === "touch" || e.pointerType === "pen") input.mouseActive = false;
     try { btn.setPointerCapture(e.pointerId); } catch (err) {}
     if (isAtkBtnId(btn.id)) {
       atkPointerId = e.pointerId;
@@ -1254,7 +1273,7 @@ document.querySelectorAll(".skillBtn").forEach(function (btn) {
         atkPointerId = null; input.atkHeld = attackPressed = false; input.atkMode = 0;
       }
     } else if (aiming && aiming.pointerId === e.pointerId) {
-      updateAimDrag(e.clientX, e.clientY);
+      updateAimDrag(e.clientX, e.clientY, true);
       endAim(true);
     }
   });
@@ -2843,6 +2862,8 @@ function resize() {
     if (aiming && aiming.btn) {
       var ar = aiming.btn.getBoundingClientRect();
       var ac = toStagePoint(ar.left + ar.width / 2, ar.top + ar.height / 2);
+      if (typeof aiming.startX === "number") aiming.startX += ac.x - aiming.cx;
+      if (typeof aiming.startY === "number") aiming.startY += ac.y - aiming.cy;
       aiming.cx = ac.x; aiming.cy = ac.y;   // 瞄準原點同步新版面，不取消蓄力/蓄能
     }
   }
@@ -2875,7 +2896,7 @@ function loop(ts) {
   lastTs = ts;
   if (!G) return;
 
-  if (aiming && aiming.source === "key" && !aiming.samusBeamAim) aiming.aim = defaultAim(aiming.key);
+  if (aiming && aiming.source === "key" && !aiming.samusBeamAim) aiming.aim = defaultAim(aiming.key, "key");
   // 任務二十八鍵盤瞄準：蓄能角/雷射目標角跟隨滑鼠（轉速上限在戰鬥層）
   if (aiming && aiming.source === "key" && aiming.samusCharge) {
     if (isOnlineLockstep()) NET.queueEvent(["ca", "q", aiming.aim.angle]);
