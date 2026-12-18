@@ -11,7 +11,7 @@ function updateCamera(dt) {
     tx = clamp(aiming.aim.x, 0, WORLD.w);
     ty = clamp(aiming.aim.y, 0, WORLD.h);
   }
-  else if (!p.alive) { var n = nexusOf("blue"); tx = n.x; ty = n.y; }   // 死亡看藍主堡（s=220，不偏移）
+  else if (!p.alive) { var n = nexusOf((p && p.team) || "blue"); tx = n.x; ty = n.y; }   // 死亡看己方主堡（不偏移）
   else {
     // 任務十六：正常跟隨存活玩家時相機目標上移 5.5% VH，角色畫面下移約 5.5% VH，
     // 上方/敵方視野多一點；lerp 與下方 WORLD 邊界夾制照常，泉水不露黑邊
@@ -66,7 +66,9 @@ var HP_BAR_COLORS = {
   neutral: { hero: "#f59e0b", minion: "#f59e0b", structure: "#f59e0b", monster: "#f59e0b" }
 };
 function hpBarColor(team, kind) {
-  var c = HP_BAR_COLORS[team] || HP_BAR_COLORS.neutral;
+  if (team === "neutral") return HP_BAR_COLORS.neutral[kind] || HP_BAR_COLORS.neutral.hero;
+  var allyTeam = (typeof G !== "undefined" && G && G.player && G.player.team) ? G.player.team : "blue";
+  var c = team === allyTeam ? HP_BAR_COLORS.blue : HP_BAR_COLORS.red;
   return c[kind] || c.hero;
 }
 /* color 可為色碼字串或漸層色碼陣列；傳入 now 的血條低血時白閃（魔力條不傳）。
@@ -427,7 +429,7 @@ function drawStructure(s, now) {
   }
   // 敵方建築射程警告 + 鎖定線 + 疊層提示（任務二十一：塔圈 310 / 主堡圈 295，讀 structureRange）
   var sRange = structureRange(s);
-  if (s.team === "red" && G.player.alive && dist(s, G.player) < sRange + 38) {
+  if (G.player && s.team !== G.player.team && G.player.alive && dist(s, G.player) < sRange + 38) {
     var danger = s.currentTarget === G.player;
     ctx.fillStyle = danger ? "rgba(255,60,80,.16)" : "rgba(255,120,120,.07)";
     ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.fill();

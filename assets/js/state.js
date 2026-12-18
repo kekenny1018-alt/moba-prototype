@@ -210,6 +210,7 @@ function newGameState(diffKey, heroId) {
   return {
     mode: "menu",            // menu | playing | paused | shop | train | info | ended
     training: false, train: null,
+    online: false, onlineRole: "offline",
     diff: DIFFS[diffKey] || DIFFS.normal,
     diffKey: diffKey || "normal",
     heroId: ARCHETYPES[heroId] ? heroId : "ranged",

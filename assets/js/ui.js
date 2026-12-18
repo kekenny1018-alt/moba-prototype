@@ -307,10 +307,12 @@ function matchRowHtml(h, label, cls, isPlayer) {
     '<div class="mi-items">' + slots + "</div></div>";
 }
 function renderMatchInfoModal() {
-  if (!G || !G.player || !G.aiHero) return;
+  if (!G || !G.heroes || G.heroes.length < 2) return;
+  var blueH = G.heroes[0], redH = G.heroes[1];
+  var blueIsMe = blueH === G.player, redIsMe = redH === G.player;
   $("matchInfoBody").innerHTML =
-    matchRowHtml(G.player, "藍方我方", "blue", true) +
-    matchRowHtml(G.aiHero, "紅方對手", "red", false);
+    matchRowHtml(blueH, blueIsMe ? "藍方我方" : "藍方對手", "blue", blueIsMe) +
+    matchRowHtml(redH, redIsMe ? "紅方我方" : "紅方對手", "red", redIsMe);
 }
 function openMatchInfo() {
   if (matchInfoOpen || !G || G.mode !== "playing") return;
@@ -318,7 +320,7 @@ function openMatchInfo() {
   input.atkHeld = attackPressed = false;
   resetFloatingJoy();
   matchInfoOpen = true;
-  G.mode = "info";   // 暫停場上邏輯與計時（主迴圈僅 playing 更新）
+  if (!G.online) G.mode = "info";   // 線上模式不暫停場上同步；單機暫停場上邏輯與計時
   renderMatchInfoModal();   // 開啟渲染一次，之後零 DOM 寫入
   $("matchInfoOverlay").classList.add("show");
   var chip = $("scoreChip");
@@ -543,11 +545,31 @@ function updateStatusBar() {
   }).join("");
   bar.style.display = "flex";
 }
+var netBadgeSig = "";
+function updateNetHudBadge() {
+  var el = $("netHudBadge");
+  if (!el) return;
+  var show = !!(G && G.online && typeof NET !== "undefined" && NET.isOnline() && G.mode !== "menu" && G.mode !== "ended");
+  var txt = "";
+  if (show) {
+    if (!NET.connected) txt = "🔴 斷線重連中";
+    else if (NET.latency >= 0) {
+      var dot = NET.latency < 100 ? "🟢" : (NET.latency < 220 ? "🟡" : "🔴");
+      txt = dot + " " + NET.latency + "ms";
+    } else txt = "🟢 連線中";
+  }
+  var sig = (show ? "1" : "0") + "|" + txt;
+  if (sig === netBadgeSig) return;
+  netBadgeSig = sig;
+  el.classList.toggle("hidden", !show);
+  if (show) el.textContent = txt;
+}
 function updateHUD() {
   if (!G || !G.player) return;
   var p = G.player;
   updateScoreChip();
   updateTrainQuickBtn();
+  updateNetHudBadge();
   updateUtilBar();   // 任務二十四：三鍵冷卻/吟唱（簽章髒檢查）
   updateStatusBar();   // 任務二十五：三鍵上方狀態圖示列（簽章髒檢查）
   var gVal = Math.floor(p.gold);
@@ -1187,10 +1209,15 @@ window.addEventListener("pointerup", function (e) {
 document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
 
 window.addEventListener("keydown", function (e) {
+  var ae = document.activeElement;
+  if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) return;
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].indexOf(e.code) >= 0) e.preventDefault();
   if (e.repeat) { input.keys[e.code] = true; return; }
   input.keys[e.code] = true;
-  if (G.mode === "menu" && (e.code === "Enter" || e.code === "Space")) { startGame(selectedDiff, selectedHero); return; }
+  if (G.mode === "menu" && (e.code === "Enter" || e.code === "Space")) {
+    if (typeof NET !== "undefined" && NET.isOnline()) return;
+    startGame(selectedDiff, selectedHero); return;
+  }
   if (e.code === "KeyM") { toggleSound(); return; }
   if (G.mode === "playing") {
     var skillKey = { KeyQ: "q", Digit1: "q", KeyF: "w", Digit2: "w",
@@ -1238,7 +1265,7 @@ window.addEventListener("blur", function () {
 document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
 document.addEventListener("dblclick", function (e) { e.preventDefault(); });
 document.addEventListener("visibilitychange", function () {
-  if (document.hidden && G && G.mode === "playing") openPause("pause");
+  if (document.hidden && G && G.mode === "playing" && !G.online) openPause("pause");
 });
 
 /* ---------- 流程控制 ---------- */
@@ -1249,6 +1276,15 @@ var selectedMode = "normal";   // normal | training
 var menuTab = "mine";          // mine（我方角色）| foe（對手角色）
 function shortHeroName(arch) { return arch.blueName.slice(2); }   // 蒼藍森喜鋼 -> 森喜鋼
 function updateVsSummary() {
+  if (typeof NET !== "undefined" && NET.isOnline()) {
+    var bArch = ARCHETYPES[NET.hostHero] || ARCHETYPES.ranged;
+    var rArch = ARCHETYPES[NET.clientHero] || ARCHETYPES.ranged;
+    var bRole = NET.isHost() ? "藍隊(我)" : "藍隊";
+    var rRole = NET.isClient() ? "紅隊(我)" : "紅隊";
+    $("vsSummary").textContent = bRole + "：" + bArch.icon + " " + shortHeroName(bArch) +
+      " VS " + rRole + "：" + rArch.icon + " " + shortHeroName(rArch);
+    return;
+  }
   var mine = ARCHETYPES[selectedHero];
   var foeTxt = selectedAiHeroId === "random" ? "🎲 隨機"
     : ARCHETYPES[selectedAiHeroId].icon + " " + shortHeroName(ARCHETYPES[selectedAiHeroId]);
@@ -1308,6 +1344,9 @@ function renderHeroGrid() {
   var grid = $("heroGrid");
   if (!grid) return;
   grid.innerHTML = "";
+  var onlineNow = typeof NET !== "undefined" && NET.isOnline();
+  if (onlineNow && menuTab !== "mine") menuTab = "mine";
+  if ($("tabFoe")) $("tabFoe").style.display = onlineNow ? "none" : "";
   if (menuTab === "foe") grid.appendChild(makeHeroCell("random"));
   Object.keys(ARCHETYPES).forEach(function (id) { grid.appendChild(makeHeroCell(id)); });
   updateVsSummary();
@@ -1316,6 +1355,7 @@ function pickHeroCell(id) {
   if (menuTab === "mine") {
     selectedHero = id;
     updateSkillButtons(selectedHero);
+    if (typeof NET !== "undefined" && NET.isOnline()) NET.sendHeroPick(id);
   } else {
     selectedAiHeroId = id;
   }
@@ -1404,14 +1444,52 @@ function startGame(diffKey, heroId, aiHeroId, modeKey) {
   beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
   updateHUD();
 }
+function startOnlineGame(localTeam, blueArch, redArch) {
+  var myTeam = localTeam === "red" ? "red" : "blue";
+  setupWorld("normal", blueArch || "ranged", redArch || "ranged");
+  G.online = true;
+  G.onlineRole = myTeam === "blue" ? "host" : "client";
+  G.training = false;
+  G.train = null;
+  G.mode = "playing";
+  var blueH = G.heroes[0], redH = G.heroes[1];
+  blueH.isPlayer = (myTeam === "blue");
+  redH.isPlayer = (myTeam === "red");
+  G.player = myTeam === "blue" ? blueH : redH;
+  G.aiHero = myTeam === "blue" ? redH : blueH;
+  G.heroId = G.player.archetype;
+  selectedHero = G.heroId;
+  G.cam.x = G.player.x;
+  G.cam.y = G.player.y;
+  hideOverlays();
+  closeMatchInfo();
+  endAim(false);
+  input.atkHeld = attackPressed = false;
+  resetFloatingJoy();
+  $("feed").innerHTML = "";
+  resetKillBanner();
+  scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = ""; lastRecSig = ""; netBadgeSig = "";
+  resetCdVisualCache();
+  updateSkillButtons(G.heroId);
+  announce("🌐 線上 1v1 開始",
+    (myTeam === "blue" ? "你是藍隊 " : "你是紅隊 ") + G.player.name + " vs " + G.aiHero.name);
+  feed("🌐 線上 1v1 階段一：已同步雙方移動、面向與血魔狀態");
+  feed(myTeam === "blue" ? "🔵 你是房主（藍隊）" : "🔴 你是挑戰者（紅隊）");
+  beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
+  updateHUD();
+}
 function restartGame() {
+  if (G && G.online) return;
   startGame(G ? G.diffKey : selectedDiff, G ? G.heroId : selectedHero, null,
     G && G.training ? "training" : "normal");
 }
-function toMenu() {
+function toMenu(skipNetLeave) {
+  if (skipNetLeave !== true && typeof NET !== "undefined" && NET.isOnline()) {
+    NET.leaveRoom("", true);
+  }
   setupWorld(selectedDiff, selectedHero, selectedAiHeroId);
   G.mode = "menu";
-  G.training = false; G.train = null;
+  G.training = false; G.train = null; G.online = false; G.onlineRole = "offline";
   closeMatchInfo();   // 任務十七：回選單自動關閉戰況彈窗
   resetKillBanner();
   endAim(false);
@@ -1423,8 +1501,9 @@ function toMenu() {
   renderHeroGrid();
   renderHeroDetail(menuTab === "foe" ? selectedAiHeroId : selectedHero);
   $("menuOverlay").classList.add("show");
-  scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = "";
+  scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = ""; netBadgeSig = "";
   resetCdVisualCache();
+  if (typeof renderNetLobby === "function") renderNetLobby();
   updateHUD();
 }
 function openPause(kind) {
@@ -1432,36 +1511,38 @@ function openPause(kind) {
   endAim(false);
   input.atkHeld = attackPressed = false;
   resetFloatingJoy();   // 任務十六：點 ⚙️ 先釋放跟手搖桿再暫停開設定面板
-  G.mode = "paused";
-  // 訓練設定僅訓練模式顯示；操作說明每次開啟先收合，面板維持緊湊
-  $("btnTrainSettings").style.display = G.training ? "" : "none";
+  if (!G.online) G.mode = "paused";
+  // 訓練設定僅訓練模式顯示；線上模式隱藏訓練與重開；操作說明每次開啟先收合
+  $("btnTrainSettings").style.display = (G.training && !G.online) ? "" : "none";
+  $("btnRestart").style.display = G.online ? "none" : "";
+  $("btnToMenu").textContent = G.online ? "離開房間（返回主選單）" : "返回主選單";
   $("pauseHelp").style.display = "none";
   $("btnHelpToggle").setAttribute("aria-expanded", "false");
   $("btnHelpToggle").textContent = "📖 操作說明（點按展開）";
   syncSoundLabel();
-  if (kind === "restart") {
+  if (kind === "restart" && !G.online) {
     $("pauseTitle").textContent = "重新開始？";
     $("pauseText").textContent = "目前這局的進度將會放棄，重新開始一局。";
     $("btnResume").textContent = "取消，繼續遊戲";
     $("btnRestart").textContent = "確認重新開始";
   } else {
     $("pauseTitle").textContent = "⚙️ 設定";
-    $("pauseText").textContent = "戰鬥暫停中，喝口水再上。";
-    $("btnResume").textContent = "繼續遊戲";
+    $("pauseText").textContent = G.online ? "線上對戰進行中（開啟設定不會暫停遊戲）。" : "戰鬥暫停中，喝口水再上。";
+    $("btnResume").textContent = G.online ? "關閉設定" : "繼續遊戲";
     $("btnRestart").textContent = "重新開始";
   }
   $("pauseOverlay").classList.add("show");
 }
 function closePause() {
-  if (G.mode !== "paused") return;
-  G.mode = "playing";
+  if (G.mode === "paused") G.mode = "playing";
   $("pauseOverlay").classList.remove("show");
 }
 function endGame(winner) {
   if (G.mode === "ended" || G.training) return;
   G.mode = "ended"; G.winner = winner;
   resetFloatingJoy();
-  var win = winner === "blue";
+  var myTeam = (G.player && G.player.team) ? G.player.team : "blue";
+  var win = winner === myTeam;
   announce(win ? "🏆 勝利！" : "💀 敗北", win ? "敵方主堡已被摧毀" : "我方主堡已被摧毀");
   sfx(win ? "win" : "lose");
   if (!reducedMotion) G.cam.shake = 14;
@@ -1470,11 +1551,12 @@ function endGame(winner) {
     $("endTitle").textContent = win ? "🏆 勝利！" : "💀 敗北";
     $("endTitle").style.color = win ? "#ffd97a" : "#ff8fa0";
     $("endText").textContent = (win ? "敵方主堡已被摧毀，漂亮的一局！" : "我方主堡已被摧毀，再挑戰一次吧。") +
-      "（難度：" + G.diff.label + "）";
+      (G.online ? "（線上 1v1）" : "（難度：" + G.diff.label + "）");
     $("endTime").textContent = fmtTime(G.time);
     $("endKills").textContent = G.player.kills;
     $("endDeaths").textContent = G.player.deaths;
     $("endLevel").textContent = G.player.level;
+    $("btnAgain").style.display = G.online ? "none" : "";
     $("endOverlay").classList.add("show");
   }, 1200);
 }
@@ -1784,7 +1866,7 @@ function openShop() {
   endAim(false);
   input.atkHeld = attackPressed = false;
   resetFloatingJoy();
-  G.mode = "shop";
+  if (!G.online) G.mode = "shop";
   var tabItems = getShopItemsForTab(G.player, shopTab);
   if (shopSel.mode !== "shop" || !shopSel.itemId)
     shopSel = { mode: "shop", itemId: tabItems[0] ? tabItems[0].id : null, slotIdx: -1 };
@@ -1793,7 +1875,7 @@ function openShop() {
 }
 function closeShop() {
   if (G.mode !== "shop" && !$("shopOverlay").classList.contains("show")) return;
-  G.mode = "playing";
+  if (G.mode === "shop") G.mode = "playing";
   $("shopOverlay").classList.remove("show");
 }
 $("shopBtn").addEventListener("click", function () {
@@ -1970,30 +2052,75 @@ document.querySelectorAll("[data-close]").forEach(function (btn) {
 });
 
 /* ---------- 主更新 ---------- */
-function updatePlayer(dt) {
-  var p = G.player;
-  if (!p.alive || isStunned(p) || isSleeping(p)) { input.moving = false; p.moving = false; return; }
-  if (kongLocked(p) || p.peachChannelR || p.samusBeam || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }   // 任務三十六涅槃鎖移動   // E 前搖/R 發射器/碧姬吟唱/薩姆斯雷射鎖移動；蓄力/蓄能可慢移
+function readLocalMoveVector() {
   var vx = input.joyX, vy = input.joyY;
   if (input.keys["KeyA"] || input.keys["ArrowLeft"]) vx -= 1;
   if (input.keys["KeyD"] || input.keys["ArrowRight"]) vx += 1;
   if (input.keys["KeyW"] || input.keys["ArrowUp"]) vy -= 1;
   if (input.keys["KeyS"] || input.keys["ArrowDown"]) vy += 1;
   var len = Math.sqrt(vx * vx + vy * vy);
-  input.moving = len > 0.16;
+  var moving = len > 0.16;
+  if (moving && len > 1) { vx /= len; vy /= len; len = 1; }
+  return { vx: vx, vy: vy, len: len, moving: moving, angle: moving ? Math.atan2(vy, vx) : 0 };
+}
+function updatePlayer(dt) {
+  var p = G.player;
+  if (!p.alive || isStunned(p) || isSleeping(p)) { input.moving = false; p.moving = false; return; }
+  if (kongLocked(p) || p.peachChannelR || p.samusBeam || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }   // 任務三十六涅槃鎖移動   // E 前搖/R 發射器/碧姬吟唱/薩姆斯雷射鎖移動；蓄力/蓄能可慢移
+  var mv = readLocalMoveVector();
+  input.moving = mv.moving;
   if (input.moving && p.recallActive) interruptRecall(p);   // 任務二十四：主動移動中斷回城
   if (input.moving) {
-    if (len > 1) { vx /= len; vy /= len; len = 1; }
-    input.moveAngle = Math.atan2(vy, vx);
+    input.moveAngle = mv.angle;
     var speed = heroStats(p).speed * (G.time < p.slowUntil ? 1 - p.slowFactor : 1);
-    p.x += vx * speed * dt;
-    p.y += vy * speed * dt;
+    p.x += mv.vx * speed * dt;
+    p.y += mv.vy * speed * dt;
     p.walkPhase += dt * 10;
     p.moving = true;
     if (!input.mouseActive) p.facing = input.moveAngle;
   } else p.moving = false;
   if (input.mouseActive) p.facing = playerAim().angle;
   if (input.atkHeld) basicAttack(p, input.mouseActive ? playerAim().angle : null);
+}
+function applyRemoteHeroInput(h, rInput, dt) {
+  if (!h || !h.alive || isStunned(h) || isSleeping(h) ||
+      kongLocked(h) || h.peachChannelR || h.samusBeam || G.time < (h.nirvanaUntil || 0)) {
+    if (h) h.moving = false;
+    return;
+  }
+  if (!rInput) { h.moving = false; return; }
+  var vx = Number(rInput.moveX) || 0, vy = Number(rInput.moveY) || 0;
+  var len = Math.sqrt(vx * vx + vy * vy);
+  var moving = len > 0.16;
+  if (moving && h.recallActive) interruptRecall(h);
+  if (moving) {
+    if (len > 1) { vx /= len; vy /= len; }
+    var speed = heroStats(h).speed * (G.time < h.slowUntil ? 1 - h.slowFactor : 1);
+    h.x += vx * speed * dt;
+    h.y += vy * speed * dt;
+    h.walkPhase += dt * 10;
+    h.moving = true;
+    h.facing = (typeof rInput.facing === "number" && isFinite(rInput.facing)) ? rInput.facing : Math.atan2(vy, vx);
+  } else {
+    h.moving = false;
+    if (typeof rInput.facing === "number" && isFinite(rInput.facing)) h.facing = rInput.facing;
+  }
+}
+function updateClientOnline(dt) {
+  var p = G.player;
+  if (p && p.alive && !isStunned(p) && !isSleeping(p) &&
+      !kongLocked(p) && !p.peachChannelR && !p.samusBeam && G.time >= (p.nirvanaUntil || 0)) {
+    var mv = readLocalMoveVector();
+    input.moving = mv.moving;
+    if (mv.moving) input.moveAngle = mv.angle;
+    var desiredFacing = input.mouseActive ? playerAim().angle : (mv.moving ? mv.angle : null);
+    NET.sendClientInput(mv.moving ? mv.vx : 0, mv.moving ? mv.vy : 0, desiredFacing, mv.moving);
+  } else {
+    input.moving = false;
+    NET.sendClientInput(0, 0, null, false);
+  }
+  NET.applyClientSnapshotInterpolation(G, dt);
+  updateFx(dt);
 }
 function update(dt) {
   G.time += dt;
@@ -2017,8 +2144,11 @@ function update(dt) {
     }
   });
   updatePlayer(dt);
+  if (G.online && typeof NET !== "undefined" && NET.isHost()) {
+    applyRemoteHeroInput(G.heroes[1], NET.remoteInputs.red, dt);
+  }
   G.heroes.forEach(function (h) { updateHeroCommon(h, dt); });
-  updateAI(G.aiHero, dt);
+  if (!G.online) updateAI(G.aiHero, dt);
   G.minions.forEach(function (m) { updateMinion(m, dt); });
   (G.monsters || []).forEach(function (mon) { updateMonster(mon, dt); });
   G.structures.forEach(function (s) { updateTower(s, dt); s.flash = Math.max(0, (s.flash || 0) - dt); });
@@ -2112,13 +2242,103 @@ function loop(ts) {
     G.player.samusChargeAngle = aiming.aim.angle;
   if (aiming && aiming.source === "key" && aiming.samusBeamAim && G.player.samusBeam)
     G.player.samusBeam.targetAngle = playerAim().angle;
-  if (G.mode === "playing") update(dt);
+  var onlineActive = !!(G.online && typeof NET !== "undefined" && NET.isOnline() && G.mode !== "menu" && G.mode !== "ended");
+  if (G.mode === "playing" || onlineActive) {
+    if (G.online && typeof NET !== "undefined" && NET.isClient()) updateClientOnline(dt);
+    else {
+      update(dt);
+      if (G.online && typeof NET !== "undefined" && NET.isHost()) NET.sendHostSnapshot(G);
+    }
+  }
   else if (G.mode === "ended" || G.mode === "menu") updateFx(dt);
   updateCamera(dt);
   render(ts);
   if (frameCount % 3 === 0) drawMinimap();
   if (frameCount % 4 === 0) updateHUD();
 }
+function renderNetLobby() {
+  if (typeof NET === "undefined" || !$("netLobby")) return;
+  var online = NET.isOnline();
+  $("netIdleControls").classList.toggle("hidden", online);
+  $("netRoomBar").classList.toggle("hidden", !online);
+  var pickRow = document.querySelector(".menuPickRow");
+  if (pickRow) pickRow.classList.toggle("net-locked", online);
+  if (online) {
+    $("netRoomCode").textContent = NET.roomCode || "-----";
+    $("btnNetCopy").classList.toggle("hidden", !NET.isHost());
+    var stTxt = "";
+    if (NET.status === "creating") stTxt = "⏳ 建立房間中…";
+    else if (NET.status === "waiting") stTxt = "⏳ 等待紅隊加入…";
+    else if (NET.status === "joining") stTxt = "⏳ 連線至房主中…";
+    else if (NET.status === "connected" || NET.status === "ingame") {
+      stTxt = "🟢 已連線" + (NET.latency >= 0 ? "（" + NET.latency + "ms）" : "");
+    }
+    $("netRoomStatus").textContent = stTxt;
+    var bArch = ARCHETYPES[NET.hostHero] || ARCHETYPES.ranged;
+    var rArch = ARCHETYPES[NET.clientHero] || ARCHETYPES.ranged;
+    $("netLobbyVs").textContent = "藍：" + bArch.icon + shortHeroName(bArch) +
+      " / 紅：" + (NET.connected ? rArch.icon + shortHeroName(rArch) : "待加入");
+    var startBtn = $("btnNetStart");
+    startBtn.classList.toggle("hidden", !NET.isHost());
+    startBtn.disabled = !(NET.isHost() && NET.connected);
+  }
+  var msgEl = $("netMsg");
+  if (NET.errorMsg) {
+    msgEl.textContent = NET.errorMsg;
+    msgEl.classList.remove("hidden");
+  } else {
+    msgEl.textContent = "";
+    msgEl.classList.add("hidden");
+  }
+  if (G && G.mode === "menu") renderHeroGrid();
+}
+(function initNetLobby() {
+  if (typeof NET === "undefined" || !$("netLobby")) return;
+  NET.onStateChange = renderNetLobby;
+  NET.onStartMatch = function (team, hostHero, clientHero) {
+    startOnlineGame(team, hostHero, clientHero);
+  };
+  NET.onDisconnect = function (msg) {
+    if (G && G.online) {
+      toMenu(true);
+      toast(msg || "連線已中斷");
+    }
+    renderNetLobby();
+  };
+  $("btnNetCreate").addEventListener("click", function () {
+    NET.createRoom(selectedHero);
+  });
+  $("btnNetJoin").addEventListener("click", function () {
+    NET.joinRoom($("netCodeInput").value, selectedHero);
+  });
+  $("netCodeInput").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      NET.joinRoom($("netCodeInput").value, selectedHero);
+    }
+  });
+  $("btnNetCopy").addEventListener("click", function () {
+    var code = NET.roomCode;
+    if (!code) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(function () {
+        toast("已複製房號：" + code);
+      }).catch(function () {
+        toast("房號：" + code);
+      });
+    } else {
+      toast("房號：" + code);
+    }
+  });
+  $("btnNetStart").addEventListener("click", function () {
+    NET.startOnlineMatch();
+  });
+  $("btnNetLeave").addEventListener("click", function () {
+    NET.leaveRoom("", true);
+    renderNetLobby();
+  });
+  renderNetLobby();
+})();
 initKillBanner();
 setupWorld("normal", "ranged", selectedAiHeroId);
 G.mode = "menu";
@@ -2226,6 +2446,8 @@ window.MOBA_DEBUG = {
   heroProps: HERO_PROPS, heroPropsConfig: HERO_PROPS_CONFIG, getPropSprite: getPropSprite,
   getSamusMuzzleWorld: getSamusMuzzleWorld, getFoxMuzzleWorld: getFoxMuzzleWorld,
   formatCdText: formatCdText,
+  NET: typeof NET !== "undefined" ? NET : null,
+  startOnlineGame: startOnlineGame,
   get selectedAiHeroId() { return selectedAiHeroId; },
   selectHero: function (id) {
     selectedHero = id;

@@ -28,7 +28,7 @@
     String(mode === "phone" ? Math.max(0.85, Math.min(1, vh / 390)) : 1));
 })();
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=54" />
+<link rel="stylesheet" href="assets/css/style.css?v=55" />
 </head>
 <body>
 <div id="stage">
@@ -55,7 +55,9 @@
   <span id="scoreBlue">0</span><span class="sc-sep">:</span><span id="scoreRed">0</span><span class="sc-sep">｜</span><span id="gameTime">00:00</span><span class="sc-caret">▾</span>
 </button>
 <!-- 任務四十四：頂欄旁極小淡字版本標記（不佔點擊），真機截圖確認非舊快取 -->
-<span id="versionTag" aria-hidden="true">v54</span>
+<span id="versionTag" aria-hidden="true">v55</span>
+<!-- 任務五十五：線上 1v1 連線狀態 / Ping 指示 -->
+<div id="netHudBadge" class="hidden" aria-live="polite"></div>
 <!-- 任務二十五：三鍵上方狀態圖示列（pointer-events none） -->
 <div id="statusBar" aria-label="增益與減益狀態"></div>
 
@@ -165,6 +167,27 @@
       <div class="menuStartCol">
         <button class="bigBtn" id="btnStart">開始戰鬥</button>
       </div>
+    </div>
+    <!-- 任務五十五：線上 1v1（PeerJS 房主制大廳） -->
+    <div class="netLobbyBox" id="netLobby">
+      <div class="netLobbyRow" id="netIdleControls">
+        <span class="netLobbyTitle">🌐 線上 1v1</span>
+        <button type="button" class="netBtn netBtnBlue" id="btnNetCreate">建立房間（藍隊）</button>
+        <div class="netJoinGroup">
+          <input id="netCodeInput" class="netCodeInput" type="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="輸入房號" aria-label="輸入房號" />
+          <button type="button" class="netBtn netBtnRed" id="btnNetJoin">加入房間（紅隊）</button>
+        </div>
+      </div>
+      <div class="netLobbyRow hidden" id="netRoomBar">
+        <span class="netLobbyTitle">🌐 線上房間</span>
+        <span class="netRoomPill">房號 <strong id="netRoomCode">-----</strong></span>
+        <button type="button" class="netBtn netBtnGhost" id="btnNetCopy">📋 複製房號</button>
+        <span class="netStatusPill" id="netRoomStatus">⏳ 等待紅隊加入…</span>
+        <span class="netLobbyVs" id="netLobbyVs"></span>
+        <button type="button" class="netBtn netBtnStart" id="btnNetStart" disabled>⚔️ 開始對戰</button>
+        <button type="button" class="netBtn netBtnGhost" id="btnNetLeave">✕ 離開</button>
+      </div>
+      <div class="netMsg hidden" id="netMsg" role="status"></div>
     </div>
     <h3>操作方式</h3>
     <ul>
@@ -346,12 +369,14 @@
 </div>
 
 </div><!-- /#stage -->
-<script src="assets/js/config.js?v=54"></script>
-<script src="assets/js/data.js?v=54"></script>
-<script src="assets/js/state.js?v=54"></script>
-<script src="assets/js/combat.js?v=54"></script>
-<script src="assets/js/ai.js?v=54"></script>
-<script src="assets/js/render.js?v=54"></script>
-<script src="assets/js/ui.js?v=54"></script>
+<script src="assets/js/config.js?v=55"></script>
+<script src="assets/js/data.js?v=55"></script>
+<script src="assets/js/state.js?v=55"></script>
+<script src="assets/js/combat.js?v=55"></script>
+<script src="assets/js/ai.js?v=55"></script>
+<script src="assets/js/render.js?v=55"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="assets/js/net.js?v=55"></script>
+<script src="assets/js/ui.js?v=55"></script>
 </body>
 </html>
