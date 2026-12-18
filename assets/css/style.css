@@ -318,14 +318,24 @@
     white-space: nowrap; pointer-events: none;
   }
   .skillBtn .cdMask {
-    position: absolute; left: 0; right: 0; bottom: 0; height: 0%; z-index: 3;
-    background: rgba(4, 10, 20, .72); pointer-events: none;
+    position: absolute; inset: 0; border-radius: 50%; z-index: 3; pointer-events: none; display: none;
+    background: conic-gradient(from 0deg, rgba(0, 0, 0, .26) 0deg var(--cd-deg, 0deg), rgba(0, 0, 0, .66) var(--cd-deg, 0deg) 360deg);
   }
+  .skillBtn.on-cd .cdMask { display: block; }
   .skillBtn .cdText {
     position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center;
-    font-size: 20px; font-weight: 900; pointer-events: none; text-shadow: 0 2px 4px rgba(0,0,0,.8);
+    font-size: 28px; font-weight: 900; color: #fff; line-height: 1; letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums; pointer-events: none;
+    text-shadow: 0 1px 3px rgba(0,0,0,.95), 0 0 8px rgba(0,0,0,.85), 0 0 2px #000;
   }
-  .skillBtn.noMana { filter: grayscale(.75) brightness(.75); }
+  #btnR .cdText { font-size: 31px; }
+  .skillBtn.noMana:not(.on-cd) { filter: grayscale(.75) brightness(.75); }
+  .skillBtn.noMana .cost { color: #ff9dab; }
+  .skillBtn.cd-ready, .util-btn.cd-ready { animation: cdReadyFlash .32s ease-out; }
+  @keyframes cdReadyFlash {
+    0% { box-shadow: 0 0 0 4px rgba(255,255,255,.92), 0 0 16px rgba(186,230,253,.9), 0 5px 16px rgba(0,0,0,.5); filter: brightness(1.35); }
+    100% { box-shadow: 0 5px 16px rgba(0,0,0,.5); filter: brightness(1); }
+  }
   /* 任務二十：未學技能鎖定（灰暗＋🔒/Lv6）、底部等級圓點。
      圓點在按鈕底部內側（z6 蓋過冷卻遮罩），sk-tag/cost 配合上移讓位。
      任務二十二：升級 + 鈕改傳說式外弧金色菱形（見 .skill-up-hex），
@@ -455,13 +465,16 @@
     border-radius: 999px; padding: 0 4px; line-height: 1.35;
   }
   .util-btn .util-cd-mask {
-    position: absolute; left: 0; right: 0; bottom: 0; height: 0%; z-index: 3;
-    background: rgba(4, 10, 20, .72); pointer-events: none;
+    position: absolute; inset: 0; border-radius: 50%; z-index: 3; pointer-events: none; display: none;
+    background: conic-gradient(from 0deg, rgba(0, 0, 0, .26) 0deg var(--cd-deg, 0deg), rgba(0, 0, 0, .66) var(--cd-deg, 0deg) 360deg);
   }
+  .util-btn.on-cd .util-cd-mask { display: block; }
   .util-btn .util-cd-text {
     position: absolute; inset: 0; z-index: 4; display: flex;
     align-items: center; justify-content: center; pointer-events: none;
-    font-size: 16px; font-weight: 900; text-shadow: 0 2px 4px rgba(0,0,0,.85);
+    font-size: 19px; font-weight: 900; color: #fff; line-height: 1; letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 3px rgba(0,0,0,.95), 0 0 7px rgba(0,0,0,.85), 0 0 2px #000;
   }
   .util-btn.util-active {
     box-shadow: 0 0 0 3px rgba(165,243,252,.95), 0 0 16px rgba(34,211,238,.8), 0 5px 16px rgba(0,0,0,.5);
@@ -855,7 +868,7 @@
   :where(html.layout-phone) .util-btn .util-icon { font-size: 17px; }
   :where(html.layout-phone) .util-btn .util-label { font-size: 9px; }
   :where(html.layout-phone) .util-btn .util-key { display: none; }
-  :where(html.layout-phone) .util-btn .util-cd-text { font-size: 13px; }
+  :where(html.layout-phone) .util-btn .util-cd-text { font-size: calc(16px * var(--phone-hud-scale)); }
   :where(html.layout-phone) #joy { width: calc(104px * var(--phone-hud-scale)); height: calc(104px * var(--phone-hud-scale)); left: calc(10px + var(--safe-left));
       bottom: calc(10px + var(--safe-bottom)); }
   :where(html.layout-phone) #joyKnob { width: calc(46px * var(--phone-hud-scale)); height: calc(46px * var(--phone-hud-scale)); }
@@ -878,7 +891,8 @@
   :where(html.layout-phone) #btnAtk .key { font-size: 9px; top: 2px; padding: 0 4px; }
   :where(html.layout-phone) .skillBtn .cost { font-size: 8.5px; bottom: 19px; }
   :where(html.layout-phone) .skillBtn .sk-tag { font-size: 9px; bottom: 9px; padding: 0 3px; }
-  :where(html.layout-phone) .skillBtn .cdText { font-size: 15px; }
+  :where(html.layout-phone) .skillBtn .cdText { font-size: 21px; }
+  :where(html.layout-phone) #btnR .cdText { font-size: 23px; }
   :where(html.layout-phone) .skillBtn .skill-lock { font-size: 11px; }
   :where(html.layout-phone) .skillBtn .skill-rank-dots i { width: 4px; height: 4px; }
     /* 任務四十一手機菱形 +：外觀約 31x31（::before 邊長 22 旋轉後 bbox
@@ -1005,7 +1019,8 @@
   :where(html.layout-tablet) .skillBtn .key { font-size: 9.5px; }
   :where(html.layout-tablet) .skillBtn .cost { font-size: 9px; bottom: 22px; }
   :where(html.layout-tablet) .skillBtn .sk-tag { font-size: 9px; bottom: 11px; }
-  :where(html.layout-tablet) .skillBtn .cdText { font-size: 17px; }
+  :where(html.layout-tablet) .skillBtn .cdText { font-size: 23px; }
+  :where(html.layout-tablet) #btnR .cdText { font-size: 24px; }
   :where(html.layout-tablet) .skillBtn .skill-rank-dots i { width: 5px; height: 5px; }
     /* 鎖定態分層：key 頂部、鎖頭/Lv6 中上、魔力中下、短標籤底部、圓點最底，互不重疊 */
   :where(html.layout-tablet) .skillBtn.skill-locked .icon { opacity: .28; transform: translateY(-9px); }
@@ -1030,6 +1045,7 @@
   :where(html.layout-tablet) .util-btn { width: 46px; height: 46px; }
   :where(html.layout-tablet) .util-btn .util-icon { font-size: 18px; }
   :where(html.layout-tablet) .util-btn .util-label { font-size: 9.5px; }
+  :where(html.layout-tablet) .util-btn .util-cd-text { font-size: 17px; }
   :where(html.layout-tablet) #statusBar { left: auto; right: calc(285px + var(--safe-right)); transform: none; bottom: calc(68px + var(--safe-bottom)); max-width: 160px; gap: 5px; }
   :where(html.layout-tablet) .status-cell { width: 28px; height: 28px; }
   :where(html.layout-tablet) .status-cell .st-icon { font-size: 15px; }
@@ -1041,6 +1057,7 @@
     .feedItem { animation: none; }
     .skill-up-hex[data-up="r"]::after { animation: none; }
     .util-btn.util-active { animation: none; }
+    .skillBtn.cd-ready, .util-btn.cd-ready { animation: none; }
   }
 
   /* 直向視窗：舞台旋轉成橫向滿版。任務三十七起只做旋轉，任務三十八起尺寸判定改走邏輯舞台 class，

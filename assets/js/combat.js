@@ -1568,6 +1568,8 @@ function kongStartCooldown(h) {
   var def = skillDef(h, "q"), s = heroStats(h);
   var cdMul = (h.isPlayer && G.training) ? G.train.cdMul : 1;
   h.cds.q = skillBaseCd(def, skillRankOf(h, "q"), "q") * (1 - s.cdr) * cdMul;
+  if (!h.cdTotals) h.cdTotals = { q: 1, w: 1, e: 1, r: 1 };
+  h.cdTotals.q = h.cds.q;
 }
 function kongStartCharge(h) {
   if (!h || h.archetype !== "kong" || !h.alive || G.mode !== "playing") return false;
@@ -1630,6 +1632,8 @@ function samusStartCooldown(h) {
   var def = skillDef(h, "q"), s = heroStats(h);
   var cdMul = (h.isPlayer && G.training) ? G.train.cdMul : 1;
   h.cds.q = skillBaseCd(def, skillRankOf(h, "q"), "q") * (1 - s.cdr) * cdMul;
+  if (!h.cdTotals) h.cdTotals = { q: 1, w: 1, e: 1, r: 1 };
+  h.cdTotals.q = h.cds.q;
 }
 function samusStartCharge(h, aimAngle) {
   if (!h || h.archetype !== "samus" || !h.alive || G.mode !== "playing") return false;
@@ -1730,6 +1734,8 @@ function castSkill(h, key, aim) {
   if (!freeMana) h.mp -= def.mana;
   var cdMul = (h.isPlayer && G.training) ? G.train.cdMul : 1;
   h.cds[key] = skillBaseCd(def, skillRankOf(h, key), key) * (1 - s.cdr) * cdMul;
+  if (!h.cdTotals) h.cdTotals = { q: 1, w: 1, e: 1, r: 1 };
+  h.cdTotals[key] = h.cds[key];
   var arch = h.archetype;
   var rm = skillRankMul(h, key);   // 任務二十：本招傷害/護盾/附傷等級倍率
   aim = aim || (key === "e" && arch === "kong" ? kongEAim(h) : smartAim(h));   // 薩姆斯 Q 已於上方蓄能入口處理

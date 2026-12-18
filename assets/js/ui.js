@@ -149,6 +149,59 @@ function skillFail(key, msg) {
   if (btn) { btn.classList.remove("flash"); void btn.offsetWidth; btn.classList.add("flash"); }
 }
 /* 技能按鈕與 cdMask/cdText 初始化時快取，updateHUD 不再每幀 querySelector */
+function formatCdText(cd) {
+  if (!(cd > 0)) return "";
+  if (cd >= 1) return String(Math.ceil(cd));
+  var tenth = Math.min(9, Math.max(1, Math.round(cd * 10)));
+  return "0." + tenth;
+}
+function applyCdVisual(entry, cd, total, canFlash) {
+  if (!entry || !entry.btn || !entry.maskEl || !entry.textEl) return;
+  var onCd = cd > 0;
+  var ratio = onCd ? clamp(cd / Math.max(0.05, total || 1), 0, 1) : 0;
+  var deg = onCd ? clamp(Math.round((1 - ratio) * 360), 0, 360) : 360;
+  var txt = onCd ? formatCdText(cd) : "";
+  if (entry._cdOn !== onCd) {
+    var wasOn = entry._cdOn === true;
+    entry._cdOn = onCd;
+    entry.btn.classList.toggle("on-cd", onCd);
+    if (!onCd) {
+      entry._cdDeg = -1;
+      entry.maskEl.style.removeProperty("--cd-deg");
+      if (wasOn && canFlash && !reducedMotion) {
+        entry.btn.classList.remove("cd-ready");
+        void entry.btn.offsetWidth;
+        entry.btn.classList.add("cd-ready");
+      }
+    }
+  }
+  if (onCd && entry._cdDeg !== deg) {
+    entry._cdDeg = deg;
+    entry.maskEl.style.setProperty("--cd-deg", deg + "deg");
+  }
+  if (entry._cdTxt !== txt) {
+    entry._cdTxt = txt;
+    entry.textEl.textContent = txt;
+  }
+}
+function resetCdVisualCache() {
+  ["q", "w", "e", "r"].forEach(function (k) {
+    var c = skillBtnCache[k];
+    if (!c) return;
+    c._cdOn = false; c._cdDeg = -1; c._cdTxt = "";
+    c.btn.classList.remove("on-cd", "cd-ready");
+    c.maskEl.style.removeProperty("--cd-deg");
+    c.textEl.textContent = "";
+  });
+  ["recall", "heal", "flicker"].forEach(function (k) {
+    var c = utilBtnCache[k];
+    if (!c) return;
+    c._cdOn = false; c._cdDeg = -1; c._cdTxt = "";
+    c.btn.classList.remove("on-cd", "cd-ready");
+    if (c.maskEl) c.maskEl.style.removeProperty("--cd-deg");
+    if (c.textEl) c.textEl.textContent = "";
+  });
+}
 var skillBtnCache = {};
 ["q", "w", "e", "r"].forEach(function (k) {
   var btn = document.querySelector('.skillBtn[data-skill="' + k + '"]');
@@ -158,8 +211,11 @@ var skillBtnCache = {};
     var dot = document.createElement("i");
     dots.appendChild(dot); dotEls.push(dot);
   }
-  skillBtnCache[k] = { btn: btn, cdMask: btn.querySelector(".cdMask"),
-                       cdText: btn.querySelector(".cdText"),
+  var cdMaskEl = btn.querySelector(".cdMask");
+  var cdTextEl = btn.querySelector(".cdText");
+  skillBtnCache[k] = { btn: btn, cdMask: cdMaskEl, cdText: cdTextEl,
+                       maskEl: cdMaskEl, textEl: cdTextEl,
+                       _cdOn: false, _cdDeg: -1, _cdTxt: "",
                        tag: btn.querySelector(".sk-tag"),
                        lock: btn.querySelector(".skill-lock"),
                        dots: dotEls,
@@ -324,8 +380,13 @@ function updateTrainQuickBtn() {
 var utilBtnCache = {};
 ["recall", "heal", "flicker"].forEach(function (k) {
   var btn = document.querySelector('.util-btn[data-util="' + k + '"]');
-  if (btn) utilBtnCache[k] = { btn: btn, mask: btn.querySelector(".util-cd-mask"),
-                               text: btn.querySelector(".util-cd-text") };
+  if (btn) {
+    var uMaskEl = btn.querySelector(".util-cd-mask");
+    var uTextEl = btn.querySelector(".util-cd-text");
+    utilBtnCache[k] = { btn: btn, mask: uMaskEl, text: uTextEl,
+                        maskEl: uMaskEl, textEl: uTextEl,
+                        _cdOn: false, _cdDeg: -1, _cdTxt: "" };
+  }
 });
 function playerUtil(kind) {
   if (!G || G.mode !== "playing" || !G.player) return false;
@@ -341,13 +402,13 @@ function playerUtil(kind) {
   }
   if (kind === "heal") {
     if (p.utilCds && p.utilCds.heal > 0) {
-      toast("恢復冷卻中（" + Math.ceil(p.utilCds.heal) + " 秒）"); return false;
+      toast("恢復冷卻中（" + formatCdText(p.utilCds.heal) + " 秒）"); return false;
     }
     return castRecovery(p);
   }
   if (kind === "flicker") {
     if (p.utilCds && p.utilCds.flicker > 0) {
-      toast("瞬移冷卻中（" + Math.ceil(p.utilCds.flicker) + " 秒）"); return false;
+      toast("瞬移冷卻中（" + formatCdText(p.utilCds.flicker) + " 秒）"); return false;
     }
     if (isStunned(p) || isSleeping(p) || isKongFlying(p)) { toast("目前無法瞬移"); return false; }
     return castFlicker(p);
@@ -409,19 +470,15 @@ function updateUtilBar() {
   var p = G.player;
   var healCd = p.utilCds ? p.utilCds.heal : 0;
   var flickCd = p.utilCds ? p.utilCds.flicker : 0;
-  var sig = G.mode + "|" + (p.alive ? 1 : 0) + "|" + Math.ceil(healCd) + "|" +
-    Math.ceil(flickCd) + "|" + (p.recallActive ? 1 : 0) + "|" +
+  var healTotal = (p.utilCdTotals && p.utilCdTotals.heal) || RECOVERY_CD;
+  var flickTotal = (p.utilCdTotals && p.utilCdTotals.flicker) || FLICKER_CD;
+  var canFlash = G.mode === "playing";
+  applyCdVisual(utilBtnCache.heal, healCd, healTotal, canFlash);
+  applyCdVisual(utilBtnCache.flicker, flickCd, flickTotal, canFlash);
+  var sig = G.mode + "|" + (p.alive ? 1 : 0) + "|" + (p.recallActive ? 1 : 0) + "|" +
     (G.time < (p.recoveryUntil || 0) ? 1 : 0);
   if (sig === utilSig) return;
   utilSig = sig;
-  var healTotal = (p.utilCdTotals && p.utilCdTotals.heal) || RECOVERY_CD;
-  var flickTotal = (p.utilCdTotals && p.utilCdTotals.flicker) || FLICKER_CD;
-  utilBtnCache.heal.mask.style.height =
-    (healCd > 0 ? clamp(Math.ceil(healCd) / healTotal * 100, 0, 100) : 0) + "%";
-  utilBtnCache.heal.text.textContent = healCd > 0 ? Math.ceil(healCd) : "";
-  utilBtnCache.flicker.mask.style.height =
-    (flickCd > 0 ? clamp(Math.ceil(flickCd) / flickTotal * 100, 0, 100) : 0) + "%";
-  utilBtnCache.flicker.text.textContent = flickCd > 0 ? Math.ceil(flickCd) : "";
   utilBtnCache.recall.btn.classList.toggle("util-active", !!p.recallActive);
   utilBtnCache.heal.btn.classList.toggle("util-active", G.time < (p.recoveryUntil || 0));
   ["recall", "heal", "flicker"].forEach(function (k) {
@@ -495,12 +552,15 @@ function updateHUD() {
   updateStatusBar();   // 任務二十五：三鍵上方狀態圖示列（簽章髒檢查）
   var gVal = Math.floor(p.gold);
   if (gVal !== goldPrev) { goldPrev = gVal; $("shopGoldVal").textContent = gVal; }
+  var cdMul = (G.training && G.train) ? G.train.cdMul : 1;
+  var canFlash = G.mode === "playing";
   ["q", "w", "e", "r"].forEach(function (k) {
     var cache = skillBtnCache[k];
     var def = skillDef(p, k);
-    var cd = p.cds[k], total = skillBaseCd(def, skillRankOf(p, k), k) * (1 - heroStats(p).cdr);
-    cache.cdMask.style.height = (cd > 0 ? clamp(cd / total * 100, 0, 100) : 0) + "%";
-    cache.cdText.textContent = cd > 0 ? Math.ceil(cd) : "";
+    var total = (p.cdTotals && p.cdTotals[k] > 0)
+      ? p.cdTotals[k]
+      : Math.max(0.05, skillBaseCd(def, skillRankOf(p, k), k) * (1 - heroStats(p).cdr) * cdMul);
+    applyCdVisual(cache, p.cds[k], total, canFlash);
     cache.btn.classList.toggle("noMana", p.mp < def.mana);
   });
   updateSkillRankUI();   // 任務二十：鎖定/圓點/+ 鈕（簽章髒檢查）
@@ -657,7 +717,7 @@ function startAim(key, source, pointerId, btn, cx, cy) {
   if (key === "flicker") {
     var fp = G.player;
     if (fp.utilCds && fp.utilCds.flicker > 0) {
-      toast("瞬移冷卻中（" + Math.ceil(fp.utilCds.flicker) + " 秒）"); return false;
+      toast("瞬移冷卻中（" + formatCdText(fp.utilCds.flicker) + " 秒）"); return false;
     }
     if (isStunned(fp) || isSleeping(fp) || isKongFlying(fp)) { toast("目前無法瞬移"); return false; }
     if (aiming) endAim(false);
@@ -1331,6 +1391,7 @@ function startGame(diffKey, heroId, aiHeroId, modeKey) {
   scoreSig = ""; goldPrev = -1; statusSig = "";   // 任務十六/二十五：比分/金錢/狀態列髒檢查重置
   skillRankSig = "";   // 任務二十：技能點 UI 簽章重置
   lastRecSig = "";
+  resetCdVisualCache();
   updateSkillButtons(G.heroId);
   announce(G.training ? "🎯 訓練場" : "⚔️ 戰鬥開始",
     G.training ? "點小地圖下方「🛠️ 訓練」可調冷卻/無敵/金錢/等級/AI，死亡 1.5 秒復活"
@@ -1363,6 +1424,7 @@ function toMenu() {
   renderHeroDetail(menuTab === "foe" ? selectedAiHeroId : selectedHero);
   $("menuOverlay").classList.add("show");
   scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = "";
+  resetCdVisualCache();
   updateHUD();
 }
 function openPause(kind) {
@@ -1805,10 +1867,10 @@ function renderTrainPanel() {
 function trainAction(act) {
   if (!G || !G.training) return;
   var t = trainSettings, p = G.player, ai = G.aiHero;
-  if (act === "cd0") { t.cdMul = 0; p.cds = { q: 0, w: 0, e: 0, r: 0 }; p.utilCds = { heal: 0, flicker: 0 }; }
+  if (act === "cd0") { t.cdMul = 0; p.cds = { q: 0, w: 0, e: 0, r: 0 }; p.utilCds = { heal: 0, flicker: 0 }; resetCdVisualCache(); }
   else if (act === "cd50") t.cdMul = 0.5;
   else if (act === "cd100") t.cdMul = 1;
-  else if (act === "resetCd") { p.cds = { q: 0, w: 0, e: 0, r: 0 }; p.utilCds = { heal: 0, flicker: 0 }; }
+  else if (act === "resetCd") { p.cds = { q: 0, w: 0, e: 0, r: 0 }; p.utilCds = { heal: 0, flicker: 0 }; resetCdVisualCache(); }
   else if (act === "invincible") t.invincible = !t.invincible;
   else if (act === "infMana") { t.infMana = !t.infMana; if (t.infMana) p.mp = p.maxMp; }
   else if (act === "refill") { p.hp = p.maxHp; p.mp = p.maxMp; }
@@ -2163,6 +2225,7 @@ window.MOBA_DEBUG = {
   heroSprites: HERO_SPRITES, getHeroSprite: getHeroSprite,
   heroProps: HERO_PROPS, heroPropsConfig: HERO_PROPS_CONFIG, getPropSprite: getPropSprite,
   getSamusMuzzleWorld: getSamusMuzzleWorld, getFoxMuzzleWorld: getFoxMuzzleWorld,
+  formatCdText: formatCdText,
   get selectedAiHeroId() { return selectedAiHeroId; },
   selectHero: function (id) {
     selectedHero = id;
