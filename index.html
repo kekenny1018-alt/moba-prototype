@@ -28,7 +28,7 @@
     String(mode === "phone" ? Math.max(0.85, Math.min(1, vh / 390)) : 1));
 })();
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=50" />
+<link rel="stylesheet" href="assets/css/style.css?v=51" />
 </head>
 <body>
 <div id="stage">
@@ -55,7 +55,7 @@
   <span id="scoreBlue">0</span><span class="sc-sep">:</span><span id="scoreRed">0</span><span class="sc-sep">｜</span><span id="gameTime">00:00</span><span class="sc-caret">▾</span>
 </button>
 <!-- 任務四十四：頂欄旁極小淡字版本標記（不佔點擊），真機截圖確認非舊快取 -->
-<span id="versionTag" aria-hidden="true">v50</span>
+<span id="versionTag" aria-hidden="true">v51</span>
 <!-- 任務二十五：三鍵上方狀態圖示列（pointer-events none） -->
 <div id="statusBar" aria-label="增益與減益狀態"></div>
 
@@ -228,20 +228,40 @@
   </div>
 </div>
 
-<!-- 商店 -->
+<!-- 商店（任務五十一：傳說對決風格 5 區塊＋賣裝機制） -->
 <div class="overlay" id="shopOverlay">
-  <div class="panel modalPanel">
-    <div class="panel-head">
-      <h2>🛒 裝備商店</h2>
-      <button type="button" class="modal-close-btn" data-close="shop" aria-label="關閉">✕</button>
+  <div class="panel modalPanel aov-shop-panel">
+    <!-- 1. 頂部列 -->
+    <div class="aov-shop-top">
+      <div class="aov-top-left">
+        <span class="aov-shop-title">商店</span>
+        <div id="shopGoldLine" class="aov-gold-pill">🪙 500</div>
+      </div>
+      <div class="aov-view-toggle" id="shopViewToggle" role="tablist" aria-label="檢視切換">
+        <button type="button" class="aov-vbtn sel" data-view="grid">網格</button>
+        <button type="button" class="aov-vbtn" data-view="tree">合成樹</button>
+      </div>
+      <button type="button" class="aov-close-btn" data-close="shop" aria-label="關閉商店">✕</button>
     </div>
-    <div class="panel-body">
-    <div id="shopGoldLine">🪙 500</div>
-    <div id="shopSlots" style="color:#b9dcf7;font-weight:800;font-size:13.5px;margin-top:2px">裝備欄 0 / 6</div>
-    <div class="shopTabs" id="shopTabs"></div>
-    <div id="shopGrid"></div>
-    <div id="shopMsg"></div>
-    <button class="bigBtn" id="btnCloseShop">關閉商店（B）</button>
+    <!-- 2–4. 中段三欄：左分類 / 中瀏覽 / 右詳情與操作 -->
+    <div class="aov-shop-main">
+      <div class="aov-shop-cats" id="shopTabs" role="tablist" aria-label="裝備分類"></div>
+      <div class="aov-shop-center" id="shopCenter">
+        <div id="shopGrid"></div>
+      </div>
+      <div class="aov-shop-detail">
+        <div class="aov-detail-head" id="shopDetailHead"></div>
+        <div class="aov-detail-body" id="shopDetailBody"></div>
+        <div id="shopMsg"></div>
+        <div class="aov-detail-foot">
+          <button type="button" class="aov-action-btn" id="shopActionBtn">購買</button>
+        </div>
+      </div>
+    </div>
+    <!-- 5. 底部 6 格已裝備欄 -->
+    <div class="aov-shop-inv">
+      <span class="aov-inv-label" id="shopSlots">裝備 0/6</span>
+      <div class="aov-inv-slots" id="shopInvBar"></div>
     </div>
   </div>
 </div>
@@ -330,12 +350,12 @@
 </div>
 
 </div><!-- /#stage -->
-<script src="assets/js/config.js?v=50"></script>
-<script src="assets/js/data.js?v=50"></script>
-<script src="assets/js/state.js?v=50"></script>
-<script src="assets/js/combat.js?v=50"></script>
-<script src="assets/js/ai.js?v=50"></script>
-<script src="assets/js/render.js?v=50"></script>
-<script src="assets/js/ui.js?v=50"></script>
+<script src="assets/js/config.js?v=51"></script>
+<script src="assets/js/data.js?v=51"></script>
+<script src="assets/js/state.js?v=51"></script>
+<script src="assets/js/combat.js?v=51"></script>
+<script src="assets/js/ai.js?v=51"></script>
+<script src="assets/js/render.js?v=51"></script>
+<script src="assets/js/ui.js?v=51"></script>
 </body>
 </html>

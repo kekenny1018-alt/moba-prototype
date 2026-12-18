@@ -58,6 +58,24 @@ function purchaseItem(h, item) {
   recalcHeroItems(h);
   return info;
 }
+function sellItemPrice(item) {
+  return item ? Math.floor(item.price * ITEM_SELL_RATIO) : 0;
+}
+/* 任務五十一：賣裝機制（以單位/陣營陣列單位為對象，維持 5v5 擴充彈性） */
+function sellItem(h, slotIndex) {
+  if (!h || !h.items || slotIndex < 0 || slotIndex >= h.items.length) return null;
+  var id = h.items[slotIndex];
+  var item = itemById(id);
+  if (!item) return null;
+  var refund = sellItemPrice(item);
+  h.items.splice(slotIndex, 1);
+  h.gold += refund;
+  recalcHeroItems(h);
+  h.hp = Math.min(h.hp, h.maxHp);
+  h.mp = Math.min(h.mp, h.maxMp);
+  if (!hasItem(h, "omni_weapon")) h.omniArmed = false;
+  return { item: item, refund: refund, slotIndex: slotIndex };
+}
 function recommendedItems(h) {
   if (!h) return [];
   var order = (REC_ORDER[h.archetype] || REC_ORDER.ranged).slice();
@@ -364,8 +382,13 @@ function refreshHero(h, keepRatio) {
   var hpRatio = h.maxHp > 1 ? h.hp / h.maxHp : 1;
   var mpRatio = h.maxMp > 1 ? h.mp / h.maxMp : 1;
   h.maxHp = s.maxHp; h.maxMp = s.maxMp;
-  if (keepRatio) { h.hp = Math.min(h.maxHp, Math.max(1, hpRatio * h.maxHp)); h.mp = mpRatio * h.maxMp; }
-  else { h.hp = Math.min(h.hp, h.maxHp); h.mp = Math.min(h.mp, h.maxMp); }
+  if (keepRatio) {
+    h.hp = h.alive ? Math.min(h.maxHp, Math.max(1, hpRatio * h.maxHp)) : 0;
+    h.mp = Math.min(h.maxMp, Math.max(0, mpRatio * h.maxMp));
+  } else {
+    h.hp = Math.min(h.hp, h.maxHp);
+    h.mp = Math.min(h.mp, h.maxMp);
+  }
 }
 function basicDamageOf(h) {
   var s = heroStats(h);

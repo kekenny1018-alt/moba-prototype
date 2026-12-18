@@ -1037,7 +1037,7 @@ function enableRotatedScroll(el) {
 }
 
 function initRotatedScrollPanels() {
-  var selectors = [".panel:not(.modalPanel)", ".panel-body", ".heroGrid", ".heroDetail"];   // 選角雙欄＋彈窗 body 各自捲動
+  var selectors = [".panel:not(.modalPanel)", ".panel-body", ".heroGrid", ".heroDetail", ".aov-shop-cats", ".aov-shop-center", ".aov-detail-body"];   // 選角雙欄＋彈窗＋商店三欄各自捲動
   for (var i = 0; i < selectors.length; i++) {
     var nodes = document.querySelectorAll(selectors[i]);
     for (var j = 0; j < nodes.length; j++) enableRotatedScroll(nodes[j]);
@@ -1453,70 +1453,357 @@ $("btnTrainSettings").addEventListener("click", function () {
   } else if (G.mode === "playing") openTrain();
 });
 
-/* ---------- 商店 ---------- */
-var shopTab = "全部";
-function renderShop(msg) {
-  var p = G.player;
-  $("shopGoldLine").textContent = "🪙 目前金錢：" + Math.floor(p.gold);
-  $("shopSlots").textContent = "裝備欄 " + p.items.length + " / " + MAX_ITEMS +
-    (p.items.length >= MAX_ITEMS ? "（已滿）" : "") +
-    " · 你是" + ARCHETYPES[p.archetype].role +
-    " · 對手是" + ARCHETYPES[G.aiHero.archetype].role;
-  $("shopMsg").textContent = msg || "";
-  var tabs = $("shopTabs");
-  tabs.innerHTML = "";
-  ITEM_CATS.forEach(function (cat) {
-    var tb = document.createElement("button");
-    tb.className = "shopTab" + (shopTab === cat ? " sel" : "");
-    tb.textContent = cat;
-    tb.setAttribute("data-cat", cat);
-    tb.addEventListener("click", function () { shopTab = cat; renderShop(""); });
-    tabs.appendChild(tb);
+/* ---------- 商店（任務五十一：傳說對決風格 5 區塊＋合成樹＋賣裝機制） ---------- */
+var SHOP_CATS = ["推薦", "物理", "法術", "防禦", "移速", "散件", "全部"];
+var shopTab = "推薦";
+var shopView = "grid";
+var shopSel = { mode: "shop", itemId: null, slotIdx: -1 };
+
+function parseItemDesc(desc) {
+  var s = String(desc || "").trim();
+  var idx = s.indexOf("被動");
+  var statPart = idx >= 0 ? s.slice(0, idx).trim() : s;
+  var passivePart = idx >= 0 ? s.slice(idx).trim() : "";
+  var stats = statPart.split(/[，。]+/).map(function (t) { return t.trim(); }).filter(Boolean);
+  return { stats: stats, passive: passivePart };
+}
+
+function getShopItemsForTab(p, tab) {
+  if (tab === "推薦") {
+    var order = (p && REC_ORDER[p.archetype]) ? REC_ORDER[p.archetype] : REC_ORDER.ranged;
+    var list = order.map(itemById).filter(Boolean);
+    return list.length ? list : ITEMS.slice();
+  }
+  if (tab === "全部") return ITEMS.slice();
+  return ITEMS.filter(function (it) { return it.cat === tab; });
+}
+
+function getRelatedItemIds(itemId) {
+  var rel = {};
+  var item = itemById(itemId);
+  if (!item) return rel;
+  rel[item.id] = true;
+  if (item.tier === 2 && item.recipe) {
+    item.recipe.forEach(function (cid) { rel[cid] = true; });
+  } else if (item.tier === 1) {
+    ITEMS.forEach(function (it) {
+      if (it.tier === 2 && it.recipe && it.recipe.indexOf(item.id) >= 0) rel[it.id] = true;
+    });
+  }
+  return rel;
+}
+
+function buildShopCard(p, item, selId, relMap) {
+  var info = getItemPurchaseInfo(p, item);
+  var ownedBig = item.tier === 2 && p.items.indexOf(item.id) >= 0;
+  var ownedCount = p.items.filter(function (id) { return id === item.id; }).length;
+  var isSel = selId === item.id;
+  var isRel = !isSel && !!(relMap && relMap[item.id]);
+  var btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "aov-card" + (isSel ? " sel" : (isRel ? " rel" : "")) +
+    (ownedBig ? " owned" : (!info.canBuy ? " cant" : ""));
+  btn.setAttribute("data-item", item.id);
+
+  var badgeHtml = (ownedBig || ownedCount > 0)
+    ? '<span class="aov-chk">✓</span>'
+    : (info.canBuy ? '<span class="aov-can"></span>' : "");
+  var priceHtml;
+  if (ownedBig) priceHtml = "已擁有";
+  else if (info.deduct > 0) priceHtml = "<s>" + info.origPrice + "</s>🪙 " + info.cost;
+  else priceHtml = "🪙 " + info.cost;
+  if (item.tier === 1 && ownedCount > 0) priceHtml += " (x" + ownedCount + ")";
+
+  btn.innerHTML =
+    '<div class="aov-ico">' + item.icon + badgeHtml + '</div>' +
+    '<div class="aov-meta">' +
+      '<div class="aov-nm">' + item.name + '</div>' +
+      '<div class="aov-tag">' + (item.shortTag || item.cat) + '</div>' +
+      '<div class="aov-pr">' + priceHtml + '</div>' +
+    '</div>';
+  btn.addEventListener("click", function () {
+    shopSel = { mode: "shop", itemId: item.id, slotIdx: -1 };
+    renderShop("");
   });
-  $("shopGrid").innerHTML = "";
-  ITEMS.filter(function (item) { return shopTab === "全部" || item.cat === shopTab; })
-  .forEach(function (item) {
+  btn.addEventListener("dblclick", function () { buyItem(item.id); });
+  return btn;
+}
+
+function drawShopTreeLines(grid, selId) {
+  var svg = grid.querySelector(".aov-tree-svg");
+  if (!svg) return;
+  svg.innerHTML = "";
+  var gRect = grid.getBoundingClientRect();
+  if (gRect.width <= 0 || gRect.height <= 0) return;
+  var rel = getRelatedItemIds(selId);
+  var cardById = {};
+  grid.querySelectorAll(".aov-card[data-item]").forEach(function (el) {
+    cardById[el.getAttribute("data-item")] = el;
+  });
+  var ns = "http://www.w3.org/2000/svg";
+  var drawn = {};
+  for (var tid in cardById) {
+    var tItem = itemById(tid);
+    if (!tItem || tItem.tier !== 2 || !tItem.recipe) continue;
+    var tEl = cardById[tid];
+    var tRect = tEl.getBoundingClientRect();
+    var tx = tRect.left - gRect.left;
+    var ty = tRect.top - gRect.top + tRect.height / 2;
+    tItem.recipe.forEach(function (cid) {
+      var key = cid + "->" + tid;
+      if (drawn[key]) return;
+      drawn[key] = true;
+      var cEl = cardById[cid];
+      if (!cEl) return;
+      var cRect = cEl.getBoundingClientRect();
+      var cx = cRect.right - gRect.left;
+      var cy = cRect.top - gRect.top + cRect.height / 2;
+      var mx = (cx + tx) / 2;
+      var path = document.createElementNS(ns, "path");
+      path.setAttribute("d", "M" + cx.toFixed(1) + "," + cy.toFixed(1) +
+        " H" + mx.toFixed(1) + " V" + ty.toFixed(1) + " H" + tx.toFixed(1));
+      var hi = (selId === tid || selId === cid) || (rel[tid] && rel[cid]);
+      path.setAttribute("class", "aov-tree-line" + (hi ? " hi" : ""));
+      svg.appendChild(path);
+    });
+  }
+}
+
+function renderShopDetail(p, msg) {
+  var head = $("shopDetailHead");
+  var body = $("shopDetailBody");
+  var act = $("shopActionBtn");
+  $("shopMsg").textContent = msg || "";
+
+  var isSlot = shopSel.mode === "slot" && shopSel.slotIdx >= 0 && shopSel.slotIdx < p.items.length;
+  var item = isSlot ? itemById(p.items[shopSel.slotIdx]) : itemById(shopSel.itemId);
+  if (!item) {
+    head.innerHTML = "";
+    body.innerHTML = '<div class="aov-passive">請點選裝備查看詳情</div>';
+    act.className = "aov-action-btn";
+    act.textContent = "請選擇裝備";
+    act.disabled = true;
+    act.onclick = null;
+    return;
+  }
+
+  head.innerHTML =
+    '<div class="aov-ico">' + item.icon + '</div>' +
+    '<div><div class="aov-dtitle">' + item.name + '</div>' +
+    '<div class="aov-dsub">' + item.cat + ' · ' + (item.fit || item.shortTag || "") +
+    ' · 原價 🪙 ' + item.price + '</div></div>';
+
+  var parsed = parseItemDesc(item.desc);
+  var html = "";
+  if (parsed.stats.length) {
+    html += '<ul class="aov-stat-list">' + parsed.stats.map(function (st) {
+      return "<li>" + st + "</li>";
+    }).join("") + "</ul>";
+  }
+  if (parsed.passive) {
+    html += '<div class="aov-passive"><b>' + parsed.passive.slice(0, 2) + '</b>' +
+      parsed.passive.slice(2) + "</div>";
+  }
+
+  if (item.tier === 2 && item.recipe) {
     var info = getItemPurchaseInfo(p, item);
-    var ownedBig = item.tier === 2 && p.items.indexOf(item.id) >= 0;
-    var ownedCount = p.items.filter(function (id) { return id === item.id; }).length;
-    var btn = document.createElement("button");
-    btn.className = "shopItem" + (ownedBig ? " owned" : (!info.canBuy ? " cant" : ""));
-    btn.setAttribute("data-item", item.id);
-    var priceHtml;
-    if (ownedBig) priceHtml = "✅ 已擁有";
-    else if (!info.canFit) priceHtml = "裝備欄已滿";
-    else if (info.deduct > 0)
-      priceHtml = "<s>🪙 " + info.origPrice + "</s>🪙 " + info.cost + "（散件折抵 -" + info.deduct + "）";
-    else priceHtml = "🪙 " + info.cost;
-    if (item.tier === 1 && ownedCount > 0) priceHtml += " · 已持有 x" + ownedCount;
-    // 任務十九：大裝卡顯示合成配方列，已擁有散件綠勾亮框（依持有數逐格標記），
-    // 未擁有散件標籤點按直接買散件（stopPropagation 不觸發卡片合成）
-    var recipeHtml = "";
-    if (item.tier === 2 && item.recipe) {
-      var matched = {};
-      info.consumeIdx.forEach(function (idx) { matched[p.items[idx]] = (matched[p.items[idx]] || 0) + 1; });
-      recipeHtml = '<div class="recipeRow">' + item.recipe.map(function (cid) {
+    var matched = {};
+    info.consumeIdx.forEach(function (idx) { matched[p.items[idx]] = (matched[p.items[idx]] || 0) + 1; });
+    html += '<div class="aov-recipe-sec"><div class="aov-recipe-lbl">合成路徑（點選可切換檢視）</div><div class="aov-recipe-row">' +
+      item.recipe.map(function (cid) {
         var comp = itemById(cid);
         var has = matched[cid] > 0;
         if (has) matched[cid]--;
-        return '<span class="recipeChip' + (has ? " owned" : "") + '" data-comp="' + cid + '">' +
-          comp.icon + comp.name + (has ? " ✓" : " 🪙" + comp.price) + "</span>";
-      }).join('<span class="recipePlus">+</span>') + "</div>";
-    }
-    btn.innerHTML = '<div class="nm">' + item.icon + " " + item.name +
-      ' <span style="font-size:11px;color:#8fd2ff">' + item.cat + " · " + item.fit + "</span></div>" +
-      '<div class="ds">' + item.desc + "</div>" + recipeHtml +
-      '<div class="pr">' + priceHtml + "</div>";
-    btn.addEventListener("click", function () { buyItem(item.id); });
-    btn.querySelectorAll(".recipeChip").forEach(function (chip) {
-      chip.addEventListener("click", function (e) {
-        e.stopPropagation();
-        buyItem(chip.getAttribute("data-comp"));
-      });
+        return '<button type="button" class="aov-rchip' + (has ? " owned" : "") + '" data-jump="' + cid + '">' +
+          comp.icon + " " + comp.name + (has ? " ✓" : " 🪙" + comp.price) + "</button>";
+      }).join("") + "</div></div>";
+  } else if (item.tier === 1) {
+    var upg = ITEMS.filter(function (it) {
+      return it.tier === 2 && it.recipe && it.recipe.indexOf(item.id) >= 0;
     });
-    $("shopGrid").appendChild(btn);
+    if (upg.length) {
+      html += '<div class="aov-recipe-sec"><div class="aov-recipe-lbl">可合成裝備</div><div class="aov-recipe-row">' +
+        upg.slice(0, 6).map(function (u) {
+          return '<button type="button" class="aov-rchip" data-jump="' + u.id + '">' +
+            u.icon + " " + u.name + "</button>";
+        }).join("") + "</div></div>";
+    }
+  }
+  body.innerHTML = html;
+  body.querySelectorAll(".aov-rchip[data-jump]").forEach(function (chip) {
+    chip.addEventListener("click", function () {
+      shopSel = { mode: "shop", itemId: chip.getAttribute("data-jump"), slotIdx: -1 };
+      renderShop("");
+    });
   });
+
+  if (isSlot) {
+    var refund = sellItemPrice(item);
+    act.className = "aov-action-btn sell";
+    act.disabled = false;
+    act.textContent = "出售（+🪙 " + refund + "）";
+    act.onclick = function () { sellPlayerItem(shopSel.slotIdx); };
+  } else {
+    var pinfo = getItemPurchaseInfo(p, item);
+    var ownedBig = item.tier === 2 && p.items.indexOf(item.id) >= 0;
+    act.className = "aov-action-btn";
+    if (ownedBig) {
+      act.disabled = true;
+      act.textContent = "已擁有此唯一大裝";
+      act.onclick = null;
+    } else if (!pinfo.canFit) {
+      act.disabled = true;
+      act.textContent = "裝備欄已滿 (" + MAX_ITEMS + "/" + MAX_ITEMS + ")";
+      act.onclick = null;
+    } else if (p.gold < pinfo.cost) {
+      act.disabled = true;
+      act.textContent = "🪙 " + pinfo.cost + " 金幣不足";
+      act.onclick = null;
+    } else {
+      act.disabled = false;
+      act.textContent = "🪙 " + pinfo.cost + (pinfo.deduct > 0 ? " 合成" : " 購買");
+      act.onclick = function () { buyItem(item.id); };
+    }
+  }
 }
+
+function renderShopInvBar(p) {
+  var bar = $("shopInvBar");
+  bar.innerHTML = "";
+  for (var i = 0; i < MAX_ITEMS; i++) {
+    (function (idx) {
+      var id = p.items[idx];
+      var it = id ? itemById(id) : null;
+      var slot = document.createElement("button");
+      slot.type = "button";
+      var isSel = shopSel.mode === "slot" && shopSel.slotIdx === idx && !!it;
+      slot.className = "aov-slot" + (it ? " filled" : "") + (isSel ? " sel" : "");
+      slot.textContent = it ? it.icon : "";
+      slot.title = it ? (it.name + "（點按查看／出售）") : "空裝備格";
+      if (it) {
+        slot.addEventListener("click", function () {
+          shopSel = { mode: "slot", itemId: it.id, slotIdx: idx };
+          renderShop("");
+        });
+      }
+      bar.appendChild(slot);
+    })(i);
+  }
+}
+
+function renderShop(msg) {
+  var p = G.player;
+  $("shopGoldLine").textContent = "🪙 " + Math.floor(p.gold);
+  $("shopSlots").textContent = "已裝備 " + p.items.length + "/" + MAX_ITEMS;
+
+  document.querySelectorAll("#shopViewToggle .aov-vbtn").forEach(function (vb) {
+    vb.classList.toggle("sel", vb.getAttribute("data-view") === shopView);
+  });
+
+  var tabs = $("shopTabs");
+  tabs.innerHTML = "";
+  SHOP_CATS.forEach(function (cat) {
+    var tb = document.createElement("button");
+    tb.type = "button";
+    tb.className = "shopTab" + (shopTab === cat ? " sel" : "");
+    tb.textContent = cat;
+    tb.setAttribute("data-cat", cat);
+    tb.addEventListener("click", function () {
+      shopTab = cat;
+      var nextList = getShopItemsForTab(p, shopTab);
+      shopSel = { mode: "shop", itemId: nextList[0] ? nextList[0].id : null, slotIdx: -1 };
+      renderShop("");
+    });
+    tabs.appendChild(tb);
+  });
+
+  var tabItems = getShopItemsForTab(p, shopTab);
+  if (shopSel.mode === "slot") {
+    if (shopSel.slotIdx < 0 || shopSel.slotIdx >= p.items.length) {
+      shopSel = { mode: "shop", itemId: tabItems[0] ? tabItems[0].id : null, slotIdx: -1 };
+    }
+  } else if (!shopSel.itemId || !itemById(shopSel.itemId)) {
+    shopSel = { mode: "shop", itemId: tabItems[0] ? tabItems[0].id : null, slotIdx: -1 };
+  }
+
+  var selId = shopSel.mode === "slot" ? p.items[shopSel.slotIdx] : shopSel.itemId;
+  var relMap = getRelatedItemIds(selId);
+  var grid = $("shopGrid");
+  grid.innerHTML = "";
+
+  if (shopView === "tree") {
+    grid.className = "view-tree";
+    var tier1Map = {}, tier1List = [], tier2List = [];
+    if (shopTab === "散件") {
+      tier1List = tabItems.slice();
+      tier1List.forEach(function (c) { tier1Map[c.id] = true; });
+      ITEMS.forEach(function (it) {
+        if (it.tier === 2 && it.recipe && it.recipe.some(function (cid) { return tier1Map[cid]; }))
+          tier2List.push(it);
+      });
+    } else {
+      tabItems.forEach(function (it) {
+        if (it.tier === 2) {
+          tier2List.push(it);
+          (it.recipe || []).forEach(function (cid) {
+            if (!tier1Map[cid]) {
+              tier1Map[cid] = true;
+              var comp = itemById(cid);
+              if (comp) tier1List.push(comp);
+            }
+          });
+        } else if (!tier1Map[it.id]) {
+          tier1Map[it.id] = true;
+          tier1List.push(it);
+        }
+      });
+    }
+    var midList = tier2List.filter(function (it) { return it.price <= 2150; });
+    var highList = tier2List.filter(function (it) { return it.price > 2150; });
+
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "aov-tree-svg");
+    grid.appendChild(svg);
+
+    [["初階散件", tier1List], ["中階／功能裝", midList], ["進階大裝", highList]].forEach(function (colDef) {
+      var col = document.createElement("div");
+      col.className = "aov-tree-col";
+      var hdr = document.createElement("div");
+      hdr.className = "aov-tree-hdr";
+      hdr.textContent = colDef[0];
+      col.appendChild(hdr);
+      colDef[1].forEach(function (it) { col.appendChild(buildShopCard(p, it, selId, relMap)); });
+      grid.appendChild(col);
+    });
+    requestAnimationFrame(function () { drawShopTreeLines(grid, selId); });
+  } else {
+    grid.className = "view-grid";
+    tabItems.forEach(function (it) { grid.appendChild(buildShopCard(p, it, selId, null)); });
+  }
+
+  renderShopDetail(p, msg);
+  renderShopInvBar(p);
+}
+
+function sellPlayerItem(slotIndex) {
+  var p = G && G.player;
+  if (!p) return false;
+  var res = sellItem(p, slotIndex);
+  if (!res) return false;
+  sfx("buy");
+  lastRecSig = "";
+  if (p.items.length > 0) {
+    var nextSlot = Math.min(slotIndex, p.items.length - 1);
+    shopSel = { mode: "slot", itemId: p.items[nextSlot], slotIdx: nextSlot };
+  } else {
+    var tabItems = getShopItemsForTab(p, shopTab);
+    shopSel = { mode: "shop", itemId: tabItems[0] ? tabItems[0].id : null, slotIdx: -1 };
+  }
+  updateHUD();
+  if ($("shopOverlay").classList.contains("show")) renderShop("");
+  return true;
+}
+
 function buyItem(id, fromQuick) {
   var p = G.player;
   var item = itemById(id);
@@ -1525,7 +1812,7 @@ function buyItem(id, fromQuick) {
   if (item.tier === 2 && p.items.indexOf(id) >= 0) { shopMsg("「" + item.name + "」已經買過了。"); return false; }
   var info = getItemPurchaseInfo(p, item);
   if (!info.canFit) {
-    shopMsg("裝備欄已滿（" + MAX_ITEMS + " / " + MAX_ITEMS + "），不能再買了。");
+    shopMsg("裝備欄已滿（" + MAX_ITEMS + " / " + MAX_ITEMS + "），可點下方已裝備出售騰出格位。");
     toast("裝備欄已滿");
     return false;
   }
@@ -1538,6 +1825,7 @@ function buyItem(id, fromQuick) {
   sfx("buy");
   // 任務二十五：購買/合成成功不寫中央橫幅/浮字/feed/商店成功訊息，
   // 保留金錢扣除、裝備格與商店/快速推薦刷新、購買音效（失敗訊息維持）
+  if (shopSel.mode === "slot") shopSel = { mode: "shop", itemId: item.id, slotIdx: -1 };
   shopMsg("");
   lastRecSig = "";
   updateHUD();
@@ -1549,6 +1837,9 @@ function openShop() {
   input.atkHeld = attackPressed = false;
   resetFloatingJoy();
   G.mode = "shop";
+  var tabItems = getShopItemsForTab(G.player, shopTab);
+  if (shopSel.mode !== "shop" || !shopSel.itemId)
+    shopSel = { mode: "shop", itemId: tabItems[0] ? tabItems[0].id : null, slotIdx: -1 };
   renderShop("");
   $("shopOverlay").classList.add("show");
 }
@@ -1561,7 +1852,12 @@ $("shopBtn").addEventListener("click", function () {
   if (G.mode === "playing") openShop();
   else if (G.mode === "shop") closeShop();
 });
-$("btnCloseShop").addEventListener("click", closeShop);
+document.querySelectorAll("#shopViewToggle .aov-vbtn").forEach(function (vb) {
+  vb.addEventListener("click", function () {
+    shopView = vb.getAttribute("data-view") || "grid";
+    renderShop("");
+  });
+});
 
 function clearItems(h) {
   h.items = [];
@@ -1889,6 +2185,7 @@ window.MOBA_DEBUG = {
   update: update, updateHeroCommon: updateHeroCommon, updateAI: updateAI,
   towerStackMul: towerStackMul, updateMonster: updateMonster, updateTower: updateTower,
   buy: buyItem, buyQuick: buyQuick, openShop: openShop, closeShop: closeShop,
+  sellItemRatio: ITEM_SELL_RATIO, sellItem: sellItem, sellPlayerItem: sellPlayerItem,
   damage: damage, spawnWave: spawnWave, basicAttack: basicAttack,
   kongCharge: kongStartCharge, kongRelease: kongReleaseCharge,
   kongChargeMul: kongChargeMul, renderQuickRec: renderQuickRec,

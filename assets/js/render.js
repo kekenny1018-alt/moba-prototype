@@ -793,11 +793,11 @@ function getPropSprite(file) {
   if (!file || typeof Image === "undefined") return null;
   var entry = HERO_PROPS[file];
   if (!entry) {
-    entry = { state: "loading", img: null, canvas: null, w: 0, h: 0 };
+    entry = { state: "loading", img: null, canvas: null, flashCanvas: null, w: 0, h: 0 };
     HERO_PROPS[file] = entry;
     var img = new Image();
     entry.img = img;
-    img.onload = function () { bakeOffscreenImage(entry, HERO_PROP_MAX_DIM, false); };
+    img.onload = function () { bakeOffscreenImage(entry, HERO_PROP_MAX_DIM, true); };
     img.onerror = function () { entry.state = "error"; entry.img = null; };
     img.src = "assets/img/props/" + file;
   }
@@ -891,6 +891,17 @@ function drawHeroProp(h, propCfg, isBack, now) {
   if (m.rot) ctx.rotate(m.rot);
 
   ctx.drawImage(psp.canvas, -propCfg.w * propCfg.ax, -propCfg.h * propCfg.ay, propCfg.w, propCfg.h);
+  // 任務五十一：森喜鋼 Q 蓄滿或強化普攻待機時，手部配件週期性疊加形狀貼合的半透明白色閃爍遮罩
+  if (!isBack && h.archetype === "kong" && psp.flashCanvas &&
+      (h.kongChargedAtkReady || (h.kongChargingQ && h.kongChargeTime >= (h.kongMaxCharge || 1.4)))) {
+    var blinkPhase = Math.sin(now / 85);
+    if (blinkPhase > 0) {
+      var prevA = ctx.globalAlpha;
+      ctx.globalAlpha = prevA * (0.48 + 0.24 * blinkPhase);
+      ctx.drawImage(psp.flashCanvas, -propCfg.w * propCfg.ax, -propCfg.h * propCfg.ay, propCfg.w, propCfg.h);
+      ctx.globalAlpha = prevA;
+    }
+  }
   ctx.restore();
 }
 
@@ -939,34 +950,8 @@ function drawHeroToken(h, sp, now) {
   // 4. 前配件（槍／臂砲／手／拳頭，繪製在頭像上層；behindHead 已於上步驟繪製）
   if (propsCfg && propsCfg.front && !propsCfg.front.behindHead) drawHeroProp(h, propsCfg.front, false, now);
 
-  // 6. 頭像與前配件最上層技能特效（森喜鋼 Q 蓄滿/強化拳、薩姆斯 Q 蓄能球/砲口光）
+  // 5. 頭像與前配件最上層技能特效（森喜鋼 E 前搖鐵槌、薩姆斯 Q 蓄能球/砲口光；森喜鋼 Q 閃白已整合至手部配件）
   if (h.archetype === "kong") {
-    var kongFull = h.kongChargingQ && h.kongChargeTime >= (h.kongMaxCharge || 1.4);
-    if (h.kongChargedAtkReady || kongFull) {
-      var kcfg = propsCfg && propsCfg.front;
-      var fist = getHeroPropAnchorLocal(h, "front", (kcfg && kcfg.tipX) || 0.86, (kcfg && kcfg.tipY) || 0.48, h.facing, false);
-      var pulseR = 11 + Math.sin(now / 95) * 2.5;
-      // 周圍旋轉金橘氣場圈（強化普攻待機明確辨識）
-      ctx.save();
-      ctx.strokeStyle = kongFull ? "rgba(251,146,60,.95)" : "rgba(251,191,36,.92)";
-      ctx.lineWidth = 3.2;
-      ctx.setLineDash([12, 7]);
-      ctx.lineDashOffset = -now / 26;
-      ctx.beginPath(); ctx.arc(0, cy, tokenR + 7, 0, Math.PI * 2); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-
-      // 拳頭頂端金橘發光能量球
-      var fg = ctx.createRadialGradient(fist.x, fist.y, 2, fist.x, fist.y, pulseR + 9);
-      fg.addColorStop(0, "rgba(255,255,255,.95)");
-      fg.addColorStop(0.38, kongFull ? "rgba(251,146,60,.92)" : "rgba(251,191,36,.90)");
-      fg.addColorStop(1, "rgba(251,146,60,0)");
-      ctx.fillStyle = fg;
-      ctx.beginPath(); ctx.arc(fist.x, fist.y, pulseR + 9, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#fde68a";
-      ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.arc(fist.x, fist.y, pulseR * 0.72, 0, Math.PI * 2); ctx.stroke();
-    }
     if (h.kongWindup) {
       var wp2 = clamp(h.kongWindup.t / h.kongWindup.dur, 0, 1);
       ctx.font = Math.round(30 + wp2 * 14) + "px sans-serif"; ctx.textAlign = "center";

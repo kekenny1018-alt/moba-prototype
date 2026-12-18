@@ -551,34 +551,185 @@
   .endStats .num { font-size: 22px; font-weight: 900; }
   .endStats .lab { font-size: 12px; color: #9fc6e8; font-weight: 700; margin-top: 2px; }
 
-  /* shop */
-  #shopGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-top: 10px; }
-  .shopItem {
-    text-align: left; cursor: pointer; font-family: inherit; color: #eef6ff;
-    background: rgba(255,255,255,.06); border: 1.5px solid rgba(255,217,122,.4);
-    border-radius: 14px; padding: 11px 13px; min-height: 84px;
+  /* 任務五十一：傳說對決風格商店（半透明深石板藍＋金色選中框，5 區塊：頂欄/左分類/中瀏覽/右詳情/底 6 格） */
+  .panel.modalPanel.aov-shop-panel {
+    width: min(920px, calc(100% - 12px)); height: min(560px, calc(100% - 8px));
+    background: linear-gradient(165deg, rgba(16,32,54,.94), rgba(9,20,36,.96));
+    border: 1.5px solid rgba(130,176,225,.42); border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.68);
   }
-  .shopItem .nm { font-size: 16px; font-weight: 900; }
-  .shopItem .ds { font-size: 13px; color: #b9dcf7; line-height: 1.5; margin: 3px 0 6px; }
-  .shopItem .pr { color: #ffd97a; font-weight: 900; font-size: 15px; }
-  .shopItem.owned { border-color: rgba(74,222,128,.65); background: rgba(74,222,128,.1); cursor: default; }
-  .shopItem.owned .pr { color: #4ade80; }
-  .shopItem.cant { opacity: .55; }
-  /* 任務十九：合成配方列（已擁有散件綠勾亮框、未擁有點按買散件）與折抵價劃線原價 */
-  .shopItem .recipeRow { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 2px 0 6px; }
-  .shopItem .recipePlus { color: #8fd2ff; font-weight: 900; font-size: 12px; }
-  .shopItem .recipeChip {
-    display: inline-flex; align-items: center; gap: 3px; padding: 3px 7px; border-radius: 999px;
-    font-size: 11.5px; font-weight: 800; color: #cfe9ff; cursor: pointer;
-    background: rgba(255,255,255,.07); border: 1.5px solid rgba(143,210,255,.35);
+  .aov-shop-top {
+    flex: 0 0 auto; height: 48px; padding: 0 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: linear-gradient(180deg, rgba(26,48,78,.72), rgba(14,28,48,.72));
+    border-bottom: 1px solid rgba(130,176,225,.24);
+  }
+  .aov-top-left { display: flex; align-items: center; gap: 12px; }
+  .aov-shop-title { font-size: 18px; font-weight: 900; color: #f4e3b2; letter-spacing: .08em; }
+  .aov-gold-pill {
+    padding: 4px 11px; border-radius: 999px; font-size: 14px; font-weight: 900; color: #ffd97a;
+    background: rgba(8,18,34,.75); border: 1px solid rgba(255,217,122,.42);
+  }
+  .aov-view-toggle {
+    display: inline-flex; padding: 2px; border-radius: 10px;
+    background: rgba(8,18,34,.78); border: 1px solid rgba(130,176,225,.3);
+  }
+  .aov-vbtn {
+    min-width: 64px; height: 30px; padding: 0 12px; border: none; border-radius: 8px;
+    background: transparent; color: #9ec0e6; font-family: inherit; font-size: 13px; font-weight: 800;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .aov-vbtn.sel {
+    background: linear-gradient(180deg, rgba(58,108,166,.78), rgba(34,72,118,.88));
+    color: #fff4d2; box-shadow: inset 0 0 0 1px rgba(245,197,66,.55);
+  }
+  .aov-close-btn {
+    width: 36px; height: 36px; border-radius: 10px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(28,44,68,.75); border: 1.5px solid rgba(235,196,105,.65);
+    color: #f6e0a8; font-family: inherit; font-size: 17px; font-weight: 900;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .aov-close-btn:active { filter: brightness(1.25); }
+
+  .aov-shop-main {
+    flex: 1 1 auto; min-height: 0;
+    display: grid; grid-template-columns: 104px minmax(0, 1fr) 264px;
+  }
+  .aov-shop-cats {
+    display: flex; flex-direction: column; padding: 6px 0;
+    background: rgba(8,18,34,.55); border-right: 1px solid rgba(130,176,225,.2);
+    overflow-y: auto; touch-action: pan-y;
+  }
+  .shopTab {
+    position: relative; flex: 0 0 auto; width: 100%; min-height: 44px; padding: 0 10px;
+    border: none; background: transparent; color: #9dbbd9;
+    font-family: inherit; font-size: 14px; font-weight: 800; text-align: center;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .shopTab.sel {
+    background: linear-gradient(90deg, rgba(46,112,180,.18), rgba(96,175,245,.42));
+    color: #f5fbff;
+  }
+  .shopTab.sel::after {
+    content: ""; position: absolute; right: 0; top: 5px; bottom: 5px; width: 3px;
+    border-radius: 3px 0 0 3px; background: #bae6fd; box-shadow: 0 0 10px #38bdf8;
+  }
+
+  .aov-shop-center {
+    min-width: 0; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 10px;
+  }
+  #shopGrid.view-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  #shopGrid.view-tree {
+    position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 16px; align-items: start;
+  }
+  .aov-tree-col { display: flex; flex-direction: column; gap: 7px; min-width: 0; z-index: 1; }
+  .aov-tree-hdr {
+    font-size: 11.5px; font-weight: 900; color: #93b8dc; text-align: center;
+    padding-bottom: 3px; border-bottom: 1px solid rgba(130,176,225,.2);
+  }
+  .aov-tree-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: visible; }
+  .aov-tree-line { fill: none; stroke: rgba(148,184,220,.26); stroke-width: 1.6; }
+  .aov-tree-line.hi { stroke: #f5c542; stroke-width: 2.4; filter: drop-shadow(0 0 4px rgba(245,197,66,.55)); }
+
+  .aov-card {
+    position: relative; z-index: 1; width: 100%; min-width: 0;
+    display: flex; align-items: center; gap: 8px; padding: 7px 8px;
+    text-align: left; font-family: inherit; color: #eef6ff; cursor: pointer;
+    background: rgba(24,45,74,.78); border: 1.5px solid rgba(120,164,212,.28); border-radius: 10px;
     touch-action: manipulation;
   }
-  .shopItem .recipeChip.owned { color: #bbf7d0; border-color: rgba(74,222,128,.9); background: rgba(74,222,128,.16); }
-  .shopItem .pr s { color: #94a3b8; font-size: 12.5px; margin-right: 5px; }
-  .shopItem:active:not(.owned) { filter: brightness(1.3); }
-  #shopGoldLine { font-size: 16px; font-weight: 900; color: #ffd97a; }
-  #btnCloseShop { position: sticky; bottom: 0; }
-  #shopMsg { min-height: 22px; color: #ff9dab; font-weight: 800; font-size: 14px; margin-top: 8px; }
+  .aov-card.cant { opacity: .66; }
+  .aov-card.owned { border-color: rgba(74,222,128,.55); background: rgba(22,58,48,.58); }
+  .aov-card.rel { border-color: rgba(245,197,66,.52); background: rgba(44,64,96,.86); }
+  .aov-card.sel {
+    border-color: #f5c542; background: rgba(54,74,104,.94);
+    box-shadow: 0 0 0 1px rgba(253,230,138,.85), 0 0 12px rgba(245,197,66,.32);
+  }
+  .aov-ico {
+    position: relative; flex: 0 0 auto; width: 40px; height: 40px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center; font-size: 21px;
+    background: rgba(8,18,34,.85); border: 1px solid rgba(130,176,225,.35);
+  }
+  .aov-chk {
+    position: absolute; right: -3px; bottom: -3px; width: 15px; height: 15px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: #22c55e; color: #052e16; font-size: 10px; font-weight: 900;
+    border: 1.5px solid #0b192e;
+  }
+  .aov-can {
+    position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%;
+    background: #4ade80; border: 1.5px solid #0b192e;
+  }
+  .aov-meta { flex: 1 1 auto; min-width: 0; }
+  .aov-nm { font-size: 13px; font-weight: 900; color: #eef6ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .aov-tag { font-size: 10.5px; font-weight: 700; color: #8fb8df; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .aov-pr { font-size: 12px; font-weight: 900; color: #ffd97a; margin-top: 2px; }
+  .aov-pr s { color: #94a3b8; font-size: 10.5px; margin-right: 4px; }
+  .aov-card.owned .aov-pr { color: #4ade80; }
+
+  .aov-shop-detail {
+    min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 10px 12px;
+    background: rgba(10,22,40,.68); border-left: 1px solid rgba(130,176,225,.2);
+  }
+  .aov-detail-head {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 9px;
+    padding-bottom: 8px; border-bottom: 1px solid rgba(130,176,225,.18);
+  }
+  .aov-detail-head .aov-ico { width: 44px; height: 44px; font-size: 24px; }
+  .aov-dtitle { font-size: 15.5px; font-weight: 900; color: #fff5d6; }
+  .aov-dsub { font-size: 11.5px; font-weight: 700; color: #8fb8df; margin-top: 2px; }
+  .aov-detail-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 8px 0; }
+  .aov-stat-list { margin: 0; padding-left: 16px; font-size: 12.5px; line-height: 1.55; color: #d8ecff; font-weight: 700; }
+  .aov-passive {
+    margin-top: 8px; padding: 7px 9px; border-radius: 9px; font-size: 12px; line-height: 1.5;
+    color: #cfe4fa; background: rgba(255,255,255,.05); border: 1px solid rgba(130,176,225,.2);
+  }
+  .aov-passive b { color: #ffd97a; }
+  .aov-recipe-sec { margin-top: 8px; }
+  .aov-recipe-lbl { font-size: 11px; font-weight: 800; color: #8fb8df; margin-bottom: 4px; }
+  .aov-recipe-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .aov-rchip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 8px;
+    font-family: inherit; font-size: 11px; font-weight: 800; color: #d8ecff; cursor: pointer;
+    background: rgba(255,255,255,.07); border: 1px solid rgba(130,176,225,.35);
+    touch-action: manipulation;
+  }
+  .aov-rchip.owned { color: #bbf7d0; border-color: rgba(74,222,128,.85); background: rgba(74,222,128,.16); }
+  .aov-rchip:active { filter: brightness(1.25); }
+  #shopMsg { min-height: 18px; color: #ff9dab; font-weight: 800; font-size: 12px; margin-top: 4px; flex: 0 0 auto; }
+  .aov-detail-foot { flex: 0 0 auto; padding-top: 6px; }
+  .aov-action-btn {
+    width: 100%; min-height: 40px; border-radius: 10px; cursor: pointer;
+    font-family: inherit; font-size: 14.5px; font-weight: 900; letter-spacing: .04em;
+    background: linear-gradient(180deg, #dfb052, #9b6a16); border: 1.5px solid #fde68a; color: #fffdf5;
+    box-shadow: 0 4px 14px rgba(180,120,20,.4); touch-action: manipulation;
+  }
+  .aov-action-btn:disabled { opacity: .48; filter: grayscale(.55); cursor: not-allowed; box-shadow: none; }
+  .aov-action-btn.sell {
+    background: linear-gradient(180deg, #d9534f, #962828); border-color: #fecaca; color: #fff5f5;
+    box-shadow: 0 4px 14px rgba(180,45,45,.38);
+  }
+  .aov-action-btn:active:not(:disabled) { filter: brightness(1.15); }
+
+  .aov-shop-inv {
+    flex: 0 0 auto; height: 60px; padding: 0 14px;
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    background: rgba(8,18,34,.90); border-top: 1px solid rgba(130,176,225,.24);
+  }
+  .aov-inv-label { font-size: 12.5px; font-weight: 900; color: #9ec0e6; white-space: nowrap; }
+  .aov-inv-slots { display: flex; align-items: center; gap: 8px; }
+  .aov-slot {
+    position: relative; width: 44px; height: 44px; border-radius: 10px; padding: 0;
+    display: flex; align-items: center; justify-content: center; font-size: 21px;
+    background: rgba(18,34,58,.65); border: 1.5px solid rgba(120,164,212,.25);
+    color: #fff; font-family: inherit; cursor: default; touch-action: manipulation;
+  }
+  .aov-slot.filled { background: rgba(28,54,88,.85); border-color: rgba(130,176,225,.48); cursor: pointer; }
+  .aov-slot.sel {
+    border-color: #f5c542; box-shadow: 0 0 0 1px rgba(253,230,138,.85), 0 0 10px rgba(245,197,66,.4);
+  }
 
   /* 任務十一選角改版：摘要+雙分頁 / 左緊湊角色格（JS 依 ARCHETYPES 動態渲染，
      自動換行可捲動，新增角色不溢出不推擠開始鈕）/ 右詳情（數值+被動+技能，可捲動） */
@@ -619,13 +770,6 @@
   }
   .passiveCard b { color: #ffd97a; font-size: 14px; }
   .heroDetail .skillList { grid-template-columns: 1fr 1fr; }
-  .shopTabs { display: flex; gap: 7px; margin: 12px 0 2px; flex-wrap: wrap; }
-  .shopTab {
-    flex: 1; min-width: 76px; min-height: 44px; border-radius: 12px; cursor: pointer; font-family: inherit;
-    background: rgba(255,255,255,.07); border: 1.5px solid rgba(125,190,255,.35);
-    color: #d9ecff; font-size: 15.5px; font-weight: 900;
-  }
-  .shopTab.sel { background: linear-gradient(160deg, #b37408, #e8a317); border-color: #ffe9b0; color: #fff; }
   /* 訓練場 */
   .trainGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 2px; }
   .trainBtn {
@@ -802,7 +946,33 @@
   :where(html.layout-phone) .passiveCard { font-size: 11.5px; padding: 6px 8px; margin-bottom: 6px; }
   :where(html.layout-phone) .passiveCard b { font-size: 12px; }
 
-  :where(html.layout-phone) .shopTab { min-height: 38px; font-size: 13.5px; min-width: 62px; }
+  :where(html.layout-phone) .panel.modalPanel.aov-shop-panel { width: calc(100% - 6px); height: calc(100% - 4px); border-radius: 12px; }
+  :where(html.layout-phone) .aov-shop-top { height: 38px; padding: 0 10px; }
+  :where(html.layout-phone) .aov-shop-title { font-size: 15px; }
+  :where(html.layout-phone) .aov-gold-pill { font-size: 12px; padding: 2px 8px; }
+  :where(html.layout-phone) .aov-vbtn { min-width: 52px; height: 24px; font-size: 11.5px; padding: 0 8px; }
+  :where(html.layout-phone) .aov-close-btn { width: 30px; height: 30px; font-size: 14px; border-radius: 8px; }
+  :where(html.layout-phone) .aov-shop-main { grid-template-columns: 74px minmax(0, 1fr) 196px; }
+  :where(html.layout-phone) .shopTab { min-height: 36px; font-size: 12px; padding: 0 4px; }
+  :where(html.layout-phone) .aov-shop-center { padding: 7px; }
+  :where(html.layout-phone) #shopGrid.view-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  :where(html.layout-phone) #shopGrid.view-tree { gap: 8px 10px; }
+  :where(html.layout-phone) .aov-card { padding: 5px 6px; gap: 6px; border-radius: 8px; }
+  :where(html.layout-phone) .aov-ico { width: 32px; height: 32px; font-size: 17px; border-radius: 7px; }
+  :where(html.layout-phone) .aov-nm { font-size: 11.5px; }
+  :where(html.layout-phone) .aov-tag { font-size: 9.5px; }
+  :where(html.layout-phone) .aov-pr { font-size: 11px; }
+  :where(html.layout-phone) .aov-shop-detail { padding: 7px 9px; }
+  :where(html.layout-phone) .aov-detail-head .aov-ico { width: 34px; height: 34px; font-size: 18px; }
+  :where(html.layout-phone) .aov-dtitle { font-size: 13px; }
+  :where(html.layout-phone) .aov-dsub { font-size: 10px; }
+  :where(html.layout-phone) .aov-stat-list { font-size: 11px; line-height: 1.45; }
+  :where(html.layout-phone) .aov-passive { font-size: 10.5px; padding: 5px 7px; }
+  :where(html.layout-phone) .aov-action-btn { min-height: 34px; font-size: 12.5px; }
+  :where(html.layout-phone) .aov-shop-inv { height: 48px; padding: 0 10px; gap: 8px; }
+  :where(html.layout-phone) .aov-inv-label { font-size: 11px; }
+  :where(html.layout-phone) .aov-inv-slots { gap: 5px; }
+  :where(html.layout-phone) .aov-slot { width: 35px; height: 35px; font-size: 17px; border-radius: 8px; }
   :where(html.layout-phone) .trainGrid { gap: 6px; }
   :where(html.layout-phone) .trainBtn { min-height: 44px; font-size: 13px; padding: 5px 6px; }
   :where(html.layout-phone) .trainBtn .sub { font-size: 10.5px; }
@@ -815,11 +985,6 @@
   :where(html.layout-phone) .menuPickRow { gap: 9px; }
   :where(html.layout-phone) .menuStartCol .bigBtn { min-height: 40px; font-size: 15.5px; }
   :where(html.layout-phone) .bigBtn { min-height: 48px; font-size: 17px; margin-top: 11px; }
-  :where(html.layout-phone) #shopGrid { grid-template-columns: repeat(3, 1fr); gap: 7px; }
-  :where(html.layout-phone) .shopItem { padding: 8px 9px; min-height: 0; }
-  :where(html.layout-phone) .shopItem .nm { font-size: 13.5px; }
-  :where(html.layout-phone) .shopItem .ds { font-size: 11.5px; line-height: 1.4; }
-  :where(html.layout-phone) .shopItem .pr { font-size: 13px; }
   :where(html.layout-phone) #deathBanner .big { font-size: 23px; }
   /* /layout-phone */
 /* 任務三十一平板橫向專屬斷點：寬 768–1280、高 >=620、landscape，
