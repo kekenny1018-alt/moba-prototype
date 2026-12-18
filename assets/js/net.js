@@ -17,6 +17,7 @@ var NET = window.NET = {
   errorMsg: "",
   peer: null,
   conn: null,
+  fastConn: null,
   remoteInputs: {},         // keyed by team: { red: { moveX, moveY, facing, moving, ts } }
   interpTargets: {},        // Client-side per-team snapshot targets
   lastSnapshot: null,
@@ -26,9 +27,15 @@ var NET = window.NET = {
   _lastSnapSentAt: 0,
   _lastInputSig: "",
   _lastChargeAimAt: 0,
+  _inputSeq: 0,
+  _snapSeq: 0,
+  _lastRecvInputSeq: 0,
+  _lastRecvSnapSeq: 0,
+  _snapDirty: false,
   _hostRetryCount: 0,
   _clientMinionMap: {},
   _clientProjMap: {},
+  _clientAoeMap: {},
   _lastHeroItemsSig: {},
   onStateChange: null,
   onStartMatch: null,
@@ -75,8 +82,19 @@ var NET = window.NET = {
     if (NET._connectTimer) { clearTimeout(NET._connectTimer); NET._connectTimer = 0; }
   }
 
+  var FOX_ULT_WAVE_TIMES = [0, 0.16, 0.32, 0.48, 0.64, 1, 1.16, 1.32, 1.48, 1.64, 2, 2.16, 2.32, 2.48, 2.64];
+  var FOX_ULT_SEGMENTS = [
+    [0, 100], [92, 192], [184, 284], [276, 376], [368, 460],
+    [0, 100], [92, 192], [184, 284], [276, 376], [368, 460],
+    [0, 100], [92, 192], [184, 284], [276, 376], [368, 460]
+  ];
+
   function cleanupPeer() {
     clearTimers();
+    if (NET.fastConn) {
+      try { NET.fastConn.close(); } catch (e) {}
+      NET.fastConn = null;
+    }
     if (NET.conn) {
       try { NET.conn.close(); } catch (e) {}
       NET.conn = null;
@@ -102,8 +120,14 @@ var NET = window.NET = {
     NET._lastSnapSentAt = 0;
     NET._lastInputSig = "";
     NET._lastChargeAimAt = 0;
+    NET._inputSeq = 0;
+    NET._snapSeq = 0;
+    NET._lastRecvInputSeq = 0;
+    NET._lastRecvSnapSeq = 0;
+    NET._snapDirty = false;
     NET._clientMinionMap = {};
     NET._clientProjMap = {};
+    NET._clientAoeMap = {};
     NET._lastHeroItemsSig = {};
   }
 
@@ -119,6 +143,16 @@ var NET = window.NET = {
     } catch (e) {
       return false;
     }
+  };
+
+  NET.sendFast = function (payload) {
+    if (NET.fastConn && NET.fastConn.open) {
+      try {
+        NET.fastConn.send(payload);
+        return true;
+      } catch (e) {}
+    }
+    return NET.send(payload);
   };
 
   function sendPingOnce() {
@@ -165,14 +199,24 @@ var NET = window.NET = {
       NET.status = "ingame";
       NET.interpTargets = {};
       NET.lastSnapshot = null;
+      NET._inputSeq = 0;
+      NET._snapSeq = 0;
+      NET._lastRecvInputSeq = 0;
+      NET._lastRecvSnapSeq = 0;
+      NET._snapDirty = false;
       NET._clientMinionMap = {};
       NET._clientProjMap = {};
+      NET._clientAoeMap = {};
       NET._lastHeroItemsSig = {};
       notify();
       if (typeof NET.onStartMatch === "function") {
         NET.onStartMatch("red", NET.hostHero, NET.clientHero);
       }
     } else if (t === "input" && NET.mode === "host") {
+      if (typeof msg.q === "number") {
+        if (msg.q < NET._lastRecvInputSeq) return;
+        NET._lastRecvInputSeq = msg.q;
+      }
       var mx = clamp(Number(msg.mx) || 0, -1, 1);
       var my = clamp(Number(msg.my) || 0, -1, 1);
       NET.remoteInputs.red = {
@@ -187,7 +231,12 @@ var NET = window.NET = {
     } else if (t === "act" && NET.mode === "host") {
       if (typeof NET.onAction === "function") NET.onAction("red", msg);
     } else if (t === "snap" && NET.mode === "client") {
+      if (typeof msg.q === "number") {
+        if (msg.q < NET._lastRecvSnapSeq) return;
+        NET._lastRecvSnapSeq = msg.q;
+      }
       NET.lastSnapshot = msg;
+      NET._snapDirty = true;
       if (Array.isArray(msg.h)) {
         for (var i = 0; i < msg.h.length; i++) {
           var hd = msg.h[i];
@@ -295,6 +344,18 @@ var NET = window.NET = {
       });
       peer.on("connection", function (conn) {
         if (NET.peer !== peer) return;
+        if (conn.label === "fast") {
+          if (NET.conn && conn.peer === NET.conn.peer) {
+            if (NET.fastConn && NET.fastConn !== conn) { try { NET.fastConn.close(); } catch (e) {} }
+            NET.fastConn = conn;
+            conn.on("data", handleData);
+            conn.on("close", function () { if (NET.fastConn === conn) NET.fastConn = null; });
+            conn.on("error", function () { if (NET.fastConn === conn) NET.fastConn = null; });
+          } else {
+            try { conn.close(); } catch (e) {}
+          }
+          return;
+        }
         if (NET.conn && NET.conn.open) {
           conn.on("open", function () {
             try { conn.send({ t: "full" }); } catch (e) {}
@@ -370,7 +431,7 @@ var NET = window.NET = {
     NET.peer = peer;
     peer.on("open", function () {
       if (NET.peer !== peer) return;
-      var conn = peer.connect(NET.peerIdPrefix + code, { reliable: true, serialization: "json" });
+      var conn = peer.connect(NET.peerIdPrefix + code, { label: "rel", reliable: true, serialization: "json" });
       NET.conn = conn;
       conn.on("open", function () {
         if (NET.conn !== conn) return;
@@ -379,6 +440,13 @@ var NET = window.NET = {
         NET.status = "connected";
         NET.errorMsg = "";
         NET.send({ t: "hello", hero: NET.clientHero });
+        try {
+          var fc = peer.connect(NET.peerIdPrefix + code, { label: "fast", reliable: false, serialization: "json" });
+          NET.fastConn = fc;
+          fc.on("data", handleData);
+          fc.on("close", function () { if (NET.fastConn === fc) NET.fastConn = null; });
+          fc.on("error", function () { if (NET.fastConn === fc) NET.fastConn = null; });
+        } catch (e) { NET.fastConn = null; }
         notify();
       });
       conn.on("data", handleData);
@@ -431,8 +499,14 @@ var NET = window.NET = {
     if (NET.mode !== "host" || !NET.connected) return false;
     NET.status = "ingame";
     NET.remoteInputs = {};
+    NET._inputSeq = 0;
+    NET._snapSeq = 0;
+    NET._lastRecvInputSeq = 0;
+    NET._lastRecvSnapSeq = 0;
+    NET._snapDirty = false;
     NET._clientMinionMap = {};
     NET._clientProjMap = {};
+    NET._clientAoeMap = {};
     NET._lastHeroItemsSig = {};
     NET.send({ t: "start", hostHero: NET.hostHero, clientHero: NET.clientHero });
     notify();
@@ -480,7 +554,7 @@ var NET = window.NET = {
     if (now - NET._lastInputSentAt < interval) return;
     NET._lastInputSentAt = now;
     NET._lastInputSig = sig;
-    NET.send({ t: "input", mx: rmx, my: rmy, f: rf, mv: mv, ak: ak, aa: aa });
+    NET.sendFast({ t: "input", q: ++NET._inputSeq, mx: rmx, my: rmy, f: rf, mv: mv, ak: ak, aa: aa });
   };
 
   function r1(v) { return Math.round((v || 0) * 10) / 10; }
@@ -491,7 +565,7 @@ var NET = window.NET = {
   NET.sendHostSnapshot = function (gameState, force) {
     if (NET.mode !== "host" || !NET.connected || NET.status !== "ingame" || !gameState) return;
     var now = Date.now();
-    if (!force && now - NET._lastSnapSentAt < 55) return;   // ~18Hz 狀態快照
+    if (!force && now - NET._lastSnapSentAt < 45) return;   // ~22Hz 狀態快照（不可靠頻道無隊頭阻塞）
     NET._lastSnapSentAt = now;
     var gt = gameState.time || 0;
     var heroesPayload = [];
@@ -541,7 +615,10 @@ var NET = window.NET = {
         kr2: h.kongChargedAtkReady ? 1 : 0,
         sc: h.samusChargingQ ? r2(h.samusChargeTime) : 0,
         sb: h.samusBeam ? [r3(h.samusBeam.angle), r2(h.samusBeam.t)] : null,
-        fs: remSec(h.foxShieldUntil || 0, gt)
+        fs: remSec(h.foxShieldUntil || 0, gt),
+        fq: h.foxSquadron ? [r1(h.foxSquadron.ox), r1(h.foxSquadron.oy), r3(h.foxSquadron.angle), r2(h.foxSquadron.t), h.foxSquadron.waves || 0, r1(h.foxSquadron.dur || 3.0)] : null,
+        kw: h.kongWindup ? [r1(h.kongWindup.ox), r1(h.kongWindup.oy), r3(h.kongWindup.angle), r2(h.kongWindup.t), r2(h.kongWindup.dur), r1(h.kongWindup.len), r1(h.kongWindup.halfW)] : null,
+        kl: h.kongLaunch ? [r1(h.kongLaunch.targetX), r1(h.kongLaunch.targetY), h.kongLaunch.phase === "cast" ? 0 : 1, r2(h.kongLaunch.t), r2(h.kongLaunch.castDur)] : null
       });
     }
 
@@ -600,8 +677,32 @@ var NET = window.NET = {
       ]);
     }
 
-    NET.send({
+    var aoesPayload = [];
+    var aoes = gameState.aoes || [];
+    for (var ai = 0; ai < aoes.length && aoesPayload.length < 18; ai++) {
+      var a = aoes[ai];
+      if (!a || a.kind === "heroAfterimage" || a.kind === "foxAfterimage" || a.kind === "sheikAfterimage") continue;
+      if (!a._nid) a._nid = ++gameState._nextNetId;
+      aoesPayload.push([
+        a._nid, a.kind,
+        a.team === "blue" ? 0 : (a.team === "red" ? 1 : 2),
+        r1(a.x), r1(a.y), r1(a.r || 0), r2(a.t || 0), r2(a.dur || 0.4),
+        r2(a.angle || 0), a.seg0 || 0, a.seg1 || 0, a.halfW || 0, a.len || 0,
+        a.arc ? r2(a.arc) : 0, a.final ? 1 : 0
+      ]);
+    }
+
+    var pickupsPayload = [];
+    var pks = gameState.pickups || [];
+    for (var pki = 0; pki < pks.length; pki++) {
+      var pk = pks[pki];
+      if (!pk || !pk.alive) continue;
+      pickupsPayload.push([r1(pk.x), r1(pk.y), pk.team === "blue" ? 0 : 1, r1(Math.max(0, (pk.expires || 0) - gt))]);
+    }
+
+    var pktSnap = {
       t: "snap",
+      q: ++NET._snapSeq,
       gt: r2(gt),
       kb: gameState.kills ? gameState.kills.blue : 0,
       kr: gameState.kills ? gameState.kills.red : 0,
@@ -610,21 +711,80 @@ var NET = window.NET = {
       st: structsPayload,
       mn: minionsPayload,
       mo: monstersPayload,
-      pr: projsPayload
-    });
+      pr: projsPayload,
+      ao: aoesPayload,
+      pk: pickupsPayload
+    };
+    if (force) NET.send(pktSnap);
+    else NET.sendFast(pktSnap);
   };
 
   NET.applyClientSnapshotInterpolation = function (gameState, dt) {
     if (NET.mode !== "client" || !gameState) return;
     var stepDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
     var i;
-    // 每幀衰減視覺受擊閃白
-    for (i = 0; i < gameState.heroes.length; i++) gameState.heroes[i].flash = Math.max(0, (gameState.heroes[i].flash || 0) - stepDt);
-    for (i = 0; i < gameState.structures.length; i++) gameState.structures[i].flash = Math.max(0, (gameState.structures[i].flash || 0) - stepDt);
-    for (i = 0; i < gameState.minions.length; i++) gameState.minions[i].flash = Math.max(0, (gameState.minions[i].flash || 0) - stepDt);
-    for (i = 0; i < (gameState.monsters || []).length; i++) gameState.monsters[i].flash = Math.max(0, (gameState.monsters[i].flash || 0) - stepDt);
+    var alpha = 1 - Math.exp(-16 * stepDt);
 
-    if (!NET.lastSnapshot) return;
+    // 1. 每幀平滑推進與衰減（未收到新快照時，依速度外推彈體、持續推進地面效果時間）
+    for (i = 0; i < gameState.heroes.length; i++) {
+      var hf = gameState.heroes[i];
+      hf.flash = Math.max(0, (hf.flash || 0) - stepDt);
+      if (hf.foxSquadron) {
+        hf.foxSquadron.t += stepDt;
+        if (hf.foxSquadron.t >= hf.foxSquadron.dur) hf.foxSquadron = null;
+      }
+      if (hf.kongWindup) hf.kongWindup.t += stepDt;
+      if (hf.moving) hf.walkPhase = (hf.walkPhase || 0) + stepDt * 10;
+      if (hf._tx != null) {
+        var hdx = hf._tx - hf.x, hdy = hf._ty - hf.y;
+        if (hdx * hdx + hdy * hdy > 240 * 240) { hf.x = hf._tx; hf.y = hf._ty; }
+        else { hf.x += hdx * alpha; hf.y += hdy * alpha; }
+        if (typeof hf._tf === "number") hf.facing += angDiff(hf._tf, hf.facing) * alpha;
+      }
+    }
+    for (i = 0; i < gameState.structures.length; i++) gameState.structures[i].flash = Math.max(0, (gameState.structures[i].flash || 0) - stepDt);
+    for (i = 0; i < gameState.minions.length; i++) {
+      var mf = gameState.minions[i];
+      mf.flash = Math.max(0, (mf.flash || 0) - stepDt);
+      if (mf.moving) mf.walkPhase = (mf.walkPhase || 0) + stepDt * 8;
+      if (mf._tx != null) {
+        var mfdx = mf._tx - mf.x, mfdy = mf._ty - mf.y;
+        if (mfdx * mfdx + mfdy * mfdy > 200 * 200) { mf.x = mf._tx; mf.y = mf._ty; }
+        else { mf.x += mfdx * alpha; mf.y += mfdy * alpha; }
+        if (typeof mf._tf === "number") mf.facing += angDiff(mf._tf, mf.facing) * alpha;
+      }
+    }
+    for (i = 0; i < (gameState.monsters || []).length; i++) {
+      var monf = gameState.monsters[i];
+      monf.flash = Math.max(0, (monf.flash || 0) - stepDt);
+      if (monf.alive && monf._tx != null) {
+        var modfx = monf._tx - monf.x, modfy = monf._ty - monf.y;
+        if (modfx * modfx + modfy * modfy > 200 * 200) { monf.x = monf._tx; monf.y = monf._ty; }
+        else { monf.x += modfx * alpha; monf.y += modfy * alpha; }
+        if (typeof monf._tf === "number") monf.facing += angDiff(monf._tf, monf.facing) * alpha;
+      }
+    }
+    var curProjs = gameState.projectiles || [];
+    for (i = 0; i < curProjs.length; i++) {
+      var cp = curProjs[i];
+      cp.x += (cp.vx || 0) * stepDt;
+      cp.y += (cp.vy || 0) * stepDt;
+      if (!cp.trail) cp.trail = [];
+      cp.trail.push({ x: cp.x, y: cp.y });
+      if (cp.trail.length > 8) cp.trail.shift();
+    }
+    var curAoes = gameState.aoes || [];
+    for (i = curAoes.length - 1; i >= 0; i--) {
+      curAoes[i].t += stepDt;
+      if (curAoes[i].t >= curAoes[i].dur) {
+        if (curAoes[i]._nid) delete NET._clientAoeMap[curAoes[i]._nid];
+        curAoes.splice(i, 1);
+      }
+    }
+
+    // 2. 僅在收到新快照時套用權威狀態與溫和校正
+    if (!NET._snapDirty || !NET.lastSnapshot) return;
+    NET._snapDirty = false;
     var snapRoot = NET.lastSnapshot;
     var gt = typeof snapRoot.gt === "number" ? snapRoot.gt : (gameState.time || 0);
     gameState.time = gt;
@@ -633,24 +793,17 @@ var NET = window.NET = {
       if (typeof snapRoot.kr === "number") gameState.kills.red = snapRoot.kr;
     }
 
-    var alpha = 1 - Math.exp(-16 * stepDt);
-    var shopDirty = false;
+    var itemsChanged = false, goldChanged = false;
     for (i = 0; i < gameState.heroes.length; i++) {
       var h = gameState.heroes[i];
       var snap = NET.interpTargets[h.team];
       if (!snap) continue;
-      var dx = snap.x - h.x, dy = snap.y - h.y;
-      if (dx * dx + dy * dy > 240 * 240) {
-        h.x = snap.x;
-        h.y = snap.y;
-      } else {
-        h.x += dx * alpha;
-        h.y += dy * alpha;
-      }
-      if (typeof snap.f === "number") h.facing += angDiff(snap.f, h.facing) * alpha;
+      if (h._tx == null) { h.x = snap.x; h.y = snap.y; if (typeof snap.f === "number") h.facing = snap.f; }
+      h._tx = snap.x;
+      h._ty = snap.y;
+      if (typeof snap.f === "number") h._tf = snap.f;
       h.moving = !!snap.mv;
-      if (h.moving) h.walkPhase = (h.walkPhase || 0) + stepDt * 10;
-      else if (typeof snap.wp === "number") h.walkPhase = snap.wp;
+      if (!h.moving && typeof snap.wp === "number") h.walkPhase = snap.wp;
 
       if (snap.hp < h.hp - 1) h.flash = 0.08;
       h.hp = snap.hp;
@@ -662,7 +815,7 @@ var NET = window.NET = {
       if (typeof snap.xp === "number") h.xp = snap.xp;
       if (typeof snap.xpn === "number") h.xpNext = snap.xpn;
       if (typeof snap.g === "number") {
-        if (h === gameState.player && Math.floor(h.gold || 0) !== snap.g) shopDirty = true;
+        if (h === gameState.player && Math.floor(h.gold || 0) !== snap.g) goldChanged = true;
         h.gold = snap.g;
       }
       if (typeof snap.sp === "number") h.skillPoints = snap.sp;
@@ -701,6 +854,29 @@ var NET = window.NET = {
       h.samusBeam = snap.sb ? { angle: snap.sb[0], targetAngle: snap.sb[0], t: snap.sb[1], dur: 2.6, tickAt: 0 } : null;
       h.foxShieldUntil = (snap.fs > 0) ? gt + snap.fs : 0;
 
+      if (snap.fq) {
+        h.foxSquadron = {
+          ox: snap.fq[0], oy: snap.fq[1], angle: snap.fq[2],
+          t: snap.fq[3], waves: snap.fq[4], dur: snap.fq[5] || 3.0,
+          halfW: 60, len: 460, waveTimes: FOX_ULT_WAVE_TIMES, segments: FOX_ULT_SEGMENTS
+        };
+      } else h.foxSquadron = null;
+
+      if (snap.kw) {
+        h.kongWindup = {
+          ox: snap.kw[0], oy: snap.kw[1], angle: snap.kw[2],
+          t: snap.kw[3], dur: snap.kw[4], len: snap.kw[5], halfW: snap.kw[6]
+        };
+      } else h.kongWindup = null;
+
+      if (snap.kl) {
+        h.kongLaunch = {
+          targetX: snap.kl[0], targetY: snap.kl[1],
+          phase: snap.kl[2] === 0 ? "cast" : "fly",
+          t: snap.kl[3], castDur: snap.kl[4]
+        };
+      } else h.kongLaunch = null;
+
       if (Array.isArray(snap.it)) {
         var itSig = snap.it.join(",");
         if (NET._lastHeroItemsSig[h.team] !== itSig) {
@@ -711,11 +887,13 @@ var NET = window.NET = {
           h.maxHp = snap.mhp;
           h.mp = snap.mp;
           h.maxMp = snap.mmp;
-          if (h === gameState.player) shopDirty = true;
+          if (h === gameState.player) itemsChanged = true;
         }
       }
     }
-    if (shopDirty && typeof NET.onShopSync === "function") NET.onShopSync();
+    if ((itemsChanged || goldChanged) && typeof NET.onShopSync === "function") {
+      NET.onShopSync(itemsChanged, goldChanged);
+    }
 
     // 防禦塔與主堡同步
     if (Array.isArray(snapRoot.st)) {
@@ -734,7 +912,7 @@ var NET = window.NET = {
       }
     }
 
-    // 小兵同步（依 id 新增 / 插值 / 移除）
+    // 小兵同步（依 id 新增 / 設定插值目標 / 移除）
     if (Array.isArray(snapRoot.mn)) {
       var seenM = {}, nextMinions = [];
       for (var mi = 0; mi < snapRoot.mn.length; mi++) {
@@ -747,7 +925,8 @@ var NET = window.NET = {
         if (!m) {
           m = {
             id: mid, kind: "minion", type: mType, team: mTeam,
-            x: ma[3], y: ma[4], r: mType === "siege" ? 26 : (mType === "caster" ? 15 : 17),
+            x: ma[3], y: ma[4], _tx: ma[3], _ty: ma[4], _tf: ma[5],
+            r: mType === "siege" ? 26 : (mType === "caster" ? 15 : 17),
             facing: ma[5], hp: ma[6], maxHp: ma[7], moving: !!ma[8],
             alive: true, flash: 0, walkPhase: Math.random() * 6,
             slowUntil: 0, slowFactor: 0, stunUntil: 0, shield: 0, shieldUntil: 0,
@@ -755,13 +934,9 @@ var NET = window.NET = {
           };
           NET._clientMinionMap[mid] = m;
         } else {
-          var mdx = ma[3] - m.x, mdy = ma[4] - m.y;
-          if (mdx * mdx + mdy * mdy > 200 * 200) { m.x = ma[3]; m.y = ma[4]; }
-          else { m.x += mdx * alpha; m.y += mdy * alpha; }
-          m.facing += angDiff(ma[5], m.facing) * alpha;
+          m._tx = ma[3]; m._ty = ma[4]; m._tf = ma[5];
           if (ma[6] < m.hp - 1) m.flash = 0.08;
           m.hp = ma[6]; m.maxHp = ma[7]; m.moving = !!ma[8];
-          if (m.moving) m.walkPhase = (m.walkPhase || 0) + stepDt * 8;
         }
         nextMinions.push(m);
       }
@@ -778,13 +953,8 @@ var NET = window.NET = {
         if (!moa || !mon) continue;
         var monAlive = !!moa[5];
         if (monAlive) {
-          if (!mon.alive) { mon.x = moa[0]; mon.y = moa[1]; }
-          else {
-            var modx = moa[0] - mon.x, mody = moa[1] - mon.y;
-            if (modx * modx + mody * mody > 200 * 200) { mon.x = moa[0]; mon.y = moa[1]; }
-            else { mon.x += modx * alpha; mon.y += mody * alpha; }
-          }
-          mon.facing += angDiff(moa[2], mon.facing) * alpha;
+          if (!mon.alive) { mon.x = moa[0]; mon.y = moa[1]; mon.facing = moa[2]; }
+          mon._tx = moa[0]; mon._ty = moa[1]; mon._tf = moa[2];
           if (moa[3] < mon.hp - 1) mon.flash = 0.08;
         }
         mon.hp = moa[3];
@@ -794,7 +964,7 @@ var NET = window.NET = {
       }
     }
 
-    // 彈體同步（依 _nid 新增 / 外推+插值 / 移除）
+    // 彈體同步（依 _nid 新增 / 溫和誤差校正 / 移除；不硬拉回舊座標）
     if (Array.isArray(snapRoot.pr)) {
       var seenP = {}, nextProjs = [];
       for (var pi = 0; pi < snapRoot.pr.length; pi++) {
@@ -814,13 +984,15 @@ var NET = window.NET = {
           NET._clientProjMap[pid] = pr;
         } else {
           pr.vx = pa[5]; pr.vy = pa[6]; pr.angle = pa[8];
-          pr.x += pr.vx * stepDt;
-          pr.y += pr.vy * stepDt;
-          pr.x += (pa[3] - pr.x) * 0.42;
-          pr.y += (pa[4] - pr.y) * 0.42;
-          if (!pr.trail) pr.trail = [];
-          pr.trail.push({ x: pr.x, y: pr.y });
-          if (pr.trail.length > 8) pr.trail.shift();
+          var pdx = pa[3] - pr.x, pdy = pa[4] - pr.y;
+          var perr2 = pdx * pdx + pdy * pdy;
+          if (perr2 >= 160 * 160) {
+            pr.x = pa[3]; pr.y = pa[4];
+          } else {
+            var corr = perr2 < 40 * 40 ? 0.22 : 0.48;
+            pr.x += pdx * corr;
+            pr.y += pdy * corr;
+          }
         }
         nextProjs.push(pr);
       }
@@ -828,6 +1000,50 @@ var NET = window.NET = {
         if (!seenP[pk]) delete NET._clientProjMap[pk];
       }
       gameState.projectiles = nextProjs;
+    }
+
+    // 地面效果與領域同步（煙霧、炸彈、流星預警、轟炸段閃光等）
+    if (Array.isArray(snapRoot.ao)) {
+      var seenA = {}, nextAoes = [];
+      for (var ai = 0; ai < snapRoot.ao.length; ai++) {
+        var aa = snapRoot.ao[ai];
+        var aid = aa[0];
+        seenA[aid] = true;
+        var ao = NET._clientAoeMap[aid];
+        var aTeam = aa[2] === 0 ? "blue" : (aa[2] === 1 ? "red" : "neutral");
+        if (!ao) {
+          ao = {
+            _nid: aid, kind: aa[1], team: aTeam,
+            x: aa[3], y: aa[4], r: aa[5], t: aa[6], dur: aa[7],
+            angle: aa[8], seg0: aa[9], seg1: aa[10], halfW: aa[11], len: aa[12],
+            arc: aa[13] || 0, final: !!aa[14]
+          };
+          NET._clientAoeMap[aid] = ao;
+        } else {
+          ao.x = aa[3]; ao.y = aa[4];
+          if (Math.abs(aa[6] - ao.t) > 0.12) ao.t = aa[6];
+        }
+        nextAoes.push(ao);
+      }
+      for (var ak in NET._clientAoeMap) {
+        if (!seenA[ak]) delete NET._clientAoeMap[ak];
+      }
+      gameState.aoes = nextAoes;
+    }
+
+    // 拾取物（碧姬 R 大桃子）同步
+    if (Array.isArray(snapRoot.pk)) {
+      var nextPickups = [];
+      for (var pki = 0; pki < snapRoot.pk.length; pki++) {
+        var pka = snapRoot.pk[pki];
+        nextPickups.push({
+          kind: "peachPickup",
+          team: pka[2] === 0 ? "blue" : "red",
+          x: pka[0], y: pka[1], r: 26, alive: true,
+          expires: gt + (pka[3] || 0)
+        });
+      }
+      gameState.pickups = nextPickups;
     }
 
     // 勝負結算同步

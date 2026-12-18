@@ -577,10 +577,47 @@ function updateNetHudBadge() {
   el.classList.toggle("hidden", !show);
   if (show) el.textContent = txt;
 }
+var respawnBarSig = "";
+function updateRespawnBar() {
+  var bar = $("respawnBar");
+  if (!bar) return;
+  var list = [];
+  if (G && G.heroes && G.mode !== "menu" && G.mode !== "ended") {
+    for (var i = 0; i < G.heroes.length; i++) {
+      var h = G.heroes[i];
+      if (h && !h.alive && h.respawn > 0) {
+        list.push({
+          team: h.team,
+          archId: h.archetype,
+          sec: Math.ceil(h.respawn)
+        });
+      }
+    }
+  }
+  var sig = list.map(function (r) { return r.team + ":" + r.archId + ":" + r.sec; }).join("|");
+  if (sig === respawnBarSig) return;
+  respawnBarSig = sig;
+  if (!list.length) {
+    bar.classList.add("hidden");
+    bar.innerHTML = "";
+    return;
+  }
+  bar.innerHTML = list.map(function (r) {
+    var arch = ARCHETYPES[r.archId] || {};
+    var nm = typeof shortHeroName === "function" ? shortHeroName(arch) : (arch.name || "");
+    var cls = r.team === "blue" ? "rsp-blue" : "rsp-red";
+    return '<span class="rsp-pill ' + cls + '">' +
+      '<span class="rsp-ico">' + (arch.icon || "⏳") + '</span>' +
+      '<span class="rsp-nm">' + nm + '</span>' +
+      '<span class="rsp-sec">' + r.sec + 's</span></span>';
+  }).join("");
+  bar.classList.remove("hidden");
+}
 function updateHUD() {
   if (!G || !G.player) return;
   var p = G.player;
   updateScoreChip();
+  updateRespawnBar();
   updateTrainQuickBtn();
   updateNetHudBadge();
   updateUtilBar();   // 任務二十四：三鍵冷卻/吟唱（簽章髒檢查）
@@ -1501,7 +1538,7 @@ function startGame(diffKey, heroId, aiHeroId, modeKey) {
   $("feed").innerHTML = "";
   resetKillBanner();
   scoreSig = ""; goldPrev = -1; statusSig = "";   // 任務十六/二十五：比分/金錢/狀態列髒檢查重置
-  skillRankSig = "";   // 任務二十：技能點 UI 簽章重置
+  skillRankSig = ""; respawnBarSig = "";   // 任務二十/五十七：技能點/復活倒數簽章重置
   lastRecSig = "";
   resetCdVisualCache();
   updateSkillButtons(G.heroId);
@@ -1548,7 +1585,13 @@ function startOnlineGame(localTeam, blueArch, redArch) {
   resetFloatingJoy();
   $("feed").innerHTML = "";
   resetKillBanner();
-  scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = ""; lastRecSig = ""; netBadgeSig = "";
+  scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = ""; lastRecSig = ""; netBadgeSig = ""; respawnBarSig = "";
+  if (typeof NET !== "undefined") {
+    NET._clientMinionMap = {};
+    NET._clientProjMap = {};
+    NET._clientAoeMap = {};
+    NET._lastHeroItemsSig = {};
+  }
   resetCdVisualCache();
   updateSkillButtons(G.heroId);
   announce("🌐 線上 1v1 開始",
@@ -1581,7 +1624,7 @@ function toMenu(skipNetLeave) {
   renderHeroGrid();
   renderHeroDetail(menuTab === "foe" ? selectedAiHeroId : selectedHero);
   $("menuOverlay").classList.add("show");
-  scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = ""; netBadgeSig = "";
+  scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = ""; netBadgeSig = ""; respawnBarSig = "";
   resetCdVisualCache();
   if (typeof renderNetLobby === "function") renderNetLobby();
   updateHUD();
@@ -1811,8 +1854,88 @@ function renderShopDetail(p, msg) {
   if (isSlot) {
     var refund = sellItemPrice(item);
     act.className = "aov-action-btn sell";
+    if (Date.now() < shopPendingUntil) {
+      act.disabled = true;
+      act.textContent = "處理中…";
+      act.onclick = null;
+    } else {
+      act.disabled = false;
+      act.textContent = "出售（+🪙 " + refund + "）";
+      act.onclick = function () { sellPlayerItem(shopSel.slotIdx); };
+    }
+  } else {
+    var pinfo = getItemPurchaseInfo(p, item);
+    act.className = "aov-action-btn";
+    if (Date.now() < shopPendingUntil) {
+      act.disabled = true;
+      act.textContent = "處理中…";
+      act.onclick = null;
+    } else if (!pinfo.canFit) {
+      act.disabled = true;
+      act.textContent = "裝備欄已滿 (" + MAX_ITEMS + "/" + MAX_ITEMS + ")";
+      act.onclick = null;
+    } else if (p.gold < pinfo.cost) {
+      act.disabled = true;
+      act.textContent = "🪙 " + pinfo.cost + " 金幣不足";
+      act.onclick = null;
+    } else {
+      act.disabled = false;
+      act.textContent = "🪙 " + pinfo.cost + (pinfo.deduct > 0 ? " 合成" : " 購買");
+      act.onclick = function () { buyItem(item.id); };
+    }
+  }
+}
+
+var shopPendingUntil = 0;
+var shopPendingTimer = 0;
+function setShopActionPending() {
+  shopPendingUntil = Date.now() + 180;
+  var act = $("shopActionBtn");
+  if (act) {
+    act.disabled = true;
+    act.textContent = "處理中…";
+  }
+  clearTimeout(shopPendingTimer);
+  shopPendingTimer = setTimeout(function () {
+    shopPendingUntil = 0;
+    if ($("shopOverlay") && $("shopOverlay").classList.contains("show")) {
+      refreshShopGoldOnly();
+    }
+  }, 220);
+}
+function refreshShopGoldOnly() {
+  if (!G || !G.player || !$("shopOverlay") || !$("shopOverlay").classList.contains("show")) return;
+  var p = G.player;
+  $("shopGoldLine").textContent = "🪙 " + Math.floor(p.gold);
+  var cards = document.querySelectorAll("#shopGrid .aov-card");
+  for (var i = 0; i < cards.length; i++) {
+    var card = cards[i];
+    var it = itemById(card.getAttribute("data-item"));
+    if (!it) continue;
+    var info = getItemPurchaseInfo(p, it);
+    card.classList.toggle("cant", !info.canBuy);
+    var ico = card.querySelector(".aov-ico");
+    if (ico && !ico.querySelector(".aov-chk")) {
+      var dot = ico.querySelector(".aov-can");
+      if (info.canBuy && !dot) {
+        var sp = document.createElement("span");
+        sp.className = "aov-can";
+        ico.appendChild(sp);
+      } else if (!info.canBuy && dot) {
+        dot.parentNode.removeChild(dot);
+      }
+    }
+  }
+  if (Date.now() < shopPendingUntil) return;
+  var act = $("shopActionBtn");
+  if (!act) return;
+  var isSlot = shopSel.mode === "slot" && shopSel.slotIdx >= 0 && shopSel.slotIdx < p.items.length;
+  var item = isSlot ? itemById(p.items[shopSel.slotIdx]) : itemById(shopSel.itemId);
+  if (!item) return;
+  if (isSlot) {
+    act.className = "aov-action-btn sell";
     act.disabled = false;
-    act.textContent = "出售（+🪙 " + refund + "）";
+    act.textContent = "出售（+🪙 " + sellItemPrice(item) + "）";
     act.onclick = function () { sellPlayerItem(shopSel.slotIdx); };
   } else {
     var pinfo = getItemPurchaseInfo(p, item);
@@ -1901,9 +2024,11 @@ function sellPlayerItem(slotIndex) {
   var p = G && G.player;
   if (!p) return false;
   if (isOnlineClient()) {
+    if (Date.now() < shopPendingUntil) return false;
     if (!p.items || slotIndex < 0 || slotIndex >= p.items.length) return false;
     NET.sendAction("sell", { slotIndex: slotIndex });
     sfx("buy");
+    setShopActionPending();
     if (p.items.length > 1) {
       var nextSlotC = Math.min(slotIndex, p.items.length - 2);
       shopSel = { mode: "slot", itemId: p.items[nextSlotC], slotIdx: nextSlotC };
@@ -1946,10 +2071,11 @@ function buyItem(id, fromQuick) {
     return false;
   }
   if (isOnlineClient()) {
+    if (Date.now() < shopPendingUntil) return false;
     NET.sendAction("buy", { itemId: id });
     sfx("buy");
     if (shopSel.mode === "slot") shopSel = { mode: "shop", itemId: item.id, slotIdx: -1 };
-    shopMsg("");
+    setShopActionPending();
     return true;
   }
   purchaseItem(p, item);
@@ -2452,10 +2578,18 @@ function renderNetLobby() {
   NET.onWinner = function (winner) {
     if (G && G.online && G.mode !== "ended") endGame(winner);
   };
-  NET.onShopSync = function () {
+  NET.onShopSync = function (itemsChanged, goldChanged) {
     lastRecSig = "";
-    if ($("shopOverlay") && $("shopOverlay").classList.contains("show")) renderShop("");
     updateHUD();
+    if ($("shopOverlay") && $("shopOverlay").classList.contains("show")) {
+      if (itemsChanged) {
+        shopPendingUntil = 0;
+        clearTimeout(shopPendingTimer);
+        renderShop("");
+      } else if (goldChanged) {
+        refreshShopGoldOnly();
+      }
+    }
   };
   NET.onDisconnect = function (msg) {
     if (G && G.online) {
