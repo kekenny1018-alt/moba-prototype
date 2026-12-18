@@ -169,6 +169,14 @@ function findEnemyWarningThreat(h) {
       return { x: o.x, y: o.y, r: 260, isUlt: true };
     if (o.meleeRWindup && dist(o, h) <= (o.meleeRWindup.radius || 190) + 28)
       return { x: o.x, y: o.y, r: (o.meleeRWindup.radius || 190), isUlt: true };
+    if (o.yoneRWindup) {
+      var yw = o.yoneRWindup, yCos = Math.cos(yw.angle), ySin = Math.sin(yw.angle);
+      var ydx = h.x - yw.ox, ydy = h.y - yw.oy;
+      var yProj = ydx * yCos + ydy * ySin;
+      var yPerp = Math.abs(-ydx * ySin + ydy * yCos);
+      if (yProj >= -20 && yProj <= yw.len + 30 && yPerp <= yw.halfW + 45)
+        return { x: yw.ox + yCos * clamp(yProj, 0, yw.len), y: yw.oy + ySin * clamp(yProj, 0, yw.len), r: yw.halfW + 50, isUlt: true };
+    }
     if (o.foxSquadron && o.foxSquadron.waves < 15) {
       var sq = o.foxSquadron, seg = sq.segments[sq.waves];
       var midD = (seg[0] + seg[1]) * 0.5;
@@ -225,7 +233,7 @@ function updateAI(h, dt) {
   if (G.training && G.train.aiMode !== "normal") { h.moving = false; return; }  // 木樁/關閉
   if (h.recallActive) { h.moving = false; return; }   // 任務二十四：AI 回城吟唱原地站定，被打斷後下幀走路撤退
   if (h.peachChannelR) { h.moving = false; return; }   // 任務二十六：碧姬 R 吟唱鎖移動
-  if (h.meleeRWindup) { h.moving = false; return; }   // 任務六十五：劍士 R 起手前搖鎖移動
+  if (h.meleeRWindup || h.yoneRWindup || (h.castLockTimer || 0) > 0) { h.moving = false; return; }   // 任務六十五/六十六：前搖與施法硬直鎖移動
   ai.think -= dt;
   var hpRatio = h.hp / h.maxHp;
   var myNexus = nexusOf(h.team);
@@ -387,8 +395,10 @@ function updateAI(h, dt) {
     } else if ((hpRatio < retreatAt && !confirmedKill) || (stackDanger && hpRatio < 0.78)) {
       // 優先級 2：自身危險殘血撤退（繞過 stateLockUntil）
       ai.state = "retreat";
-      var dashKey = (arch === "assassin" || arch === "kong" || arch === "samus" || arch === "fox" || arch === "sheik") ? "w" : "e";
-      if ((diff.dashDodge || hpRatio < criticalHp) && h.cds[dashKey] <= 0 && h.mp >= skillDef(h, dashKey).mana && foe.alive && dist(h, knownFoe) < 340)
+      var dashKey = (arch === "kong" || arch === "samus" || arch === "fox" || arch === "sheik") ? "w" : "e";
+      if (arch === "assassin" && h.yoneE) {
+        tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
+      } else if ((diff.dashDodge || hpRatio < criticalHp) && h.cds[dashKey] <= 0 && h.mp >= skillDef(h, dashKey).mana && foe.alive && dist(h, knownFoe) < 340)
         tryAiCast(dashKey, { angle: Math.atan2(myFountain.y - h.y, myFountain.x - h.x), x: myFountain.x, y: myFountain.y });
       if ((arch === "peach" || arch === "fox") && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
         tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
@@ -611,15 +621,18 @@ function updateAI(h, dt) {
         if (dP < 330 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.85)
           tryAiCast("w", aimAtPlayer());
       } else if (!noHeroAggro && arch === "assassin") {
-        if (dP < 310 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
-            (foe.hp / foe.maxHp < 0.38 || (dP < 200 && foe.hp / foe.maxHp < 0.55)))
+        if (h.yoneE && (hpRatio < 0.35 || !foe.alive || towerDanger))
+          tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
+        else if (dP <= 400 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
+            (foe.hp / foe.maxHp < 0.62 || dP < 260))
           tryAiCast("r", aimAtPlayer());
-        else if (dP < 132 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
+        else if (!h.yoneE && dP > 110 && dP <= 310 && hpRatio > 0.48 && !towerDanger &&
+                 h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
           tryAiCast("e", aimAtPlayer());
-        if (dP > 190 && dP < 390 && hpRatio > 0.45 && !towerDanger &&
-            h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.8)
+        if (dP <= 170 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
           tryAiCast("w", aimAtPlayer());
-        else if (dP < 355 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.85)
+        var yqRange = (h.yoneQStacks || 0) >= 2 ? 330 : 195;
+        if (dP <= yqRange && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.9)
           tryAiCast("q", aimAtPlayer());
       } else if (!noHeroAggro && arch === "kong") {
         if (dP >= 350 && dP <= 1200 && hpRatio > 0.55 && !towerDanger &&
@@ -760,8 +773,10 @@ function updateAI(h, dt) {
         ai.dodgeCheckAt = G.time + 0.85;
         if (Math.random() < (diff.dodgeChance || 0)) {
           var awayWarn = Math.atan2(h.y - warnThreat.y, h.x - warnThreat.x);
-          var escKey = (arch === "assassin" || arch === "kong" || arch === "samus" || arch === "fox" || arch === "sheik") ? "w" : "e";
-          if (diff.dashDodge && h.cds[escKey] <= 0 && h.mp >= skillDef(h, escKey).mana) {
+          var escKey = (arch === "kong" || arch === "samus" || arch === "fox" || arch === "sheik") ? "w" : "e";
+          if (arch === "assassin" && h.yoneE) {
+            tryAiCast("e", { angle: awayWarn, x: h.x, y: h.y });
+          } else if (diff.dashDodge && h.cds[escKey] <= 0 && h.mp >= skillDef(h, escKey).mana) {
             tryAiCast(escKey, { angle: awayWarn, x: h.x, y: h.y });
           } else {
             ai.tx = clamp(warnThreat.x + Math.cos(awayWarn) * (warnThreat.r + 65), 120, WORLD.w - 120);

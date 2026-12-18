@@ -461,10 +461,10 @@ function drawStructure(s, now) {
   var playerNear = isEnemyStruct && playerAlive && dist(s, G.player) <= sRange + 16;
   var danger = isEnemyStruct && playerAlive && s.currentTarget === G.player;
   if (danger) {
-    ctx.fillStyle = "rgba(255,60,80,.16)";
+    ctx.fillStyle = "rgba(255,60,80,.18)";
     ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "rgba(255,60,80,.90)";
-    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = "rgba(255,60,80,.95)";
+    ctx.lineWidth = 3.8;
     ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = "rgba(255,70,94,.85)"; ctx.lineWidth = 3;
     ctx.setLineDash([10, 8]); ctx.lineDashOffset = -now / 25;
@@ -473,19 +473,24 @@ function drawStructure(s, now) {
     ctx.strokeStyle = "rgba(255,80,96,.92)"; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.arc(G.player.x, G.player.y - 4, G.player.r + 9 + Math.sin(now / 90) * 2.5, 0, Math.PI * 2); ctx.stroke();
   } else if (playerNear) {
-    ctx.fillStyle = "rgba(251,146,60,.08)";
+    ctx.fillStyle = "rgba(251,146,60,.13)";
     ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "rgba(251,146,60,.70)";
-    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = "rgba(251,146,60,.88)";
+    ctx.lineWidth = 3.0;
     ctx.setLineDash([12, 8]);
     ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
   } else {
-    ctx.strokeStyle = s.team === "blue" ? "rgba(56,189,248,.24)" : "rgba(251,113,133,.26)";
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([12, 10]);
+    ctx.fillStyle = s.team === "blue" ? "rgba(56,189,248,.05)" : "rgba(251,113,133,.065)";
+    ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = s.team === "blue" ? "rgba(56,189,248,.58)" : "rgba(251,113,133,.64)";
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([14, 9]);
     ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
+    ctx.strokeStyle = s.team === "blue" ? "rgba(56,189,248,.22)" : "rgba(251,113,133,.24)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(s.x, s.y, sRange - 3, 0, Math.PI * 2); ctx.stroke();
   }
   if (s.stackCount >= 1 && s.stackTarget && s.stackTarget.alive &&
       s.stackTarget.kind === "hero") {
@@ -1654,7 +1659,15 @@ function drawHeroPreviewCanvas(canvas, archId, team, now) {
 function drawHero(h, now) {
   if (!h.alive) return;
   var col = TEAM[h.team];
-  var bob = h.moving ? Math.abs(Math.sin(h.walkPhase)) * 3.5 : Math.sin(now / 480 + h.x) * 1.2;
+  var targetGait = (h.moving && (h.dashTime || 0) <= 0 && !isKongFlying(h)) ? 1 : 0;
+  h._gaitAmp = (h._gaitAmp || 0) + (targetGait - (h._gaitAmp || 0)) * 0.28;
+  var gait = h._gaitAmp;
+  var bob = Math.abs(Math.sin(h.walkPhase)) * 4.2 * gait + Math.sin(now / 520 + h.x) * 0.9 * (1 - gait);
+  var walkTilt = Math.sin(h.walkPhase) * 0.065 * gait;
+  if (gait > 0.35 && G.mode === "playing" && now - (h._lastDustAt || 0) >= (LOW_FX ? 240 : 165)) {
+    h._lastDustAt = now;
+    addParticles(h.x - Math.cos(h.facing) * 10, h.y + 18, LOW_FX ? 1 : 2, "#cbd5e1", 38, 0.26, 2.6);
+  }
   // 任務十：發射器飛行高度（拋物線抬升，影子同步縮小變淡）
   var flyLift = 0;
   if (isKongFlying(h)) {
@@ -1801,13 +1814,33 @@ function drawHero(h, now) {
     ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 42 + Math.sin(now / 130) * 4, 16, 0, 0, Math.PI * 2); ctx.stroke();
   }
   var heroSp = getHeroSprite(h.archetype);
-  ctx.save(); ctx.translate(h.x, h.y - (heroSp ? flyLift : bob));
+  ctx.save(); ctx.translate(h.x, h.y - (heroSp ? (flyLift + bob) : bob));
+  if ((h.castLockTimer || 0) > 0) {
+    var cf = clamp(h.castLockTimer / Math.max(0.05, h.castLockTotal || 0.15), 0, 1);
+    ctx.translate(Math.cos(h.facing) * 2.5 * cf, Math.sin(h.facing) * 2.5 * cf);
+    ctx.scale(1 + 0.05 * cf, 1 - 0.05 * cf);
+  }
+  if (Math.abs(walkTilt) > 0.002) ctx.rotate(walkTilt);
   if (typeof sheikIsStealthed === "function" && sheikIsStealthed(h))
     ctx.globalAlpha = 0.35;   // 任務三十四：隱匿本體 35% 半透明暗影輪廓
   if (heroSp) {
     drawHeroToken(h, heroSp, now);
   } else {
     drawHeroVectorBody(h, col, now);
+  }
+  if (h.archetype === "assassin" && (h.yoneQStacks || 0) > 0 && G.time < (h.yoneQStackUntil || 0)) {
+    var ys = h.yoneQStacks;
+    if (ys >= 2) {
+      ctx.strokeStyle = Math.sin(now / 80) > 0 ? "rgba(224,242,254,.92)" : "rgba(56,189,248,.90)";
+      ctx.lineWidth = 3.2; ctx.setLineDash([12, 7]); ctx.lineDashOffset = -now / 20;
+      ctx.beginPath(); ctx.arc(0, -4, 34, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    for (var yi = 0; yi < ys; yi++) {
+      var ya = now / 280 + yi * Math.PI;
+      ctx.fillStyle = ys >= 2 ? "#e0f2fe" : "#7dd3fc";
+      ctx.beginPath(); ctx.arc(Math.cos(ya) * 32, -4 + Math.sin(ya) * 14, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
   }
 
   // 任務十二：蓄力進度弧（金色，滿圈 = 2.55 倍，任務四十三；蓄滿亮金橘脈動）
@@ -2006,6 +2039,44 @@ function drawKongTelegraphs(now) {
       ctx.setLineDash([12, 8]); ctx.lineDashOffset = -now / 36;
       ctx.beginPath(); ctx.arc(h.x, h.y, mr, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (h.archetype === "assassin" && h.yoneRWindup) {
+      var yw = h.yoneRWindup, yp = clamp(yw.t / Math.max(0.01, yw.dur), 0, 1);
+      ctx.save();
+      ctx.translate(yw.ox, yw.oy); ctx.rotate(yw.angle);
+      ctx.fillStyle = h.team === "red" ? "rgba(225,29,72,.20)" : "rgba(56,189,248,.18)";
+      ctx.fillRect(0, -yw.halfW, yw.len, yw.halfW * 2);
+      ctx.fillStyle = h.team === "red" ? "rgba(225,29,72,.38)" : "rgba(56,189,248,.34)";
+      ctx.fillRect(0, -yw.halfW, yw.len * yp, yw.halfW * 2);
+      ctx.strokeStyle = h.team === "red" ? "#fb7185" : "#7dd3fc"; ctx.lineWidth = 3.5;
+      ctx.strokeRect(0, -yw.halfW, yw.len, yw.halfW * 2);
+      ctx.strokeStyle = "#fde047"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(yw.len - 18, 0);
+      ctx.moveTo(yw.len - 34, -14); ctx.lineTo(yw.len - 8, 0); ctx.lineTo(yw.len - 34, 14);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (h.archetype === "assassin" && h.yoneE) {
+      var ye = h.yoneE, ep = clamp(ye.t / Math.max(0.01, ye.dur), 0, 1);
+      ctx.save();
+      ctx.strokeStyle = "rgba(168,85,247,.75)"; ctx.lineWidth = 3.2;
+      ctx.setLineDash([10, 7]); ctx.lineDashOffset = -now / 28;
+      ctx.beginPath(); ctx.moveTo(ye.ox, ye.oy); ctx.lineTo(h.x, h.y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(88,28,135,.55)";
+      ctx.beginPath(); ctx.arc(ye.ox, ye.oy - 4, 20, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#e879f9"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(ye.ox, ye.oy - 4, 24, -Math.PI / 2, -Math.PI / 2 + (1 - ep) * Math.PI * 2); ctx.stroke();
+      for (var mk in ye.marks) {
+        var ym = ye.marks[mk];
+        if (ym && ym.target && ym.target.alive && ym.stored > 0) {
+          ctx.strokeStyle = "#e11d48"; ctx.lineWidth = 2.8;
+          ctx.beginPath(); ctx.arc(ym.target.x, ym.target.y - 84, 11, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = "#fda4af";
+          ctx.beginPath(); ctx.arc(ym.target.x, ym.target.y - 84, 5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
       ctx.restore();
     }
     if (h.archetype !== "kong") return;
@@ -2210,9 +2281,10 @@ function drawAimIndicator(now) {
     ctx.closePath(); ctx.fill();
     ctx.restore();
   } else if (def.aim === "line") {
-    // 任務二十九：薩姆斯 R 雷射指示器半寬 40（440x80），轉向拖曳同寬
-    arrow(aim.angle, def.aimLength || 390,
-      (p.archetype === "samus" && aiming.key === "r") ? 40 : 15);
+    // 任務二十九：薩姆斯 R 雷射指示器半寬 40（440x80）；任務六十六影刃 2 層旋風 Q 長 340
+    var lineLen = (p.archetype === "assassin" && aiming.key === "q" && (p.yoneQStacks || 0) >= 2 && G.time < (p.yoneQStackUntil || 0)) ? 340 : (def.aimLength || 390);
+    var lineW = (p.archetype === "samus" && aiming.key === "r") ? 40 : ((p.archetype === "assassin" && aiming.key === "q" && lineLen > 250) ? 32 : 15);
+    arrow(aim.angle, lineLen, lineW);
     if (def.aimRadius)   // 任務二十六碧姬 W：終點爆炸半徑 90 圈
       circle(p.x + Math.cos(aim.angle) * (def.aimLength || 165),
              p.y + Math.sin(aim.angle) * (def.aimLength || 165), def.aimRadius, true);
@@ -2290,6 +2362,7 @@ function applyRenderInterp(alpha) {
       var u = list[i];
       if (!u || typeof u._prevX !== "number" || typeof u._prevY !== "number") continue;
       var dx = u.x - u._prevX, dy = u.y - u._prevY;
+      if (!u.moving && (u.dashTime || 0) <= 0 && dx * dx + dy * dy < 64) continue;
       if (dx * dx + dy * dy <= snapSq) {
         saved.push([u, u.x, u.y]);
         u.x = u._prevX + dx * a;
@@ -2395,6 +2468,35 @@ function render(now) {
       ctx.stroke();
       ctx.restore();
       ctx.globalAlpha = 1;
+    } else if (a.kind === "yoneThrust") {
+      var tp = clamp(a.t / a.dur, 0, 1);
+      ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(a.angle);
+      ctx.globalAlpha = 1 - tp;
+      ctx.fillStyle = "rgba(226,232,240,.55)";
+      ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(a.len, 0); ctx.lineTo(0, 10); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#7dd3fc"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(a.len, 0); ctx.stroke();
+      ctx.restore(); ctx.globalAlpha = 1;
+    } else if (a.kind === "yoneWSlash") {
+      var wp = clamp(a.t / a.dur, 0, 1);
+      ctx.save(); ctx.globalAlpha = 1 - wp;
+      ctx.fillStyle = "rgba(225,29,72,.26)";
+      ctx.beginPath(); ctx.moveTo(a.x, a.y);
+      ctx.arc(a.x, a.y, a.r, a.angle - a.arc / 2, a.angle + a.arc / 2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#fda4af"; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r * (0.85 + 0.15 * wp), a.angle - a.arc / 2, a.angle + a.arc / 2); ctx.stroke();
+      ctx.restore(); ctx.globalAlpha = 1;
+    } else if (a.kind === "yoneRSlash") {
+      var rp2 = clamp(a.t / a.dur, 0, 1);
+      ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(a.angle);
+      ctx.globalAlpha = 1 - rp2;
+      ctx.fillStyle = "rgba(225,29,72,.35)";
+      ctx.fillRect(0, -a.halfW, a.len, a.halfW * 2);
+      ctx.strokeStyle = "#fda4af"; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(a.len, -12); ctx.moveTo(0, 12); ctx.lineTo(a.len, 12); ctx.stroke();
+      ctx.strokeStyle = "#e0f2fe"; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(a.len, 0); ctx.stroke();
+      ctx.restore(); ctx.globalAlpha = 1;
     } else if (a.kind === "sheikBlast") {
       var sp = clamp(a.t / a.dur, 0, 1);
       ctx.globalAlpha = 1 - sp;
@@ -2828,9 +2930,20 @@ function render(now) {
       ctx.restore();
       return;
     }
+    if (p.kind === "yoneTornado") {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(now / 55);
+      ctx.fillStyle = "rgba(224,242,254,.35)";
+      ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#e0f2fe"; ctx.lineWidth = 4;
+      for (var ti = 0; ti < 3; ti++) {
+        ctx.beginPath(); ctx.arc(0, 0, p.radius * (0.45 + ti * 0.24), ti * 2.1, ti * 2.1 + Math.PI * 1.25); ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
     if (p.kind === "peachTurnip") {
-      // 任務二十六白蘿蔔：白色蘿蔔身＋綠葉，依飛行方向旋轉
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0);
+      // 任務二十六白蘿蔔：白色蘿蔔身＋綠葉，依飛行方向旋轉；任務六十六放大 1.35 倍
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0); ctx.scale(1.35, 1.35);
       ctx.shadowColor = "#ffffff"; ctx.shadowBlur = LOW_FX ? 0 : 13;
       ctx.fillStyle = "#ffffff";
       ctx.beginPath(); ctx.ellipse(0, 0, 17, 11, 0, 0, Math.PI * 2); ctx.fill();

@@ -125,7 +125,8 @@
     top: calc(8px + var(--safe-top)); left: calc(8px + var(--safe-left));
     display: flex; gap: 6px; align-items: flex-end;
   }
-  #shopCol { display: flex; flex-direction: column; align-items: center; }
+  #shopCol { display: flex; flex-direction: column; align-items: center; pointer-events: auto; touch-action: manipulation; }
+  #shopGoldTag { pointer-events: auto; touch-action: manipulation; }
   .iconBtn {
     width: 52px; height: 52px; border-radius: 14px; border: 1px solid rgba(125,190,255,.4);
     background: rgba(8,20,34,.8); color: #e8f4ff; font-size: 21px; font-weight: 800;
@@ -232,7 +233,9 @@
     top: calc(98px + var(--safe-top));
     left: calc(60px + var(--safe-left));
     display: flex; flex-direction: column; gap: 5px; width: 150px;
+    pointer-events: auto; touch-action: manipulation;
   }
+  #recList { pointer-events: auto; touch-action: manipulation; }
   .recBtn {
     pointer-events: auto; cursor: pointer; font-family: inherit; text-align: left;
     height: 46px; min-height: 46px; border-radius: 12px; padding: 4px 7px; color: #eef6ff;

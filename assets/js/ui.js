@@ -534,6 +534,10 @@ function updateStatusBar() {
     add(8, "core", "🏹", "st-gold", "遊俠核心強化",
         Math.max(p.rapidUntil || 0, p.overloadUntil || 0));
     add(8, "foxSpd", "🦊", "st-gold", "連攜攻速", p.foxAtkSpdUntil || 0);
+    if (p.archetype === "assassin" && (p.yoneQStacks || 0) >= 2 && now < (p.yoneQStackUntil || 0))
+      add(3, "yoneQ", "🌪️", "st-cyan", "旋風就緒", p.yoneQStackUntil || 0);
+    if (p.archetype === "assassin" && p.yoneE)
+      add(2, "yoneE", "👻", "st-magenta", "靈魂解放", now + Math.max(0, p.yoneE.dur - p.yoneE.t));
     if ((p.speedBuffUntil || 0) - now > 0.2)
       add(9, "speed", "⚡", "st-cyan", "加速", p.speedBuffUntil || 0);
     // 任務三十四希克煙霧：區分隱匿中/現形中，顯示煙霧剩餘秒數
@@ -638,7 +642,8 @@ function updateHUD() {
       ? p.cdTotals[k]
       : Math.max(0.05, skillBaseCd(def, skillRankOf(p, k), k) * (1 - heroStats(p).cdr) * cdMul);
     applyCdVisual(cache, p.cds[k], total, canFlash);
-    cache.btn.classList.toggle("noMana", p.mp < def.mana);
+    var recastE = (k === "e" && p.archetype === "assassin" && !!p.yoneE);
+    cache.btn.classList.toggle("noMana", !recastE && p.mp < def.mana);
   });
   updateSkillRankUI();   // 任務二十：鎖定/圓點/+ 鈕（簽章髒檢查）
   // 普攻不顯示冷卻，只顯示按住狀態
@@ -811,6 +816,13 @@ function startAim(key, source, pointerId, btn, cx, cy) {
   }
   if (isSleeping(G.player)) { skillFail(key, "睡眠中，無法施放"); return false; }
   if (G.player.peachChannelR) { skillFail(key, "吟唱中"); return false; }
+  if (key === "e" && G.player.archetype === "assassin" && G.player.yoneE) {
+    if (isStunned(G.player)) { skillFail("e", "暈眩中，無法施放"); return false; }
+    if (isOnlineLockstep()) NET.queueEvent(["sk", "e", G.player.facing, G.player.x, G.player.y]);
+    else castSkill(G.player, "e");
+    return false;
+  }
+  if (G.player.yoneRWindup || (G.player.castLockTimer || 0) > 0) { skillFail(key, "施放中"); return false; }
   // 任務二十八：薩姆斯雷射發射期間按住 R 拖曳轉向（不重施放、不查冷卻/魔力；
   // targetAngle 由 updateAimDrag/鍵盤迴圈更新，轉速上限 2.5 rad/s 在戰鬥層）
   if (key === "r" && G.player.archetype === "samus" && G.player.samusBeam) {
@@ -949,8 +961,12 @@ function joySet(dx, dy) {
   var max = Math.max(30, joyEl.clientWidth / 2 - 16), d = Math.sqrt(dx * dx + dy * dy);
   if (d > max) { dx = dx / d * max; dy = dy / d * max; d = max; }
   joyKnob.style.transform = "translate(calc(-50% + " + dx + "px), calc(-50% + " + dy + "px))";
-  if (d < 7) { input.joyX = 0; input.joyY = 0; }
-  else { input.joyX = dx / max; input.joyY = dy / max; }
+  if (d < 10) { input.joyX = 0; input.joyY = 0; }
+  else {
+    var scale = (d - 10) / Math.max(1, max - 10);
+    input.joyX = (dx / d) * scale;
+    input.joyY = (dy / d) * scale;
+  }
 }
 function joyFromEvent(e) {
   if (!joyRectCache) joyRectCache = joyEl.getBoundingClientRect();
@@ -1007,7 +1023,8 @@ function isBlockedForFloatingJoy(target) {
     var id = el.id || "";
     var cls = typeof el.className === "string" ? el.className : "";
     if (id === "scoreChip" || id === "matchInfoOverlay" || id === "statusBar" ||
-        id === "topBtns" || id === "quickRec" || id === "minimapWrap" ||
+        id === "topBtns" || id === "shopCol" || id === "shopGoldTag" ||
+        id === "quickRec" || id === "recList" || id === "shopOverlay" || id === "minimapWrap" ||
         id === "shopBtn" || id === "settingsBtn" || id === "skills" || id === "joy" ||
         id === "trainQuickBtn" || id === "utilBar" ||
         cls.indexOf("panel") !== -1 || cls.indexOf("overlay") !== -1 ||
@@ -1059,6 +1076,22 @@ function updateJoyVectorFromStagePoint(pt) {
   joySet(pt.x - joyOrigin.x, pt.y - joyOrigin.y);
 }
 
+function isInShopSafeZone(stagePt) {
+  var pad = 22;
+  var ids = ["shopCol", "shopBtn", "settingsBtn", "quickRec"];
+  for (var i = 0; i < ids.length; i++) {
+    var el = document.getElementById(ids[i]);
+    if (!el || el.offsetParent === null) continue;
+    var r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    var tl = toStagePoint(r.left, r.top), br = toStagePoint(r.right, r.bottom);
+    var minX = Math.min(tl.x, br.x) - pad, maxX = Math.max(tl.x, br.x) + pad;
+    var minY = Math.min(tl.y, br.y) - pad, maxY = Math.max(tl.y, br.y) + pad;
+    if (stagePt.x >= minX && stagePt.x <= maxX && stagePt.y >= minY && stagePt.y <= maxY) return true;
+  }
+  return false;
+}
+
 function initFloatingJoystickEvents(stage) {
   stage.addEventListener("pointerdown", function (e) {
     if (JOY_MODE !== "floating") return;
@@ -1067,6 +1100,7 @@ function initFloatingJoystickEvents(stage) {
     if (joyTouchId !== null) return;   // 左手已在控搖桿，右手去按技能/普攻
     if (isBlockedForFloatingJoy(e.target)) return;
     var pt = toStagePoint(e.clientX, e.clientY);
+    if (isInShopSafeZone(pt)) return;
     if (pt.x > VW * 0.48) return;      // 僅限左半邊空白區域觸發
     joyTouchId = e.pointerId;
     joyOrigin.x = pt.x;
@@ -2366,6 +2400,10 @@ $("shopOverlay").addEventListener("click", function (e) {
   e.stopPropagation();
   if (e.target === $("shopOverlay")) closeShop();
 });
+["shopCol", "quickRec"].forEach(function (id) {
+  var el = $(id);
+  if (el) el.addEventListener("pointerdown", function (e) { e.stopPropagation(); }, { passive: true });
+});
 
 function clearItems(h) {
   h.items = [];
@@ -2540,14 +2578,14 @@ function readLocalMoveVector() {
   if (input.keys["KeyW"] || input.keys["ArrowUp"]) vy -= 1;
   if (input.keys["KeyS"] || input.keys["ArrowDown"]) vy += 1;
   var len = Math.sqrt(vx * vx + vy * vy);
-  var moving = len > 0.16;
+  var moving = len > 0.22;
   if (moving && len > 1) { vx /= len; vy /= len; len = 1; }
   return { vx: vx, vy: vy, len: len, moving: moving, angle: moving ? Math.atan2(vy, vx) : 0 };
 }
 function updatePlayer(dt) {
   var p = G.player;
   if (!p.alive || isStunned(p) || isSleeping(p)) { input.moving = false; p.moving = false; return; }
-  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }   // 任務三十六涅槃鎖移動   // E 前搖/R 發射器/碧姬吟唱/薩姆斯雷射/劍士R前搖鎖移動；蓄力/蓄能可慢移
+  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || p.yoneRWindup || (p.castLockTimer || 0) > 0 || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }
   var mv = readLocalMoveVector();
   input.moving = mv.moving;
   if (input.moving && p.recallActive) interruptRecall(p);   // 任務二十四：主動移動中斷回城
@@ -2556,7 +2594,7 @@ function updatePlayer(dt) {
     var speed = heroStats(p).speed * (G.time < p.slowUntil ? 1 - p.slowFactor : 1);
     p.x += mv.vx * speed * dt;
     p.y += mv.vy * speed * dt;
-    p.walkPhase += dt * 10;
+    p.walkPhase += dt * (speed / 22);
     p.moving = true;
     if (!input.mouseActive) p.facing = input.moveAngle;
   } else p.moving = false;
@@ -2628,20 +2666,20 @@ function stepHeroByTurn(h, frame, dt) {
     }
   }
   if (!h.alive || isStunned(h) || isSleeping(h) ||
-      kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || G.time < (h.nirvanaUntil || 0)) {
+      kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || (h.castLockTimer || 0) > 0 || G.time < (h.nirvanaUntil || 0)) {
     h.moving = false;
     return;
   }
   var vx = Number(frame.mx) || 0, vy = Number(frame.my) || 0;
   var len = Math.sqrt(vx * vx + vy * vy);
-  var moving = len > 0.16;
+  var moving = len > 0.22;
   if (moving && h.recallActive) interruptRecall(h);
   if (moving) {
     if (len > 1) { vx /= len; vy /= len; }
     var speed = heroStats(h).speed * (G.time < h.slowUntil ? 1 - h.slowFactor : 1);
     h.x += vx * speed * dt;
     h.y += vy * speed * dt;
-    h.walkPhase += dt * 10;
+    h.walkPhase += dt * (speed / 22);
     h.moving = true;
     h.facing = (typeof frame.f === "number" && isFinite(frame.f)) ? frame.f : Math.atan2(vy, vx);
   } else {
@@ -2721,7 +2759,7 @@ function emitLocalLockstepTurn(targetTick) {
   if (typeof NET === "undefined" || !NET.isOnline() || !G) return;
   var p = G.player;
   var canAct = !!(p && p.alive && !isStunned(p) && !isSleeping(p) &&
-    !kongLocked(p) && !p.peachChannelR && !p.samusBeam && !p.meleeRWindup && G.time >= (p.nirvanaUntil || 0));
+    !kongLocked(p) && !p.peachChannelR && !p.samusBeam && !p.meleeRWindup && !p.yoneRWindup && (p.castLockTimer || 0) <= 0 && G.time >= (p.nirvanaUntil || 0));
   var mx = 0, my = 0, facing = null;
   if (canAct) {
     var mv = readLocalMoveVector();

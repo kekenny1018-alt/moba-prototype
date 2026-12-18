@@ -341,6 +341,8 @@ function makeHero(team, archetype, x, y, isPlayer) {
     sheikQRm: 1, sheikQAd: 0, sheikQCounts: null, sheikDash: null, sheikRush: null,
     stealthed: false, sheikStealthUntil: 0,
     sheikArmorShredUntil: 0, sheikArmorShredPct: 0, meleeRWindup: null,
+    castLockTimer: 0, castLockTotal: 0,
+    yoneAtkCount: 0, yoneQStacks: 0, yoneQStackUntil: 0, yoneE: null, yoneRWindup: null,
     sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     alive: true, respawn: 0, flash: 0, flashCrit: false,
@@ -412,7 +414,8 @@ function heroStats(h) {
         G.aoes.some(function (a) {
           return a.kind === "sheikSmoke" && a.source === h &&
             distXY(h.x, h.y, a.x, a.y) <= a.r;
-        })) ? 0.14 : 0)) +
+        })) ? 0.14 : 0) +
+      ((h.archetype === "assassin" && h.yoneE) ? 0.22 : 0)) +
       (h.bonusSpeedFlat || 0)) *
       ((h.archetype === "kong" && h.kongChargingQ) ? 0.65 :
        ((h.archetype === "samus" && h.samusChargingQ)
@@ -425,7 +428,7 @@ function heroStats(h) {
     magicPen: Math.min(0.45, h.magicPen),
     flatArmorPen: h.flatArmorPen || 0,
     flatMagicPen: h.flatMagicPen || 0,
-    crit: Math.min(0.75, h.bonusCrit),
+    crit: Math.min(0.75, h.bonusCrit + (h.archetype === "assassin" ? 0.10 : 0)),
     critDmg: 1.55 + (h.bonusCritDmg || 0),   // 任務四十五：基礎暴擊 1.70->1.55，聖劍暴傷疊加（+10% 共 165%）
     // 任務三十六韌性：裝備韌性＋颶風暴擊臨時 25%，硬上限 40%
     tenacity: Math.min(0.40, (h.bonusTenacity || 0) +
@@ -460,7 +463,7 @@ function enemyUnitsOf(team) {
 /* 任務十森喜鋼霸體：Q 蓄力 / E 前搖 / R 吟唱飛行期間免疫定身與暈眩，
    緩速減半（規格「緩速減半或免疫」取減半，保留一點牽制）。全遊戲定身/緩速
    皆經 applyStun/applySlow 套用（無直接寫 stunUntil 處），在此集中攔截。 */
-function hasSuperArmor(u) { return !!(u && u.kind === "hero" && G.time < (u.kongSuperArmorUntil || 0)); }
+function hasSuperArmor(u) { return !!(u && u.kind === "hero" && G && (G.time < (u.kongSuperArmorUntil || 0) || !!u.samusBeam)); }
 /* 任務十一被動狀態重置：開局由 makeHero 初始化，死亡（killUnit）與復活
    （updateHeroCommon）呼叫此函式清層數/窗口/冷卻，避免跨死亡殘留。 */
 function resetPassiveState(h) {
@@ -482,6 +485,8 @@ function resetPassiveState(h) {
   h.sheikQCounts = null; h.sheikDash = null; h.sheikRush = null;
   h.stealthed = false; h.sheikStealthUntil = 0;   // 任務三十四：死亡/復活清隱匿與現形計時
   h.sheikArmorShredUntil = 0; h.sheikArmorShredPct = 0; h.meleeRWindup = null;
+  h.castLockTimer = 0; h.castLockTotal = 0;
+  h.yoneAtkCount = 0; h.yoneQStacks = 0; h.yoneQStackUntil = 0; h.yoneE = null; h.yoneRWindup = null;
   if (h.archetype === "sheik") h.dashTime = 0;
   // 任務三十六：死亡/復活清裝備疊層與暫態；死神/涅槃冷卻與 reviveCount 跨死亡保留不清零
   h.steelStacks = 0; h.steelUntil = 0; h.omniArmed = false;
