@@ -386,13 +386,38 @@ function addShield(h, amt, dur, source) {
   h.shieldUntil = G.time + dur;
 }
 /* ---------- 特效 / 浮字 / 音效 ---------- */
-function addParticles(x, y, n, color, speed, life, size) {
-  var cap = LOW_FX ? 50 : 150;
-  for (var i = 0; i < n; i++) {
+var HERO_ACCENT_COLORS = {
+  ranged: "#38bdf8", melee: "#60a5fa", mage: "#c084fc", tank: "#fde047",
+  assassin: "#8b5cf6", kong: "#f59e0b", peach: "#f472b6", samus: "#38bdf8",
+  fox: "#fb923c", sheik: "#a855f7"
+};
+function heroAccentColor(h) {
+  if (!h) return "#e2e8f0";
+  return HERO_ACCENT_COLORS[h.archetype] || (TEAM[h.team] ? TEAM[h.team].main : "#e2e8f0");
+}
+function spawnDashAfterimage(h, x, y, angle) {
+  if (!h || !G || !G.aoes || G.aoes.length >= 90) return;
+  G.aoes.push({
+    kind: "heroAfterimage", x: x, y: y,
+    angle: (typeof angle === "number" && isFinite(angle)) ? angle : h.facing,
+    team: h.team, archetype: h.archetype, color: heroAccentColor(h), t: 0, dur: 0.26
+  });
+}
+function spawnBlinkAfterimages(h, x0, y0, x1, y1, angle) {
+  if (!h || !G || !G.aoes) return;
+  [0, 0.35, 0.70].forEach(function (f) {
+    spawnDashAfterimage(h, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, angle);
+  });
+}
+function addParticles(x, y, n, color, speed, life, size, shape) {
+  var cap = LOW_FX ? PARTICLE_CAP_PHONE : PARTICLE_CAP_DESKTOP;
+  var count = LOW_FX ? Math.max(2, Math.ceil(n * 0.65)) : n;
+  for (var i = 0; i < count; i++) {
     while (G.particles.length >= cap) G.particles.shift();
     var a = Math.random() * Math.PI * 2, sp = speed * (0.3 + Math.random() * 0.9);
     G.particles.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30,
-      life: life * (0.6 + Math.random() * 0.7), maxLife: life, color: color, size: size * (0.6 + Math.random() * 0.8) });
+      life: life * (0.6 + Math.random() * 0.7), maxLife: life, color: color,
+      size: size * (0.6 + Math.random() * 0.8), shape: shape || "circle", rot: Math.random() * Math.PI * 2 });
   }
 }
 function addText(x, y, str, color, big) {
@@ -496,9 +521,11 @@ function castFlicker(h, dirAngle) {
   addParticles(h.x, h.y - 8, 22, "#fde68a", 210, 0.45, 5);
   addParticles(h.x, h.y - 8, 12, "#ffffff", 150, 0.35, 4);
   // 任務二十五：落點走 computeFlickerTarget（與指示器預覽完全一致）
+  var oldFx = h.x, oldFy = h.y;
   var ft = computeFlickerTarget(h, angle, FLICKER_DIST);
   h.x = ft.x; h.y = ft.y;
   h.facing = angle; h.dashTime = 0;
+  spawnBlinkAfterimages(h, oldFx, oldFy, h.x, h.y, angle);
   addParticles(h.x, h.y - 8, 22, "#fde68a", 210, 0.45, 5);
   addParticles(h.x, h.y - 8, 12, "#ffffff", 150, 0.35, 4);
   G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: 44, t: 0, dur: 0.35, team: h.team });
@@ -544,6 +571,16 @@ function damage(target, amount, source, opts) {
         return m.alive && m.team === source.team && dist(m, target) <= structureRange(target) + 30;
       });
       if (!hasAllyMinion) dealt *= 0.25;
+      // 任務四十六：英雄對建築單次總傷害上限（主傷害+附傷同時間點合併計，無兵線時同步 x0.25）
+      var capBase = hasAllyMinion ? TOWER_HERO_HIT_CAP : TOWER_HERO_HIT_CAP * 0.25;
+      if (source._structCapAt !== G.time || source._structCapTarget !== target) {
+        source._structCapAt = G.time;
+        source._structCapTarget = target;
+        source._structCapUsed = 0;
+      }
+      var capRemain = Math.max(0, capBase - source._structCapUsed);
+      if (dealt > capRemain) dealt = capRemain;
+      source._structCapUsed += dealt;
     }
   }
   if (target.kind === "hero") {
@@ -632,7 +669,20 @@ function damage(target, amount, source, opts) {
     if (source.kind === "hero") source.lastCombatAt = G.time;
     if (target.kind === "hero") target.lastCombatAt = G.time;
   }
-  target.flash = 0.12;
+  target.flash = 0.085;
+  target.flashCrit = !!opts.crit;
+  if (dealt > 0 && !opts.isDot && !opts.onHit && source && source.kind === "hero") {
+    if (opts.crit) {
+      addParticles(target.x, target.y - 10, 7, "#fbbf24", 195, 0.34, 4.2, "spark");
+      addParticles(target.x, target.y - 10, 3, "#fff7ed", 145, 0.26, 3.2, "square");
+      if (source.isPlayer && target.kind === "hero" && !reducedMotion)
+        G.cam.shake = Math.max(G.cam.shake, 2.4);
+    } else if (opts.skill) {
+      addParticles(target.x, target.y - 10, 5, heroAccentColor(source), 165, 0.32, 3.8, "square");
+    }
+    if (opts.isUlt && target.kind === "hero" && !reducedMotion && dist(target, G.player) < 760)
+      G.cam.shake = Math.max(G.cam.shake, 4.5);
+  }
   // 任務二十六睡眠驚醒：受下一次 dealt>0（護盾全吸收 dealt=0 不醒）立即醒
   if (dealt > 0 && isSleeping(target)) {
     target.sleepUntil = 0;
@@ -974,17 +1024,17 @@ function killUnit(target, source, opts) {
     }
     feed((killer ? killer.name : TEAM[killerTeam].name + "方") + " 擊倒了 " + target.name);
     sfx("death");
-    if (!reducedMotion) G.cam.shake = Math.max(G.cam.shake, 5);
+    if (!reducedMotion) G.cam.shake = Math.max(G.cam.shake, 4.5);
   } else if (target.kind === "tower") {
     announce(target.team === "red" ? "摧毀敵方防禦塔！" : "我方防禦塔被摧毀",
       target.team === "red" ? "+230 金錢" : "守住主堡！");
     feed(TEAM[target.team].name + "方" + target.name + "被摧毀");
     var hero = G.heroes.filter(function (h) { return h.team !== target.team; })[0];
     if (hero) { gainGold(hero, 230, target); gainXp(hero, 130); }
-    addParticles(target.x, target.y, 70, "#cbd5e1", 300, 1.1, 7);
-    addParticles(target.x, target.y, 40, col, 240, 0.9, 6);
+    addParticles(target.x, target.y, 28, "#cbd5e1", 280, 0.9, 6.5, "square");
+    addParticles(target.x, target.y, 18, col, 240, 0.85, 5.5, "spark");
     sfx("tower");
-    if (!reducedMotion) G.cam.shake = Math.max(G.cam.shake, 9);
+    if (!reducedMotion) G.cam.shake = Math.max(G.cam.shake, 6.5);
     if (target.order === 1)
       feed(TEAM[enemyOf(target.team)].name + "方兵線獲得攻城兵增援");
     if (G.training) {
@@ -1748,7 +1798,8 @@ function castSkill(h, key, aim) {
     var wa = aim.angle;
     h.facing = wa;
     h.dashTime = 0.18; h.dashVx = Math.cos(wa) * (235 / 0.18); h.dashVy = Math.sin(wa) * (235 / 0.18);
-    h.dashHitDone = false;
+    h.dashHitDone = false; h.dashAfterimageT = 0; h.dashAfterimageCount = 0;
+    spawnDashAfterimage(h, h.x, h.y, wa); h.dashAfterimageCount = 1; h.dashAfterimageT = 0.055;
     h.empowered = true;
     h.speedBuffFactor = 0.32; h.speedBuffUntil = G.time + 1.5;   // 任務三十四切入加速 +20%/1.2s -> +32%/1.5s
     addParticles(h.x, h.y, 18, "#7c3aed", 170, 0.4, 4);
@@ -1759,7 +1810,8 @@ function castSkill(h, key, aim) {
     var ka = aim.angle;
     h.facing = ka;
     h.dashTime = 0.24; h.dashVx = Math.cos(ka) * 450; h.dashVy = Math.sin(ka) * 450;
-    h.dashHitSet = []; h.dashHitDone = false;
+    h.dashHitSet = []; h.dashHitDone = false; h.dashAfterimageT = 0; h.dashAfterimageCount = 0;
+    spawnDashAfterimage(h, h.x, h.y, ka); h.dashAfterimageCount = 1; h.dashAfterimageT = 0.06;
     addParticles(h.x, h.y, 16, "#d6a05a", 160, 0.4, 4);
     if (h.isPlayer) sfx("dash");
   } else if (key === "w" && arch === "peach") {
@@ -1767,7 +1819,8 @@ function castSkill(h, key, aim) {
     // 撞敵英雄/終點/建築/邊界引爆半徑 90；衝刺狀態寫入施放方向單位向量
     h.facing = aim.angle;
     h.dashTime = 0.22; h.dashVx = Math.cos(aim.angle) * 750; h.dashVy = Math.sin(aim.angle) * 750;
-    h.dashHitDone = false;
+    h.dashHitDone = false; h.dashAfterimageT = 0; h.dashAfterimageCount = 0;
+    spawnDashAfterimage(h, h.x, h.y, aim.angle); h.dashAfterimageCount = 1; h.dashAfterimageT = 0.055;
     h.peachDash = { angle: aim.angle, dirX: Math.cos(aim.angle), dirY: Math.sin(aim.angle),
                     rm: rm, ap: s.ap };
     addParticles(h.x, h.y, 18, "#f9a8d4", 180, 0.4, 4);
@@ -1781,7 +1834,8 @@ function castSkill(h, key, aim) {
       team: h.team, source: h, dmg: (82 + 0.46 * s.ap) * rm, fired: false });   // 任務四十三薩姆斯 W 下修
     h.dashTime = 0.22; h.dashVx = Math.cos(aim.angle) * (175 / 0.22);
     h.dashVy = Math.sin(aim.angle) * (175 / 0.22);
-    h.dashHitDone = false;
+    h.dashHitDone = false; h.dashAfterimageT = 0; h.dashAfterimageCount = 0;
+    spawnDashAfterimage(h, h.x, h.y, aim.angle); h.dashAfterimageCount = 1; h.dashAfterimageT = 0.055;
     addParticles(h.x, h.y, 18, "#f97316", 180, 0.4, 4);
     addParticles(h.x, h.y, 10, "#38bdf8", 130, 0.4, 3.5);
     if (h.isPlayer) sfx("dash");
@@ -1833,10 +1887,12 @@ function castSkill(h, key, aim) {
   } else if (key === "e" && arch === "mage") {
     // 秘法閃現：短距離瞬移，夾在地圖範圍內，不會飛出去
     var ba = aim.angle;
+    var oldMx = h.x, oldMy = h.y;
     h.facing = ba;
     addParticles(h.x, h.y - 8, 24, "#c4b5fd", 210, 0.45, 5);
     h.x = clamp(h.x + Math.cos(ba) * ARCHETYPES.mage.dashDist, 46, WORLD.w - 46);
     h.y = clamp(h.y + Math.sin(ba) * ARCHETYPES.mage.dashDist, 60, WORLD.h - 60);
+    spawnBlinkAfterimages(h, oldMx, oldMy, h.x, h.y, ba);
     addShield(h, Math.round((40 + 0.25 * s.ap) * rm), 2.0, h);
     addParticles(h.x, h.y - 8, 24, "#c4b5fd", 210, 0.45, 5);
     if (h.isPlayer) sfx("dash");
@@ -1937,7 +1993,8 @@ function castSkill(h, key, aim) {
       h.dashTime = 0.15; h.dashVx = Math.cos(a) * 900; h.dashVy = Math.sin(a) * 900;
       h.rollShotUntil = G.time + 2.5;   // 2.5s 內下次普攻附帶移速 +15%/1.2s
     }
-    h.dashHitDone = false;
+    h.dashHitDone = false; h.dashAfterimageT = 0; h.dashAfterimageCount = 0;
+    spawnDashAfterimage(h, h.x, h.y, a); h.dashAfterimageCount = 1; h.dashAfterimageT = 0.05;
     addParticles(h.x, h.y, 16, "#c4b5fd", 160, 0.4, 4);
     if (h.isPlayer) sfx("dash");
   } else if (key === "r" && arch === "ranged") {
@@ -1964,36 +2021,37 @@ function castSkill(h, key, aim) {
         var controlled = G.time < (u.slowUntil || 0) || isStunned(u);
         var rMaxHpExtra = (u.maxHp || 0) * 0.06;
         if (u.kind === "minion" || u.kind === "monster") rMaxHpExtra = Math.min(220, rMaxHpExtra);
-        damage(u, (controlled ? rDmg * 1.20 : rDmg) + rMaxHpExtra, h, { skill: true, dmgType: "phys" });
+        damage(u, (controlled ? rDmg * 1.20 : rDmg) + rMaxHpExtra, h, { skill: true, isUlt: true, dmgType: "phys" });
       }
     });
     G.aoes.push({ kind: "whirl", x: h.x, y: h.y, r: def.aimRadius, t: 0, dur: 0.65, team: h.team, follow: h });
-    addParticles(h.x, h.y, 55, TEAM[h.team].light, 360, 0.8, 6);
+    addParticles(h.x, h.y, 26, TEAM[h.team].light, 340, 0.7, 5.5, "spark");
     sfx("boom");
-    if (!reducedMotion && dist(h, G.player) < 700) G.cam.shake = Math.max(G.cam.shake, 8);
+    if (!reducedMotion && dist(h, G.player) < 700) G.cam.shake = Math.max(G.cam.shake, 4.5);
   } else if (key === "r" && arch === "tank") {
     // 聖光領域：範圍傷害+緩速，同時大護盾+回復
     var holyDmg = (175 + 1.05 * s.ad + 0.65 * s.ap) * rm;   // 任務三十七坦克傷害補強
     enemyUnitsOf(h.team).forEach(function (u) {
       if (dist(h, u) <= def.aimRadius + u.r * 0.5) {   // 任務八：245->200
-        damage(u, holyDmg, h, { skill: true, dmgType: "magic" });
+        damage(u, holyDmg, h, { skill: true, isUlt: true, dmgType: "magic" });
         applySlow(u, 0.35, 2.0);
       }
     });
     addShield(h, (140 + 16 * (h.level - 1)) * rm, 3.6, h);   // 任務四十二坦克 R 盾奶下修
     healHero(h, (90 + 13 * (h.level - 1)) * rm, h);
     G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: def.aimRadius, t: 0, dur: 0.55, team: h.team });
-    addParticles(h.x, h.y - 8, 60, "#fde68a", 360, 0.85, 6);
+    addParticles(h.x, h.y - 8, 28, "#fde68a", 320, 0.75, 5.5, "spark");
     sfx("boom");
-    if (!reducedMotion && dist(h, G.player) < 700) G.cam.shake = Math.max(G.cam.shake, 8);
+    if (!reducedMotion && dist(h, G.player) < 700) G.cam.shake = Math.max(G.cam.shake, 4.5);
   } else if (key === "r" && arch === "assassin") {
     // 滅影終曲：瞬移至瞄準點（夾制 <=250、邊界夾制、建築碰撞推開），
     // 半徑 120 重斬（任務八，castRange 250->215）；直接擊殺敵方英雄由 killUnit 依 opts.assassinR 重置 W
+    var oldAx = h.x, oldAy = h.y;
     var rx = clamp(aim.x, 46, WORLD.w - 46), ry = clamp(aim.y, 60, WORLD.h - 60);
     var rd = distXY(h.x, h.y, rx, ry);
     if (rd > def.castRange) { rx = h.x + (rx - h.x) / rd * def.castRange; ry = h.y + (ry - h.y) / rd * def.castRange; }
     h.facing = Math.atan2(ry - h.y, rx - h.x);
-    addParticles(h.x, h.y - 8, 26, "#7c3aed", 220, 0.45, 5);
+    addParticles(h.x, h.y - 8, 20, "#7c3aed", 220, 0.45, 5, "square");
     h.x = rx; h.y = ry;
     G.structures.forEach(function (st) {
       if (!st.alive) return;
@@ -2005,17 +2063,18 @@ function castSkill(h, key, aim) {
         h.y = clamp(st.y + sny * smin, 60, WORLD.h - 60);
       }
     });
+    spawnBlinkAfterimages(h, oldAx, oldAy, h.x, h.y, h.facing);
     var rDmgA = (200 + 1.00 * s.ad) * rm;   // 任務四十五影刃 R 保前收後
     enemyUnitsOf(h.team).forEach(function (u) {
       if (dist(h, u) <= def.aimRadius + u.r * 0.5) {
-        damage(u, rDmgA, h, { skill: true, dmgType: "phys", assassinR: true });
-        addParticles(u.x, u.y - 10, 12, "#a78bfa", 230, 0.4, 5);
+        damage(u, rDmgA, h, { skill: true, isUlt: true, dmgType: "phys", assassinR: true });
+        addParticles(u.x, u.y - 10, 10, "#a78bfa", 230, 0.4, 4.5, "spark");
       }
     });
     G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: def.aimRadius, t: 0, dur: 0.45, team: h.team });
-    addParticles(h.x, h.y - 8, 46, "#7c3aed", 340, 0.7, 6);
+    addParticles(h.x, h.y - 8, 26, "#7c3aed", 300, 0.65, 5.5, "spark");
     sfx("boom");
-    if (!reducedMotion && dist(h, G.player) < 700) G.cam.shake = Math.max(G.cam.shake, 8);
+    if (!reducedMotion && dist(h, G.player) < 700) G.cam.shake = Math.max(G.cam.shake, 4.5);
   } else if (key === "r" && arch === "kong") {
     // 發射器空降（任務十；任務十一 castRange 1400->2600 全場支援）：落點夾制 castRange 與 WORLD 邊界；
     // cast 0.75s 吟唱霸體（+0.85s）→ fly 0.45s 插值飛行（不吃碰撞/普攻鎖定）
@@ -2224,10 +2283,16 @@ function updatePickups(dt) {
   }
 }
 function updateProjectiles(dt) {
+  var trailCap = LOW_FX ? 4 : 6;
   for (var i = G.projectiles.length - 1; i >= 0; i--) {
     var p = G.projectiles[i];
     p.life -= dt;
     var dead = p.life <= 0;
+    if (p.kind !== "samusMissile") {
+      if (!p.trail) p.trail = [];
+      p.trail.push({ x: p.x, y: p.y });
+      while (p.trail.length > trailCap) p.trail.shift();
+    }
     if (p.target) {
       if (!p.target.alive) dead = true;
       else {
@@ -2487,14 +2552,14 @@ function updateAoes(dt) {
       a.fired = true;
       enemyUnitsOf(a.team).forEach(function (u) {
         if (distXY(a.x, a.y, u.x, u.y) <= a.r + u.r * 0.5)
-          damage(u, a.dmg, a.source, { skill: true, dmgType: a.dmgType || "phys" });
+          damage(u, a.dmg, a.source, { skill: true, isUlt: true, dmgType: a.dmgType || "phys" });
       });
-      addParticles(a.x, a.y, 70, "#ffb35c", 380, 0.9, 7);
-      addParticles(a.x, a.y, 40, "#ff7d5c", 260, 0.7, 6);
+      addParticles(a.x, a.y, 32, "#ffb35c", 340, 0.8, 6, "spark");
+      addParticles(a.x, a.y, 18, "#ff7d5c", 240, 0.65, 5.5, "square");
       G.aoes.push({ kind: "ring", x: a.x, y: a.y, r: a.r, t: 0, dur: 0.45, team: a.team });
       sfx("boom");
       if (!reducedMotion && distXY(a.x, a.y, G.player.x, G.player.y) < 700)
-        G.cam.shake = Math.max(G.cam.shake, 10);
+        G.cam.shake = Math.max(G.cam.shake, 5.5);
     }
     if (a.kind === "samusBomb" && !a.fired && a.t >= a.dur) {
       // 任務二十八變形球炸彈：引信 0.50s（任務三十）到期半徑 95 爆炸＋25% 緩速 1.2s
@@ -2739,7 +2804,7 @@ function updateHeroCommon(h, dt) {
           var perp = Math.abs(-bdx * bSin + bdy * bCos);
           if (proj >= -10 && proj <= beam.len + u.r * 0.5 && perp <= beam.halfW + u.r * 0.5) {
             if (u.kind === "hero") beamHitHero = true;
-            damage(u, beamDmg, h, { skill: true, dmgType: "magic" });
+            damage(u, beamDmg, h, { skill: true, isUlt: beam.ticks === 1, dmgType: "magic" });
             addParticles(u.x, u.y - 10, 6, "#38bdf8", 170, 0.35, 4);
           }
         });
@@ -2787,7 +2852,7 @@ function updateHeroCommon(h, dt) {
         var sPerp = Math.abs(-sdx * sqSin + sdy * sqCos);
         if (sProj >= seg[0] - u.r * 0.5 && sProj <= seg[1] + u.r * 0.5 &&
             sPerp <= squad.halfW + u.r * 0.5) {
-          damage(u, squadDmg, h, { skill: true, dmgType: "phys" });
+          damage(u, squadDmg, h, { skill: true, isUlt: (squad.waves % 5 === 1), dmgType: "phys" });
           if (u.alive) applySlow(u, 0.30, 1.2);
           addParticles(u.x, u.y - 10, 12, "#fb923c", 220, 0.45, 5);
           addParticles(u.x, u.y - 10, 7, "#fde047", 170, 0.4, 4);
@@ -2858,7 +2923,7 @@ function updateHeroCommon(h, dt) {
                       final: rush.slashes >= 3, t: 0, dur: 0.24, team: h.team });
         if (slashTarget) {
           damage(slashTarget, (72 + 0.46 * rush.ad) * rush.rm, h,   // 任務四十五希克 R 保前收後
-            { skill: true, dmgType: "phys" });
+            { skill: true, isUlt: rush.slashes >= 3, dmgType: "phys" });
           addParticles(slashTarget.x, slashTarget.y - 10, 14, "#a855f7", 220, 0.4, 5);
           addParticles(slashTarget.x, slashTarget.y - 10, 8, "#2dd4bf", 170, 0.35, 4);
           if (rush.slashes >= 3 && slashTarget.alive)
@@ -2953,15 +3018,15 @@ function updateHeroCommon(h, dt) {
         var ls = heroStats(h), lDmg = (145 + 0.90 * ls.ad) * skillRankMul(h, "r");   // 任務四十三森喜鋼 R 下修
         enemyUnitsOf(h.team).forEach(function (u) {
           if (distXY(h.x, h.y, u.x, u.y) <= 170 + u.r * 0.5) {
-            damage(u, lDmg, h, { skill: true, dmgType: "phys" });
+            damage(u, lDmg, h, { skill: true, isUlt: true, dmgType: "phys" });
             if (u.alive) applySlow(u, 0.35, 1.5);
-            addParticles(u.x, u.y - 10, 12, "#fb923c", 230, 0.45, 5);
+            addParticles(u.x, u.y - 10, 10, "#fb923c", 230, 0.45, 5, "spark");
           }
         });
         G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: 170, t: 0, dur: 0.5, team: h.team });
-        addParticles(h.x, h.y - 8, 58, "#fb923c", 360, 0.8, 6);
+        addParticles(h.x, h.y - 8, 30, "#fb923c", 330, 0.75, 5.5, "spark");
         sfx("boom");
-        if (!reducedMotion && dist(h, G.player) < 760) G.cam.shake = Math.max(G.cam.shake, 10);
+        if (!reducedMotion && dist(h, G.player) < 760) G.cam.shake = Math.max(G.cam.shake, 5.5);
       }
     }
   }
@@ -3088,6 +3153,12 @@ function updateHeroCommon(h, dt) {
       addParticles(h.x, h.y, 2, "#a855f7", 50, 0.35, 5);
     } else {
       h.x += h.dashVx * dashDt; h.y += h.dashVy * dashDt;
+      h.dashAfterimageT = (h.dashAfterimageT || 0) - dashDt;
+      if (h.dashAfterimageT <= 0 && (h.dashAfterimageCount || 0) < 3) {
+        spawnDashAfterimage(h, h.x, h.y, h.facing);
+        h.dashAfterimageCount = (h.dashAfterimageCount || 0) + 1;
+        h.dashAfterimageT = 0.055;
+      }
       addParticles(h.x, h.y, 2, "#c4b5fd", 40, 0.35, 5);
     }
     // 任務九劍士影襲突進：路徑/終點附近（80px）敵人 25% 緩速 1.2s + 標記（每目標一次）

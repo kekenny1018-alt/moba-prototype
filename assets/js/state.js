@@ -268,12 +268,16 @@ function makeHero(team, archetype, x, y, isPlayer) {
     stealthed: false, sheikStealthUntil: 0,   // 任務三十四：煙內隱匿/現形至 sheikStealthUntil
     sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
-    alive: true, respawn: 0, flash: 0,
+    alive: true, respawn: 0, flash: 0, flashCrit: false,
+    dashAfterimageT: 0, dashAfterimageCount: 0,
     kills: 0, deaths: 0, goldEarned: 0, dmgDealt: 0, streak: 0,
-    ai: { think: 0, state: "push", tx: x, ty: y, strafeDir: 1, strafeT: 0, buyIdx: 0,
+    ai: { think: 0, state: "push", subMode: "wave", stateLockUntil: 0,
+          tx: x, ty: y, moveGoalX: x, moveGoalY: y, isMovingToGoal: false,
+          strafeDir: 1, strafeT: 0, buyIdx: 0,
           lastX: x, lastY: y, stuckT: 0, unstuckUntil: 0, unstuckDirY: 1,
           edgeStuckT: 0, edgeRetreatUntil: 0, kongReleaseAt: 0, samusReleaseAt: 0,
-          lastKnownX: x, lastKnownY: y, lastKnownAt: 0 },   // 任務九塔邊緣；任務三十四 AI 只記隱匿前最後位置
+          nextSkillAt: 0, dodgeCheckAt: 0, aaPauseUntil: 0,
+          lastKnownX: x, lastKnownY: y, lastKnownAt: 0 },   // 任務九塔邊緣；任務三十四 AI 只記隱匿前最後位置；任務四十六防抖/連招節奏/閃避冷卻
     walkPhase: 0, moving: false
   };
 }
@@ -404,9 +408,8 @@ function resetPassiveState(h) {
   h.itemSpeedUntil = 0; h.itemSpeedFactor = 0; h.nirvanaUntil = 0; h.nirvanaStasisUntil = 0;
 }
 function makeStructure(team, kind, s, order) {   // 任務十四：以沿線距離 s 生成（d=0）；任務三十碰撞 st.r 塔 40->30、主堡 52->38（視覺底座 render 維持原尺寸）
-  // 任務二十一血量上調：外塔 1850->2683、內塔 2000->2900（+45%）、
-  // 主堡 2050->3075（+50%）；塔傷與小兵受塔傷不變
-  var hp = kind === "nexus" ? 3075 : (order === 0 ? 2683 : 2900);
+  // 任務四十六：提高防禦塔/主堡血量（外塔 4000、內塔 4500、主堡 5200）
+  var hp = kind === "nexus" ? NEXUS_HP : (order === 0 ? TOWER_HP_OUTER : TOWER_HP_INNER);
   var p = lanePoint(s, 0);
   return {
     kind: kind, team: team, x: p.x, y: p.y, order: order,

@@ -1968,6 +1968,7 @@ window.MOBA_DEBUG = {
   itemInvincible: itemInvincible, armOmniWeapon: armOmniWeapon,
   recallDur: RECALL_DUR, recoveryCd: RECOVERY_CD, flickerCd: FLICKER_CD,
   flickerDist: FLICKER_DIST, blueBuffRespawn: BLUE_BUFF_RESPAWN,
+  DIFFS: DIFFS, towerHeroHitCap: TOWER_HERO_HIT_CAP,
   get selectedAiHeroId() { return selectedAiHeroId; },
   selectHero: function (id) {
     selectedHero = id;

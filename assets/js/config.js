@@ -85,9 +85,22 @@ function distXY(x1, y1, x2, y2) { var dx = x1 - x2, dy = y1 - y2; return Math.sq
 function angDiff(a, b) { var d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
 function fmtTime(s) { s = Math.max(0, Math.floor(s)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); }
 var DIFFS = {
-  easy:   { label: "簡單", hpMul: 0.85, adMul: 0.8,  skillMul: 0.8,  react: 0.55, aimErr: 0.22, goldMul: 0.85 },
-  normal: { label: "普通", hpMul: 0.96, adMul: 0.9,  skillMul: 0.9,  react: 0.30, aimErr: 0.13, goldMul: 1 },
-  hard:   { label: "困難", hpMul: 1.1,  adMul: 1.05, skillMul: 1.08, react: 0.24, aimErr: 0.06, goldMul: 1.15 }
+  easy:   { label: "入門", hpMul: 1, adMul: 1, skillMul: 1, goldMul: 1,
+            react: 0.75, reactMin: 0.65, reactMax: 0.85, comboDelay: 0.75,
+            aimErr: 0.26, dodgeChance: 0.00, dashDodge: false, aaHesitate: 0.28,
+            kiteChance: 0.25, retreatBonus: 0.10, execP: 0.15, execMe: 0.55, samusCharge: 0.45 },
+  normal: { label: "標準", hpMul: 1, adMul: 1, skillMul: 1, goldMul: 1,
+            react: 0.42, reactMin: 0.35, reactMax: 0.50, comboDelay: 0.42,
+            aimErr: 0.15, dodgeChance: 0.30, dashDodge: true,  aaHesitate: 0.10,
+            kiteChance: 0.55, retreatBonus: 0.03, execP: 0.22, execMe: 0.42, samusCharge: 0.75 },
+  hard:   { label: "困難", hpMul: 1, adMul: 1, skillMul: 1, goldMul: 1,
+            react: 0.22, reactMin: 0.18, reactMax: 0.26, comboDelay: 0.16,
+            aimErr: 0.06, dodgeChance: 0.75, dashDodge: true,  aaHesitate: 0.00,
+            kiteChance: 0.85, retreatBonus: 0.00, execP: 0.30, execMe: 0.32, samusCharge: 1.05 },
+  expert: { label: "地獄", hpMul: 1, adMul: 1, skillMul: 1, goldMul: 1,
+            react: 0.12, reactMin: 0.10, reactMax: 0.15, comboDelay: 0.05,
+            aimErr: 0.025, dodgeChance: 0.94, dashDodge: true, aaHesitate: 0.00,
+            kiteChance: 1.00, retreatBonus: -0.04, execP: 0.38, execMe: 0.24, samusCharge: 1.25 }
 };
 
 var KONG_MAX_HOLD = 2.4;
@@ -99,4 +112,7 @@ var KONG_MAX_HOLD = 2.4;
 var RECALL_DUR = 3.0, RECOVERY_CD = 45, RECOVERY_DUR = 5.0, RECOVERY_RATIO = 0.10;
 var FLICKER_CD = 75, FLICKER_DIST = 96;
 var BLUE_BUFF_RESPAWN = 70;
+var TOWER_HP_OUTER = 4000, TOWER_HP_INNER = 4500, NEXUS_HP = 5200;
+var TOWER_HERO_HIT_CAP = 270;   // 任務四十六：英雄對防禦塔/主堡單次總傷害上限（無兵線時同步 x0.25 = 67.5）
+var PARTICLE_CAP_DESKTOP = 120, PARTICLE_CAP_PHONE = 75;
 initLane(200, 1400, 2800, 200);   // 任務十五：左下->右上斜向，len≈2863.56、angle≈-24.78°

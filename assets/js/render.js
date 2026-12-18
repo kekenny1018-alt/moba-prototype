@@ -604,8 +604,16 @@ function drawMinion(m, now) {
     }
   }
   if (m.flash > 0) {
-    ctx.fillStyle = "rgba(255,255,255," + (m.flash * 4) + ")";
-    ctx.beginPath(); ctx.arc(0, -4, m.r + 3, 0, Math.PI * 2); ctx.fill();
+    var mfa = clamp(m.flash / 0.085, 0, 1);
+    var mfg = ctx.createRadialGradient(0, -4, 1, 0, -4, m.r + 5);
+    mfg.addColorStop(0, "rgba(255,255,255," + (mfa * 0.78).toFixed(3) + ")");
+    mfg.addColorStop(0.65, "rgba(255,255,255," + (mfa * 0.38).toFixed(3) + ")");
+    mfg.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = mfg;
+    ctx.beginPath(); ctx.arc(0, -4, m.r + 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = m.flashCrit ? "rgba(253,224,71," + (mfa * 0.95).toFixed(3) + ")" : "rgba(255,255,255," + (mfa * 0.92).toFixed(3) + ")";
+    ctx.lineWidth = m.flashCrit ? 3.2 : 2.2;
+    ctx.beginPath(); ctx.arc(0, -4, m.r + 2, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.restore();
   var mBarW = m.type === "siege" ? 56 : 38;
@@ -1326,8 +1334,16 @@ function drawHero(h, now) {
     ctx.beginPath(); ctx.arc(0, -4, 27, 0, Math.PI * 2); ctx.fill();
   }
   if (h.flash > 0) {
-    ctx.fillStyle = "rgba(255,255,255," + (h.flash * 3.4) + ")";
-    ctx.beginPath(); ctx.arc(0, -4, 27, 0, Math.PI * 2); ctx.fill();
+    var hfa = clamp(h.flash / 0.085, 0, 1);
+    var hfg = ctx.createRadialGradient(0, -4, 2, 0, -4, 31);
+    hfg.addColorStop(0, "rgba(255,255,255," + (hfa * 0.80).toFixed(3) + ")");
+    hfg.addColorStop(0.65, "rgba(255,255,255," + (hfa * 0.42).toFixed(3) + ")");
+    hfg.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = hfg;
+    ctx.beginPath(); ctx.arc(0, -4, 31, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = h.flashCrit ? "rgba(253,224,71," + (hfa * 0.96).toFixed(3) + ")" : "rgba(255,255,255," + (hfa * 0.92).toFixed(3) + ")";
+    ctx.lineWidth = h.flashCrit ? 3.8 : 2.8;
+    ctx.beginPath(); ctx.arc(0, -4, 27, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.restore();
   // 護盾泡泡
@@ -1699,8 +1715,9 @@ function render(now) {
   ctx.fillStyle = "#26573d";   // 與斜向草地同色系
   ctx.fillRect(0, 0, VW, VH);
   var s = viewScale();
-  var shakeX = G.cam.shake > 0 ? (Math.random() * 2 - 1) * G.cam.shake : 0;
-  var shakeY = G.cam.shake > 0 ? (Math.random() * 2 - 1) * G.cam.shake : 0;
+  var shakeMag = G.mode === "playing" ? Math.min(7, G.cam.shake || 0) : (G.cam.shake || 0);
+  var shakeX = shakeMag > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
+  var shakeY = shakeMag > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
   ctx.translate(VW / 2 + shakeX, VH / 2 + shakeY);
   ctx.scale(s, s);
   ctx.translate(-G.cam.x, -G.cam.y);
@@ -1713,9 +1730,12 @@ function render(now) {
   G.aoes.forEach(function (a) {
     if (a.kind === "meteor" && !a.fired) {
       var ratio = clamp(a.t / a.dur, 0, 1);
-      ctx.fillStyle = a.team === "red" ? "rgba(255,50,70,.2)" : "rgba(56,189,248,.2)";
+      var mg = ctx.createRadialGradient(a.x, a.y, 4, a.x, a.y, a.r);
+      mg.addColorStop(0, a.team === "red" ? "rgba(255,70,94,.34)" : "rgba(56,189,248,.34)");
+      mg.addColorStop(1, a.team === "red" ? "rgba(255,50,70,.12)" : "rgba(56,189,248,.12)");
+      ctx.fillStyle = mg;
       ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = a.team === "red" ? "rgba(255,50,70,.38)" : "rgba(56,189,248,.38)";
+      ctx.fillStyle = a.team === "red" ? "rgba(255,50,70,.36)" : "rgba(56,189,248,.36)";
       ctx.beginPath(); ctx.arc(a.x, a.y, a.r * ratio, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = a.team === "red" ? "#ff465e" : "#38bdf8";
       ctx.lineWidth = 4;
@@ -1725,12 +1745,21 @@ function render(now) {
     } else if (a.kind === "slash") {
       var prog = clamp(a.t / a.dur, 0, 1);
       var arc = a.arc || 2.1;
-      ctx.fillStyle = TEAM[a.team].main;
-      ctx.globalAlpha = 0.4 * (1 - prog);
+      var sa0 = a.angle - arc / 2, sa1 = sa0 + arc * Math.min(1, prog * 1.6);
+      var sg = ctx.createRadialGradient(a.x, a.y, a.r * 0.2, a.x, a.y, a.r);
+      sg.addColorStop(0, "rgba(255,255,255,0)");
+      sg.addColorStop(0.6, TEAM[a.team].main);
+      sg.addColorStop(1, TEAM[a.team].light);
+      ctx.fillStyle = sg;
+      ctx.globalAlpha = 0.48 * (1 - prog);
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
-      ctx.arc(a.x, a.y, a.r, a.angle - arc / 2, a.angle - arc / 2 + arc * Math.min(1, prog * 1.6));
+      ctx.arc(a.x, a.y, a.r, sa0, sa1);
       ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 3.2;
+      ctx.globalAlpha = 0.72 * (1 - prog);
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r * 0.96, sa0, sa1); ctx.stroke();
       ctx.globalAlpha = 1;
     } else if (a.kind === "whirl") {
       var cx2 = a.follow ? a.follow.x : a.x, cy2 = a.follow ? a.follow.y : a.y;
@@ -1906,12 +1935,37 @@ function render(now) {
               a.angle + 0.2 + slashP * 0.7);
       ctx.stroke();
       ctx.restore(); ctx.globalAlpha = 1;
+    } else if (a.kind === "heroAfterimage") {
+      var haiP = clamp(a.t / a.dur, 0, 1);
+      var haiCol = a.color || TEAM[a.team].main;
+      ctx.save();
+      ctx.translate(a.x, a.y - 6); ctx.rotate(a.angle || 0);
+      ctx.globalAlpha = 0.48 * (1 - haiP);
+      ctx.fillStyle = haiCol;
+      ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(9, -12, 10.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      ctx.globalAlpha = 1;
     } else if (a.kind === "ring") {
-      var rr = a.r * clamp(a.t / a.dur, 0, 1);
+      var rp = clamp(a.t / a.dur, 0, 1);
+      var rr = Math.max(4, a.r * rp);
+      var rg = ctx.createRadialGradient(a.x, a.y, rr * 0.25, a.x, a.y, rr);
+      rg.addColorStop(0, "rgba(255,255,255,0)");
+      rg.addColorStop(0.75, TEAM[a.team].main);
+      rg.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.globalAlpha = 0.28 * (1 - rp);
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.arc(a.x, a.y, rr, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = TEAM[a.team].main;
-      ctx.globalAlpha = 1 - clamp(a.t / a.dur, 0, 1);
-      ctx.lineWidth = 9;
-      ctx.beginPath(); ctx.arc(a.x, a.y, Math.max(4, rr), 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1 - rp;
+      ctx.lineWidth = 7.5;
+      ctx.beginPath(); ctx.arc(a.x, a.y, rr, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "#ffffff";
+      ctx.globalAlpha = 0.65 * (1 - rp);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(a.x, a.y, rr * 0.94, 0, Math.PI * 2); ctx.stroke();
       ctx.globalAlpha = 1;
     }
   });
@@ -2111,8 +2165,24 @@ function render(now) {
     ctx.restore();
   });
   // 投射物
+  function drawProjTrail(p, col, baseW) {
+    if (!p.trail || p.trail.length < 2) return;
+    ctx.save(); ctx.lineCap = "round";
+    ctx.strokeStyle = col;
+    for (var ti = 1; ti < p.trail.length; ti++) {
+      var tf = ti / (p.trail.length - 1);
+      ctx.globalAlpha = 0.36 * tf;
+      ctx.lineWidth = Math.max(1.2, baseW * tf);
+      ctx.beginPath();
+      ctx.moveTo(p.trail[ti - 1].x, p.trail[ti - 1].y);
+      ctx.lineTo(p.trail[ti].x, p.trail[ti].y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   G.projectiles.forEach(function (p) {
     if (p.kind === "sheikNeedle") {
+      drawProjTrail(p, "#a855f7", 4);
       // 任務三十三飛針：銀紫細長針身＋翠青針尾，依飛行方向旋轉
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0);
       ctx.shadowColor = "#a855f7"; ctx.shadowBlur = LOW_FX ? 0 : 12;
@@ -2149,6 +2219,7 @@ function render(now) {
       return;
     }
     if (p.kind === "samusCharge") {
+      drawProjTrail(p, "#38bdf8", p.radius * 1.15);
       // 蓄能能量球：青色外暈＋白芯，滿蓄外圍白脈動圈
       ctx.save();
       ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = LOW_FX ? 0 : 24;
@@ -2234,6 +2305,7 @@ function render(now) {
       return;
     }
     if (p.foxLaser) {
+      drawProjTrail(p, p.crit ? "#fde047" : "#fb923c", p.crit ? 5.5 : 4.2);
       // 任務三十三火狐普攻/Q 三連短光束：總長固定 22px（普攻/Q、打英雄/
       // 小兵/塔/主堡一致，不依距離或建築半徑拉長成棒子），依飛行方向
       // atan2 旋轉（p.angle 由出手/追蹤移動記錄，缺失時以速度向量推算）
@@ -2262,19 +2334,42 @@ function render(now) {
       ctx.restore();
       return;
     }
-    ctx.save();
-    ctx.shadowColor = p.color; ctx.shadowBlur = LOW_FX ? 0 : 15;
-    ctx.fillStyle = p.color;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill();
+    drawProjTrail(p, p.color || "#38bdf8", p.radius * 1.15);
+    var pr = p.radius || 7;
+    var pg = ctx.createRadialGradient(p.x, p.y, pr * 0.15, p.x, p.y, pr * 2.4);
+    pg.addColorStop(0, "#ffffff");
+    pg.addColorStop(0.38, p.color || "#38bdf8");
+    pg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = pg;
+    ctx.beginPath(); ctx.arc(p.x, p.y, pr * 2.4, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#fff";
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * 0.45, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
+    ctx.beginPath(); ctx.arc(p.x, p.y, pr * 0.45, 0, Math.PI * 2); ctx.fill();
   });
   // 粒子
   G.particles.forEach(function (pt) {
     ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
     ctx.fillStyle = pt.color;
-    ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
+    if (pt.shape === "square") {
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.rot || 0);
+      ctx.fillRect(-pt.size, -pt.size, pt.size * 2, pt.size * 2);
+      ctx.restore();
+    } else if (pt.shape === "spark") {
+      ctx.save();
+      ctx.strokeStyle = pt.color;
+      ctx.lineWidth = Math.max(1.5, pt.size * 0.55);
+      ctx.lineCap = "round";
+      var spA = Math.atan2(pt.vy || 0, pt.vx || 1);
+      var spL = pt.size * 2.3;
+      ctx.beginPath();
+      ctx.moveTo(pt.x - Math.cos(spA) * spL, pt.y - Math.sin(spA) * spL);
+      ctx.lineTo(pt.x + Math.cos(spA) * spL, pt.y + Math.sin(spA) * spL);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
+    }
   });
   ctx.globalAlpha = 1;
   // 浮字

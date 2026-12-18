@@ -28,7 +28,7 @@
     String(mode === "phone" ? Math.max(0.85, Math.min(1, vh / 390)) : 1));
 })();
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=45" />
+<link rel="stylesheet" href="assets/css/style.css?v=46" />
 </head>
 <body>
 <div id="stage">
@@ -55,7 +55,7 @@
   <span id="scoreBlue">0</span><span class="sc-sep">:</span><span id="scoreRed">0</span><span class="sc-sep">｜</span><span id="gameTime">00:00</span><span class="sc-caret">▾</span>
 </button>
 <!-- 任務四十四：頂欄旁極小淡字版本標記（不佔點擊），真機截圖確認非舊快取 -->
-<span id="versionTag" aria-hidden="true">v45</span>
+<span id="versionTag" aria-hidden="true">v46</span>
 <!-- 任務二十五：三鍵上方狀態圖示列（pointer-events none） -->
 <div id="statusBar" aria-label="增益與減益狀態"></div>
 
@@ -156,9 +156,10 @@
       <div>
         <h3>難度（訓練場 AI 也適用）</h3>
         <div class="diffRow" id="diffRow">
-          <button class="diffBtn" data-diff="easy">簡單</button>
-          <button class="diffBtn sel" data-diff="normal">普通</button>
+          <button class="diffBtn" data-diff="easy">入門</button>
+          <button class="diffBtn sel" data-diff="normal">標準</button>
           <button class="diffBtn" data-diff="hard">困難</button>
+          <button class="diffBtn" data-diff="expert">地獄</button>
         </div>
       </div>
       <div class="menuStartCol">
@@ -329,12 +330,12 @@
 </div>
 
 </div><!-- /#stage -->
-<script src="assets/js/config.js?v=45"></script>
-<script src="assets/js/data.js?v=45"></script>
-<script src="assets/js/state.js?v=45"></script>
-<script src="assets/js/combat.js?v=45"></script>
-<script src="assets/js/ai.js?v=45"></script>
-<script src="assets/js/render.js?v=45"></script>
-<script src="assets/js/ui.js?v=45"></script>
+<script src="assets/js/config.js?v=46"></script>
+<script src="assets/js/data.js?v=46"></script>
+<script src="assets/js/state.js?v=46"></script>
+<script src="assets/js/combat.js?v=46"></script>
+<script src="assets/js/ai.js?v=46"></script>
+<script src="assets/js/render.js?v=46"></script>
+<script src="assets/js/ui.js?v=46"></script>
 </body>
 </html>
