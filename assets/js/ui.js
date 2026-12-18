@@ -778,17 +778,41 @@ function aimFromDrag(dx, dy) {
              y: p.y + Math.sin(angle) * FLICKER_DIST };
   var drag = Math.sqrt(dx * dx + dy * dy);
   var def = aiming ? skillDef(p, aiming.key) : null;
+  // 任務七十：依按鈕起點到螢幕邊緣剩餘空間動態計算該方向最大拖曳半徑，避免靠右/靠下邊緣時滑不到 100% 最遠距離
+  var ox = (aiming && typeof aiming.startX === "number") ? aiming.startX : (aiming ? aiming.cx : VW / 2);
+  var oy = (aiming && typeof aiming.startY === "number") ? aiming.startY : (aiming ? aiming.cy : VH / 2);
+  var availEdge = Infinity;
+  if (VW > 0 && VH > 0) {
+    var edgePad = 12;
+    var ux = Math.cos(angle), uy = Math.sin(angle);
+    var tX = ux > 0.001 ? Math.max(0, (VW - edgePad) - ox) / ux
+      : (ux < -0.001 ? Math.max(0, ox - edgePad) / (-ux) : Infinity);
+    var tY = uy > 0.001 ? Math.max(0, (VH - edgePad) - oy) / uy
+      : (uy < -0.001 ? Math.max(0, oy - edgePad) / (-uy) : Infinity);
+    availEdge = Math.min(tX, tY);
+  }
+  var minDrag = 14;
+  var baseDragR = (def && def.castRange && def.castRange > 520) ? 135
+    : ((def && def.aim === "area" && def.castRange) ? 115 : 120);
+  var maxDragR = Math.max(minDrag + 18, Math.min(baseDragR, availEdge));
+  var ratio = clamp((drag - minDrag) / Math.max(1, maxDragR - minDrag), 0, 1);
+  if (ratio >= 0.92) ratio = 1;
   if (def && def.castRange && def.castRange > 520) {
-    // 任務十一全場支援瞄準（猩猩 R castRange 2600）：拖曳比例映射——
-    // 拖曳 14~170px 線性映射至 120~castRange，單指拖到技能鈕外圍即可拉到全場任意點，
-    // 落點夾制 WORLD 邊界；瞄準中 updateCamera 平移至落點預覽（輕點仍空降敵英雄）
-    var ratio = clamp((drag - 14) / (170 - 14), 0, 1);
+    // 任務十一/七十全場支援瞄準（猩猩 R castRange 3400）：拖曳比例映射至 120~castRange
     var reachFar = 120 + ratio * (def.castRange - 120);
     return { angle: angle,
              x: clamp(p.x + Math.cos(angle) * reachFar, 46, WORLD.w - 46),
              y: clamp(p.y + Math.sin(angle) * reachFar, 60, WORLD.h - 60) };
   }
-  var reach = Math.min(520, Math.max(120, drag * 2.6));
+  if (def && def.aim === "area" && def.castRange) {
+    // 任務七十：區域指定技（如莉安格 Q/R、希克 E）同樣支援邊緣滿距吸附
+    var minReach = Math.min(80, def.castRange * 0.25);
+    var reachArea = minReach + ratio * (def.castRange - minReach);
+    return { angle: angle,
+             x: clamp(p.x + Math.cos(angle) * reachArea, 46, WORLD.w - 46),
+             y: clamp(p.y + Math.sin(angle) * reachArea, 60, WORLD.h - 60) };
+  }
+  var reach = Math.min(520, Math.max(120, 120 + ratio * 400));
   return { angle: angle, x: p.x + Math.cos(angle) * reach, y: p.y + Math.sin(angle) * reach };
 }
 function startAim(key, source, pointerId, btn, cx, cy) {
@@ -2890,15 +2914,17 @@ function resize() {
   var w = window.innerWidth, h = window.innerHeight;
   var rotated = h >= w;
   var flipped = lastRotated !== null && rotated !== lastRotated;
+  var stageEl = document.getElementById("stage");
+  var sw = stageEl ? stageEl.clientWidth : 0, sh = stageEl ? stageEl.clientHeight : 0;
   // 邏輯舞台永遠橫向：直向 viewport 旋轉舞台（VW=高、VH=寬），
-  // 橫向 viewport 直接橫向（VW=寬、VH=高）；同一裝置旋轉前後 VW/VH 不變。
-  VW = rotated ? h : w;
-  VH = rotated ? w : h;
+  // 橫向 viewport 優先取 #stage 實際可視尺寸（避免 iPadOS innerHeight 與 dvh/inset-0 差 1~數 px 出現底部黑邊）。
+  VW = (sw > 0 && sh > 0 && sw >= sh) ? sw : (rotated ? h : w);
+  VH = (sw > 0 && sh > 0 && sw >= sh) ? sh : (rotated ? w : h);
   applyLayoutMode(VW, VH);   // 任務三十八：手機/平板/桌面 class 由邏輯尺寸驅動
   LOW_FX = Math.max(VW, VH) <= 900 && Math.min(VW, VH) <= 560;
   DPR = LOW_FX ? Math.min(1.25, window.devicePixelRatio || 1)
                : Math.min(2, window.devicePixelRatio || 1);
-  cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
+  cv.width = Math.ceil(VW * DPR); cv.height = Math.ceil(VH * DPR);
   document.documentElement.classList.toggle("stage-rotated", rotated);
   document.documentElement.setAttribute("data-stage-orientation",
     rotated ? "portrait-viewport" : "landscape-viewport");

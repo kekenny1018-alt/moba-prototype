@@ -127,13 +127,13 @@ var ARCHETYPES = {
     // 任務六十八：秘法師(mage)重做為「莉安格」（永久被動疊 AP、Q 延遲法陣、W 暈眩法球、E 破盾反噬、R 超遠轟炸）
     id: "mage", role: "爆發法師", blueName: "蒼藍莉安格", redName: "緋紅莉安格", icon: "✨",
     hp: 660, hpGrowth: 136, mp: 430, mpGrowth: 48, ad: 36, adGrowth: 3, ap: 62, apGrowth: 8.6,
-    atkSpd: 0.85, speed: 204, range: 240, armor: 0.06, armorGrowth: 0.010, mr: 0.05, mrGrowth: 0.009, dashDist: 150, basicType: "magic",
+    atkSpd: 0.85, speed: 204, range: 240, armor: 0.06, armorGrowth: 0.010, mr: 0.05, mrGrowth: 0.009, dashDist: 150, basicType: "phys",
     passive: { name: "秘法蓄積", icon: "✨", desc: "技能命中敵方英雄永久獲得 +2 法術強度（同一發技能對單一目標最多觸發 1 次）；擊殺敵方英雄額外永久獲得 +5 法術強度。" },
     skills: {
       q: { name: "星芒衝擊", icon: "✨", cd: 4.5, mana: 40, aim: "area", aimRadius: 75, castRange: 280,
            desc: "指定圓形區域（最遠 280、半徑 75），經 0.40 秒地面法陣預警後降下星芒，造成 90 + 0.72 法術強度魔法傷害。" },
-      w: { name: "曜光法球", icon: "🔮", cd: 8.0, mana: 50, aim: "line", aimLength: 440, aimRadius: 85,
-           desc: "朝指定方向擲出曜光法球（最遠 440），命中敵方單位或抵達終點爆開半徑 85，造成 75 + 0.55 法術強度魔法傷害並暈眩 0.90 秒。" },
+      w: { name: "曜光法球", icon: "🔮", cd: 8.0, mana: 50, aim: "line", aimLength: 440, aimRadius: 60,
+           desc: "朝指定方向擲出曜光法球（最遠 440），命中敵方單位或抵達終點爆開半徑 60，造成 75 + 0.55 法術強度魔法傷害並暈眩 0.90 秒。" },
       e: { name: "秘能反噬", icon: "🛡️", cd: 11.0, mana: 45, aim: "self", aimRadius: 155,
            desc: "無硬直立即獲得 85 + 0.55 法術強度護盾（持續 3 秒）；若護盾在期間內被擊破，立即於周圍半徑 155 爆發 95 + 0.68 法術強度魔法傷害並緩速 20%（1.2 秒）。" },
       r: { name: "終焉天罰", icon: "💥", cd: 42,  mana: 90, aim: "area", aimRadius: 155, castRange: 420,
@@ -148,13 +148,13 @@ var ARCHETYPES = {
     passive: { name: "能量力場", icon: "⚡", desc: "生命值低於 30% 時（冷卻 35 秒），自動獲得 100 + 18% 最大生命護盾（持續 3.5 秒）。" },
     skills: {
       q: { name: "重力鐵鉤", icon: "🪝", cd: 9.5,  mana: 55, aim: "line", aimLength: 312,
-           desc: "朝指定方向發射直線飛爪（最遠 312，出鉤至收回期間鎖定移動、普攻與技能），命中第一個敵方單位造成 85 + 0.65 攻擊力 + 0.55 法術強度魔法傷害，將其拉回身前並暈眩 0.85 秒。" },
+           desc: "朝指定方向發射直線飛爪（最遠 312，出鉤至收回期間鎖定移動、普攻與技能），命中第一個敵方單位造成 64 + 0.50 攻擊力 + 0.42 法術強度魔法傷害，將其拉回身前並暈眩 0.45 秒。" },
       w: { name: "超頻推進", icon: "⚡", cd: 10.5, mana: 35, aim: "self", aimRadius: 110,
            desc: "無硬直立即超頻：移速 +10% 並獲得 80 + 8% 最大生命護盾，持續 2.5 秒。" },
       e: { name: "震地重擊", icon: "💥", cd: 7.5,  mana: 35, aim: "line", aimLength: 55, aimRadius: 90,
-           desc: "朝前方近身範圍（前方 55 處、半徑 90）經 0.22 秒蓄力後重擊地面，造成 70 + 0.65 攻擊力物理傷害並暈眩 0.85 秒。" },
+           desc: "朝前方近身範圍（前方 55 處、半徑 90）經 0.22 秒蓄力後重擊地面，造成 54 + 0.50 攻擊力物理傷害並暈眩 0.85 秒。" },
       r: { name: "磁力漩渦", icon: "🌀", cd: 42,   mana: 85, aim: "fan", aimRadius: 175,
-           desc: "獲得 100 + 8% 最大生命護盾並經 0.45 秒起手預警後進入 1.8 秒吟唱（鎖移動，硬控可中斷）：在前方 60° 扇形（半徑 175）每 0.3 秒造成 34 + 0.24 法術強度 + 0.15 攻擊力魔法傷害、持續暈眩壓制並緩慢拉向自身。" }
+           desc: "獲得 100 + 8% 最大生命護盾並經 0.45 秒起手預警後進入 1.8 秒吟唱（鎖移動，硬控可中斷）：在前方 60° 扇形（半徑 175）每 0.3 秒造成 26 + 0.18 法術強度 + 0.12 攻擊力魔法傷害、持續暈眩壓制並緩慢拉向自身。" }
     }
   },
   assassin: {
@@ -198,10 +198,10 @@ var ARCHETYPES = {
   peach: {
     // 任務二十六第七英雄：輔助/軟輔（粉紅 #f472b6／金邊 #fde047）；
     // 任務二十七被動改純輔助皇室庇護、Q 穿透小兵減半、W 沿施放方向擊退 100、
-    // R 桃子強化；E 群盾＋中毒反傷。普攻為法術彈（吃法強）
+    // R 桃子強化；E 群盾＋中毒反傷。任務七十：普攻統一改為物理傷害（吃物攻 AD）
     id: "peach", role: "輔助", blueName: "蒼藍碧姬公主", redName: "緋紅碧姬公主", icon: "👑",
     hp: 660, hpGrowth: 80, mp: 340, mpGrowth: 32, ad: 42, adGrowth: 3.2, ap: 58, apGrowth: 7.8,
-    atkSpd: 0.88, speed: 204, range: 220, armor: 0.08, armorGrowth: 0.003, mr: 0.08, mrGrowth: 0.003, dashDist: 165, basicType: "magic",
+    atkSpd: 0.88, speed: 204, range: 220, armor: 0.08, armorGrowth: 0.003, mr: 0.08, mrGrowth: 0.003, dashDist: 165, basicType: "phys",
     passive: { name: "皇室庇護", icon: "👑", desc: "以技能對敵方施加緩速/擊退/暈眩/睡眠，或治療/護盾友方時觸發（冷卻 4.5 秒，同一次技能最多觸發 1 次）：自身與周圍 260 內 1 名血量比例最低的友方（優先英雄，其次小兵）獲得 38 + 0.28 法術強度護盾（2.5 秒，與其他護盾取較大值不疊加），並回復 12 魔力。" },
     skills: {
       q: { name: "白蘿蔔", icon: "🤍", cd: 5.0, mana: 35, aim: "line", aimLength: 420,
@@ -218,10 +218,10 @@ var ARCHETYPES = {
     // 任務二十八第八英雄：法師/遠程砲台拉打（橘金 #f97316／能量青 #38bdf8）；
     // Q 按住蓄能（獨立於森喜鋼蓄力）、W 翻滾留彈、E 追蹤導彈、R 可轉向雷射。
     // 任務二十九：Q 蓄滿待機放開才射、E 側弧二段加速強追蹤、R 440x80、全技能傷害上調。
-    // 普攻為法術彈（吃法強，basicDamageOf 同 mage/peach 公式）
+    // 任務七十：普攻統一改為物理傷害（吃物攻 AD）
     id: "samus", role: "法師", blueName: "蒼藍薩姆斯", redName: "緋紅薩姆斯", icon: "🔫",
     hp: 680, hpGrowth: 132, mp: 320, mpGrowth: 30, ad: 52, adGrowth: 3.8, ap: 60, apGrowth: 8.6,
-    atkSpd: 0.92, speed: 206, range: 230, armor: 0.06, armorGrowth: 0.010, mr: 0.06, mrGrowth: 0.009, dashDist: 175, basicType: "magic",
+    atkSpd: 0.92, speed: 206, range: 230, armor: 0.06, armorGrowth: 0.010, mr: 0.06, mrGrowth: 0.009, dashDist: 175, basicType: "phys",
     passive: { name: "能量過載", icon: "🔫", desc: "技能命中敵方英雄時觸發（冷卻 3.5 秒）：獲得強化普攻（4 秒），下次普攻命中敵方單位附加 20 + 0.25 法術強度魔法傷害，且目標非建築時縮短 Q 冷卻 0.8 秒（打建築附加傷害照常、不減冷卻）。" },
     skills: {
       q: { name: "蓄能射擊", icon: "🔵", cd: 6.0, mana: 35, aim: "line", aimLength: 440,   // 任務三十 Q 距離 520->440

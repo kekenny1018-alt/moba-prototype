@@ -453,9 +453,8 @@ function refreshHero(h, keepRatio) {
   }
 }
 function basicDamageOf(h) {
-  var s = heroStats(h);
-  // 法師/碧姬/薩姆斯普攻是法術彈，吃法術強度；其他角色吃攻擊力
-  return (h.archetype === "mage" || h.archetype === "peach" || h.archetype === "samus") ? 30 + 0.62 * s.ap : s.ad;
+  // 任務七十：所有英雄普攻統一改為物理傷害並吃攻擊力（AD）係數
+  return heroStats(h).ad;
 }
 function enemyUnitsOf(team) {
   var list = G.minions.concat(G.heroes);

@@ -1407,7 +1407,7 @@ function basicAttack(h, aimAngle, targetMode) {
   var arch = ARCHETYPES[h.archetype];
   h.atkCd = 1 / s.atkSpd;
   h.atkAnim = 0.26;
-  var crit = h.archetype !== "mage" && h.archetype !== "samus" && nextRand() < s.crit;   // 法術彈普攻不爆擊
+  var crit = nextRand() < s.crit;   // 任務七十：所有英雄普攻統一物理傷害，皆可依暴擊率暴擊
   var dmg = basicDamageOf(h) * (h.empowered ? 1.30 : 1) * (crit ? s.critDmg : 1);   // 任務四十五：刺客 W 1.35->1.30、基礎暴傷 1.55
   // 任務十三森喜鋼重拳：放開 Q 後下次普攻 1.25~2.55 倍（任務四十三，命中才消耗，揮空保留）；
   // dmg 保持未乘倍率的基礎值，近戰結算時單位乘 kongMul、建築夾 min(kongMul,2.0)，
@@ -2018,7 +2018,7 @@ function castSkill(h, key, aim) {
     G.aoes.push({ kind: "slash", x: h.x, y: h.y, r: 160, angle: aim.angle, arc: 2.0, t: 0, dur: 0.26, team: h.team });
     if (h.isPlayer) sfx("cast");
   } else if (key === "q" && arch === "tank") {
-    // 重力鐵鉤（任務六十七/六十八布里克）：射程 312、速度 640，出鉤至收回期間鎖移動，命中拉回身前＋暈眩 0.85s
+    // 重力鐵鉤（任務六十七/六十八/七十布里克）：射程 312、速度 640，出鉤至收回期間鎖移動，命中拉回身前＋暈眩 0.45s
     h.facing = aim.angle; h.moving = false;
     h.brickHookActive = true;
     var hCos = Math.cos(aim.angle), hSin = Math.sin(aim.angle);
@@ -2027,18 +2027,18 @@ function castSkill(h, key, aim) {
       vx: hCos * 640, vy: hSin * 640, angle: aim.angle,
       ox: h.x, oy: h.y, maxDist: def.aimLength || 312, traveled: 0,
       radius: 18, life: (def.aimLength || 312) / 640 + 0.05,
-      dmg: (85 + 0.65 * s.ad + 0.55 * s.ap) * rm, state: "out", hooked: null,
+      dmg: (64 + 0.50 * s.ad + 0.42 * s.ap) * rm, state: "out", hooked: null,
       pullSpeed: 1050, color: "#facc15", skill: true, dmgType: "magic" });
     addParticles(h.x + hCos * 22, h.y - 8 + hSin * 22, 10, "#fde047", 150, 0.3, 4);
     if (h.isPlayer) sfx("cast");
   } else if (key === "w" && arch === "mage") {
-    // 曜光法球（任務六十八莉安格）：直線射程 440、速度 640，命中或到終點爆開半徑 85 造成 (75 + 0.55 AP)*rm＋暈眩 0.90s
+    // 曜光法球（任務六十八/七十莉安格）：直線射程 440、速度 640，命中或到終點爆開半徑 60 造成 (75 + 0.55 AP)*rm＋暈眩 0.90s
     h.facing = aim.angle;
     var wCos = Math.cos(aim.angle), wSin = Math.sin(aim.angle);
     G.projectiles.push({ kind: "lianggeOrb", team: h.team, source: h, target: null,
       x: h.x + wCos * 22, y: h.y - 8 + wSin * 22,
       vx: wCos * 640, vy: wSin * 640, angle: aim.angle,
-      traveled: 0, maxDist: def.aimLength || 440, radius: 18, blastR: def.aimRadius || 85,
+      traveled: 0, maxDist: def.aimLength || 440, radius: 18, blastR: def.aimRadius || 60,
       life: (def.aimLength || 440) / 640 + 0.05, dmg: (75 + 0.55 * s.ap) * rm,
       castId: castId, color: "#f5d0fe", skill: true, dmgType: "magic" });
     addParticles(h.x + wCos * 22, h.y - 8 + wSin * 22, 10, "#e879f9", 150, 0.35, 4);
@@ -2777,7 +2777,7 @@ function updateProjectiles(dt) {
             p.state = "pull";
             p.hooked = hitU;
             p.life = 0.65;
-            applyStun(hitU, 0.85);
+            applyStun(hitU, 0.45);
             if (hitU.kind === "hero") {
               interruptRecall(hitU); interruptPeachChannel(hitU); interruptSamusBeam(hitU); interruptSamusCharge(hitU); interruptBrickR(hitU);
               addText(hitU.x, hitU.y - 16, "🪝 勾中!", "#fde047", true);
@@ -2867,7 +2867,7 @@ function updateProjectiles(dt) {
         return !isKongFlying(u) && distXY(p.x, p.y, u.x, u.y - 8) <= p.radius + u.r;
       });
       if (orbHit || p.traveled >= (p.maxDist || 440) || p.life <= 0) {
-        var orbR = p.blastR || 85;
+        var orbR = p.blastR || 60;
         enemyUnitsOf(p.team).forEach(function (u) {
           if (isKongFlying(u)) return;
           if (distXY(p.x, p.y, u.x, u.y) <= orbR + u.r * 0.5) {
@@ -2880,8 +2880,8 @@ function updateProjectiles(dt) {
           }
         });
         G.aoes.push({ kind: "ring", x: p.x, y: p.y, r: orbR, t: 0, dur: 0.36, team: p.team });
-        addParticles(p.x, p.y, 24, "#e879f9", 240, 0.45, 5);
-        addParticles(p.x, p.y, 12, "#fde047", 170, 0.4, 4);
+        addParticles(p.x, p.y, 18, "#e879f9", 185, 0.40, 4.5);
+        addParticles(p.x, p.y, 9, "#fde047", 135, 0.35, 3.6);
         sfx("boom");
         dead = true;
       }
@@ -3027,7 +3027,7 @@ function updateHeroCommon(h, dt) {
       if (h.brickEWindup.t >= h.brickEWindup.dur) {
         var ew = h.brickEWindup;
         h.brickEWindup = null;
-        var eDmgB = (70 + 0.65 * ew.ad) * ew.rm;
+        var eDmgB = (54 + 0.50 * ew.ad) * ew.rm;
         enemyUnitsOf(h.team).forEach(function (u) {
           if (isKongFlying(u)) return;
           if (distXY(ew.x, ew.y, u.x, u.y) <= ew.r + u.r * 0.5) {
@@ -3065,7 +3065,7 @@ function updateHeroCommon(h, dt) {
         while (ch.tickT <= 0 && ch.ticks < 6) {
           ch.tickT += 0.30;
           ch.ticks++;
-          var rTickDmg = (34 + 0.24 * ch.ap + 0.15 * ch.ad) * ch.rm;
+          var rTickDmg = (26 + 0.18 * ch.ap + 0.12 * ch.ad) * ch.rm;
           enemyUnitsOf(h.team).forEach(function (u) {
             if (isKongFlying(u)) return;
             var du = dist(h, u);

@@ -2426,9 +2426,10 @@ function restoreRenderInterp(saved) {
 function render(now) {
   var _interpSaved = applyRenderInterp(G ? G.renderAlpha : 1);
   try {
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  var dprX = VW > 0 ? cv.width / VW : DPR, dprY = VH > 0 ? cv.height / VH : DPR;
+  ctx.setTransform(dprX, 0, 0, dprY, 0, 0);
   ctx.fillStyle = "#26573d";   // 與斜向草地同色系
-  ctx.fillRect(0, 0, VW, VH);
+  ctx.fillRect(0, 0, VW + 1, VH + 1);
   var s = viewScale();
   var shakeMag = G.mode === "playing" ? Math.min(7, G.cam.shake || 0) : (G.cam.shake || 0);
   var shakeX = shakeMag > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
@@ -3228,17 +3229,17 @@ function render(now) {
   ctx.globalAlpha = 1;
 
   // 螢幕特效
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.setTransform(dprX, 0, 0, dprY, 0, 0);
   var p = G.player;
   if (G.mode === "playing" && p.alive && p.hp / p.maxHp < 0.3) {
     var vg = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.34, VW / 2, VH / 2, Math.max(VW, VH) * 0.72);
     vg.addColorStop(0, "rgba(200,20,40,0)");
     vg.addColorStop(1, "rgba(200,20,40," + (0.34 + Math.sin(now / 210) * 0.1) + ")");
-    ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, VW + 1, VH + 1);
   }
   if (G.mode === "playing" && !p.alive) {
     ctx.fillStyle = "rgba(10,12,24,.45)";
-    ctx.fillRect(0, 0, VW, VH);
+    ctx.fillRect(0, 0, VW + 1, VH + 1);
   }
   } finally {
     restoreRenderInterp(_interpSaved);
