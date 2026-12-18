@@ -620,7 +620,7 @@ function updateAI(h, dt) {
         if (dP <= 415 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
             (foe.hp / foe.maxHp < 0.65 || isStunned(foe) || (dP <= 340 && hpRatio > 0.50)))
           tryAiCast("r", aimAtPlayer());
-        else if (dP <= 430 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.88)
+        else if (dP <= 335 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.88)
           tryAiCast("w", aimAtPlayer());
         else if (dP <= 275 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.90)
           tryAiCast("q", aimAtPlayer());

@@ -2032,14 +2032,14 @@ function castSkill(h, key, aim) {
     addParticles(h.x + hCos * 22, h.y - 8 + hSin * 22, 10, "#fde047", 150, 0.3, 4);
     if (h.isPlayer) sfx("cast");
   } else if (key === "w" && arch === "mage") {
-    // 曜光法球（任務六十八/七十莉安格）：直線射程 440、速度 640，命中或到終點爆開半徑 60 造成 (75 + 0.55 AP)*rm＋暈眩 0.90s
+    // 曜光法球（任務六十八/七十/七十一莉安格）：直線射程 340、速度 640，命中或到終點爆開半徑 60 造成 (75 + 0.55 AP)*rm＋暈眩 0.90s
     h.facing = aim.angle;
     var wCos = Math.cos(aim.angle), wSin = Math.sin(aim.angle);
     G.projectiles.push({ kind: "lianggeOrb", team: h.team, source: h, target: null,
       x: h.x + wCos * 22, y: h.y - 8 + wSin * 22,
       vx: wCos * 640, vy: wSin * 640, angle: aim.angle,
-      traveled: 0, maxDist: def.aimLength || 440, radius: 18, blastR: def.aimRadius || 60,
-      life: (def.aimLength || 440) / 640 + 0.05, dmg: (75 + 0.55 * s.ap) * rm,
+      traveled: 0, maxDist: def.aimLength || 340, radius: 18, blastR: def.aimRadius || 60,
+      life: (def.aimLength || 340) / 640 + 0.05, dmg: (75 + 0.55 * s.ap) * rm,
       castId: castId, color: "#f5d0fe", skill: true, dmgType: "magic" });
     addParticles(h.x + wCos * 22, h.y - 8 + wSin * 22, 10, "#e879f9", 150, 0.35, 4);
     if (h.isPlayer) sfx("cast");
@@ -2866,7 +2866,7 @@ function updateProjectiles(dt) {
       var orbHit = enemyUnitsOf(p.team).some(function (u) {
         return !isKongFlying(u) && distXY(p.x, p.y, u.x, u.y - 8) <= p.radius + u.r;
       });
-      if (orbHit || p.traveled >= (p.maxDist || 440) || p.life <= 0) {
+      if (orbHit || p.traveled >= (p.maxDist || 340) || p.life <= 0) {
         var orbR = p.blastR || 60;
         enemyUnitsOf(p.team).forEach(function (u) {
           if (isKongFlying(u)) return;

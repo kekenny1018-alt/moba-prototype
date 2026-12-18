@@ -24,7 +24,7 @@
   }
   html, body {
     margin: 0; padding: 0; width: 100%; height: 100%; height: -webkit-fill-available; height: 100dvh; overflow: hidden;
-    background: #0b1622; color: #eef6ff;
+    background: #26573d; color: #eef6ff;
     font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
     touch-action: none; user-select: none; -webkit-user-select: none;
     overscroll-behavior: none;
@@ -32,7 +32,7 @@
   #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   /* 舞台：直向視窗（手機 App 鎖直向）時整體旋轉 -90 度，變成橫向滿版；
      使用者把手機橫著拿（螢幕上方朝右）即可正常遊玩 */
-  #stage { position: fixed; inset: 0; touch-action: none; }
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; height: var(--app-h, 100%); touch-action: none; }
 
   /* ---------- HUD ---------- */
   .hud { position: fixed; z-index: 10; pointer-events: none; }

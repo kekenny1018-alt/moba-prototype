@@ -2912,21 +2912,37 @@ function updateFx(dt) {
 var lastViewportW = 0, lastViewportH = 0, lastRotated = null;
 function resize() {
   var w = window.innerWidth, h = window.innerHeight;
+  var vv = window.visualViewport;
+  var vvW = vv ? Math.ceil(vv.width) : 0;
+  var vvH = vv ? Math.ceil(vv.height) : 0;
   var rotated = h >= w;
   var flipped = lastRotated !== null && rotated !== lastRotated;
   var stageEl = document.getElementById("stage");
-  var sw = stageEl ? stageEl.clientWidth : 0, sh = stageEl ? stageEl.clientHeight : 0;
-  // 邏輯舞台永遠橫向：直向 viewport 旋轉舞台（VW=高、VH=寬），
-  // 橫向 viewport 優先取 #stage 實際可視尺寸（避免 iPadOS innerHeight 與 dvh/inset-0 差 1~數 px 出現底部黑邊）。
-  VW = (sw > 0 && sh > 0 && sw >= sh) ? sw : (rotated ? h : w);
-  VH = (sw > 0 && sh > 0 && sw >= sh) ? sh : (rotated ? w : h);
+  var root = document.documentElement;
+  if (!rotated) {
+    if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+    // 先清掉舊 --app-h 再量測，避免視窗縮小時卡在舊高度
+    root.style.removeProperty("--app-h");
+    var sr = stageEl ? stageEl.getBoundingClientRect() : null;
+    var srW = (sr && sr.width > 0) ? Math.ceil(sr.width) : 0;
+    var srH = (sr && sr.height > 0) ? Math.ceil(sr.height) : 0;
+    VW = Math.max(w, vvW, srW);
+    VH = Math.max(h, vvH, srH);
+    root.style.setProperty("--app-h", VH + "px");
+  } else {
+    root.style.removeProperty("--app-h");
+    var sw = stageEl ? stageEl.clientWidth : 0, sh = stageEl ? stageEl.clientHeight : 0;
+    // 邏輯舞台永遠橫向：直向 viewport 旋轉舞台（VW=高、VH=寬）
+    VW = (sw > 0 && sh > 0 && sw >= sh) ? sw : h;
+    VH = (sw > 0 && sh > 0 && sw >= sh) ? sh : w;
+  }
   applyLayoutMode(VW, VH);   // 任務三十八：手機/平板/桌面 class 由邏輯尺寸驅動
   LOW_FX = Math.max(VW, VH) <= 900 && Math.min(VW, VH) <= 560;
   DPR = LOW_FX ? Math.min(1.25, window.devicePixelRatio || 1)
                : Math.min(2, window.devicePixelRatio || 1);
   cv.width = Math.ceil(VW * DPR); cv.height = Math.ceil(VH * DPR);
-  document.documentElement.classList.toggle("stage-rotated", rotated);
-  document.documentElement.setAttribute("data-stage-orientation",
+  root.classList.toggle("stage-rotated", rotated);
+  root.setAttribute("data-stage-orientation",
     rotated ? "portrait-viewport" : "landscape-viewport");
   if (flipped || w !== lastViewportW || h !== lastViewportH) {
     if (joyTouchId !== null) resetFloatingJoy();   // 方向/尺寸變化時避免搖桿原點失效
@@ -2944,19 +2960,30 @@ function resize() {
 }
 var resizeRaf = 0;
 function scheduleResize() {
-  // iOS standalone / Muse 旋轉時 innerWidth 可能分段更新：
-  // rAF 立即同步一次，再於 60/250ms 校正，避免 canvas/HUD 停在舊尺寸。
+  // iOS / iPadOS 鎖定橫向冷啟動或旋轉時，innerHeight / visualViewport 可能分段穩定：
+  // rAF 立即同步一次，再於 100/300/600ms 校正，避免底部黑邊。
   if (!resizeRaf) resizeRaf = requestAnimationFrame(function () {
     resizeRaf = 0; resize();
   });
-  setTimeout(resize, 60);
-  setTimeout(resize, 250);
+  setTimeout(resize, 100);
+  setTimeout(resize, 300);
+  setTimeout(resize, 600);
 }
 window.addEventListener("resize", scheduleResize);
 window.addEventListener("orientationchange", scheduleResize);
 window.addEventListener("pageshow", scheduleResize);
-if (window.visualViewport) window.visualViewport.addEventListener("resize", scheduleResize);
+window.addEventListener("load", scheduleResize);
+document.addEventListener("DOMContentLoaded", scheduleResize);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", scheduleResize);
+  window.visualViewport.addEventListener("scroll", scheduleResize);
+}
 resize();
+requestAnimationFrame(resize);
+setTimeout(resize, 100);
+setTimeout(resize, 300);
+setTimeout(resize, 600);
+setTimeout(resize, 1000);
 
 var lastTs = performance.now();
 var frameCount = 0;

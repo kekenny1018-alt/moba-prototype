@@ -132,8 +132,8 @@ var ARCHETYPES = {
     skills: {
       q: { name: "星芒衝擊", icon: "✨", cd: 4.5, mana: 40, aim: "area", aimRadius: 75, castRange: 280,
            desc: "指定圓形區域（最遠 280、半徑 75），經 0.40 秒地面法陣預警後降下星芒，造成 90 + 0.72 法術強度魔法傷害。" },
-      w: { name: "曜光法球", icon: "🔮", cd: 8.0, mana: 50, aim: "line", aimLength: 440, aimRadius: 60,
-           desc: "朝指定方向擲出曜光法球（最遠 440），命中敵方單位或抵達終點爆開半徑 60，造成 75 + 0.55 法術強度魔法傷害並暈眩 0.90 秒。" },
+      w: { name: "曜光法球", icon: "🔮", cd: 8.0, mana: 50, aim: "line", aimLength: 340, aimRadius: 60,
+           desc: "朝指定方向擲出曜光法球（最遠 340），命中敵方單位或抵達終點爆開半徑 60，造成 75 + 0.55 法術強度魔法傷害並暈眩 0.90 秒。" },
       e: { name: "秘能反噬", icon: "🛡️", cd: 11.0, mana: 45, aim: "self", aimRadius: 155,
            desc: "無硬直立即獲得 85 + 0.55 法術強度護盾（持續 3 秒）；若護盾在期間內被擊破，立即於周圍半徑 155 爆發 95 + 0.68 法術強度魔法傷害並緩速 20%（1.2 秒）。" },
       r: { name: "終焉天罰", icon: "💥", cd: 42,  mana: 90, aim: "area", aimRadius: 155, castRange: 420,
