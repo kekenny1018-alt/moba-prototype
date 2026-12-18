@@ -882,6 +882,17 @@ function heroPropFlipY(h, angle) {
   return h.propFlipY || (cf < 0 ? -1 : 1);
 }
 
+function heroFaceFlipX(h) {
+  var arch = ARCHETYPES[h.archetype];
+  var baseDir = (arch && arch.faceDir) ? arch.faceDir : 0;   // 1=原圖朝右、-1=原圖朝左、0=不翻轉
+  if (!baseDir) return 1;
+  var cf = Math.cos(h.facing);
+  if (cf < -0.08) h._faceDirCur = -1;
+  else if (cf > 0.08) h._faceDirCur = 1;
+  var wantDir = h._faceDirCur || (cf < 0 ? -1 : 1);
+  return wantDir === baseDir ? 1 : -1;
+}
+
 function heroPropMotion(h, propCfg, isBack, now, skipMotion) {
   if (isBack) {
     var sway = h.moving
@@ -984,10 +995,13 @@ function drawHeroToken(h, sp, now) {
   ctx.fillStyle = sg;
   ctx.beginPath(); ctx.ellipse(0, cy + tokenR + 1, tokenR + 2, 8, 0, 0, Math.PI * 2); ctx.fill();
 
-  // 3. 去背頭像本體直出（無外圈圓框與朝向箭頭，永遠正向不旋轉／不倒立）
+  // 3. 去背頭像本體直出（無外圈圓框與朝向箭頭；僅設定 faceDir 的英雄如森喜鋼依面向水平鏡像，不影響血條與配件）
   var boxD = tokenR * 2.18;
   var sc = Math.min(boxD / sp.w, boxD / sp.h);
   var dw = sp.w * sc, dh = sp.h * sc;
+  var faceFlipX = heroFaceFlipX(h);
+  ctx.save();
+  if (faceFlipX < 0) ctx.scale(-1, 1);
   ctx.drawImage(sp.canvas, -dw / 2, cy - dh / 2, dw, dh);
 
   if (h.flash > 0) {
@@ -998,16 +1012,19 @@ function drawHeroToken(h, sp, now) {
       ctx.drawImage(sp.flashCanvas, -dw / 2, cy - dh / 2, dw, dh);
       ctx.globalAlpha = prevAlpha;
     }
-    if (h.flashCrit) {
-      var cg = ctx.createRadialGradient(0, cy, tokenR * 0.5, 0, cy, tokenR + 12);
-      cg.addColorStop(0, "rgba(253,224,71," + (hfa * 0.42).toFixed(3) + ")");
-      cg.addColorStop(1, "rgba(253,224,71,0)");
-      ctx.fillStyle = cg;
-      ctx.beginPath(); ctx.arc(0, cy, tokenR + 12, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(253,224,71," + (hfa * 0.96).toFixed(3) + ")";
-      ctx.lineWidth = 3.6;
-      ctx.beginPath(); ctx.arc(0, cy, tokenR + 2, 0, Math.PI * 2); ctx.stroke();
-    }
+  }
+  ctx.restore();
+
+  if (h.flash > 0 && h.flashCrit) {
+    var hfaCrit = clamp(h.flash / 0.085, 0, 1);
+    var cg = ctx.createRadialGradient(0, cy, tokenR * 0.5, 0, cy, tokenR + 12);
+    cg.addColorStop(0, "rgba(253,224,71," + (hfaCrit * 0.42).toFixed(3) + ")");
+    cg.addColorStop(1, "rgba(253,224,71,0)");
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.arc(0, cy, tokenR + 12, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(253,224,71," + (hfaCrit * 0.96).toFixed(3) + ")";
+    ctx.lineWidth = 3.6;
+    ctx.beginPath(); ctx.arc(0, cy, tokenR + 2, 0, Math.PI * 2); ctx.stroke();
   }
 
   // 4. 前配件（槍／臂砲／手／拳頭，繪製在頭像上層；behindHead 已於上步驟繪製）

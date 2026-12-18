@@ -249,6 +249,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     x: x, y: y, r: 24, facing: initFacing,   // 任務十四：出生朝向沿兵線主軸
     propFlipY: Math.cos(initFacing) < 0 ? -1 : 1,
     level: 1, xp: 0, xpNext: xpToNext(1), gold: 500,
+    passiveGoldTimer: 0, passiveGoldCarry: 0,
     skillPoints: 1, skillRanks: { q: 0, w: 0, e: 0, r: 0 },   // 任務二十：開局 1 點三選一，死亡不重置
     fountainHealCutUntil: 0,   // 任務二十：泉水雷射禁療到期時間
     // 任務二十四三鍵：utilCds 開局重置、死亡不重置（updateHeroCommon 照常遞減）；

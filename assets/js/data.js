@@ -178,7 +178,7 @@ var ARCHETYPES = {
     // 任務十二：Q 蓄力可慢移（移速 30%）滿蓄 3.20x（使用者調整）、E 改自身中心半徑 108 暈眩 0.95s
     // 任務十三：Q 滿蓄爆發 3.70x（任務三十五）＋滿蓄附傷/暈眩/擊退（打建築夾 2.0x）、E 矩形錘擊
     // 任務二十四：E 矩形 205x116 -> 136x112（長縮短 1/3、寬幾乎不變），傷害/暈眩/前搖不變
-    id: "kong", role: "戰士/坦克", blueName: "蒼藍森喜鋼", redName: "緋紅森喜鋼", icon: "🦍",
+    id: "kong", role: "戰士/坦克", blueName: "蒼藍森喜鋼", redName: "緋紅森喜鋼", icon: "🦍", faceDir: 1,
     hp: 940, hpGrowth: 122, mp: 300, mpGrowth: 34, ad: 68, adGrowth: 8.4, ap: 0, apGrowth: 0,
     atkSpd: 0.90, speed: 206, range: 68, armor: 0.15, armorGrowth: 0.002, mr: 0.11, mrGrowth: 0.004, dashDist: 108, basicType: "phys",
     passive: { name: "鋼鐵蠻力", icon: "🦍", desc: "已損失生命每 10% 獲得物理減傷 2%，最高 16%（與 Q 蓄力減傷乘算疊加）。" },

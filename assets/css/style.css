@@ -1027,8 +1027,8 @@
   :where(html.layout-tablet) .skillBtn .skill-lock { align-items: flex-start; padding-top: 18px; font-size: 14px; }
   :where(html.layout-tablet) .skillBtn.skill-locked .cost { bottom: 25px; }
   :where(html.layout-tablet) .skillBtn.skill-locked .sk-tag { bottom: 12px; }
-  :where(html.layout-tablet) #btnAtk { width: 100px; height: 100px; right: 0; bottom: 0; }
-  :where(html.layout-tablet) #btnAtk .icon { font-size: 44px; }
+  :where(html.layout-tablet) #btnAtk { width: 118px; height: 118px; right: 4px; bottom: 4px; }
+  :where(html.layout-tablet) #btnAtk .icon { font-size: 52px; }
   :where(html.layout-tablet) #btnQ { width: 78px; height: 78px; right: 183px; bottom: 2px; }
   :where(html.layout-tablet) #btnW { width: 78px; height: 78px; right: 160px; bottom: 97px; }
   :where(html.layout-tablet) #btnE { width: 78px; height: 78px; right: 97px; bottom: 160px; }

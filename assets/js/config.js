@@ -116,7 +116,7 @@ var BUFF_RESPAWN = 65;           // 任務五十三：藍／紅 Buff 重生 65 �
 var SMALL_CAMP_RESPAWN = 42;     // 任務五十三：小野怪重生 42 秒
 var BUFF_DURATION = 50;          // 任務五十三：藍／紅 Buff 持續 50 秒
 var JUNGLE_LEASH_RANGE = 285;    // 任務五十三：野怪拉脫半徑（超過即高速回巢回滿血）
-var JUNGLE_LEASH_HEAL_RATE = 0.09; // 任務五十九：野怪拉脫回巢每秒回血比例（原 0.22 -> 0.09）
+var JUNGLE_LEASH_HEAL_RATE = 0.15; // 任務六十：野怪拉脫回巢每秒回血比例（0.09 -> 0.15）
 var BLUE_BUFF_RESPAWN = BUFF_RESPAWN;
 var TOWER_HP_OUTER = 4000, TOWER_HP_INNER = 4500, NEXUS_HP = 5200;
 var TOWER_BASE_DMG = 142, TOWER_DMG_PER_MIN = 9.5;   // 任務四十八：防禦塔基礎傷害上修約 +35%（105->142，每分鐘成長 7->9.5）

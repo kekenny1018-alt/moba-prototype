@@ -2683,6 +2683,21 @@ function updateHeroCommon(h, dt) {
     h.utilCds.heal = Math.max(0, h.utilCds.heal - dt);
     h.utilCds.flicker = Math.max(0, h.utilCds.flicker - dt);
   }
+  // 任務六十：陣亡期間持續被動跳錢，每滿 1.0 秒以整數入帳（保留小數餘數至下一秒，7.5/s -> 7、8 交替，確保 Lockstep 雙端完全確定）
+  if (G.mode === "playing" && !(G.training && !h.isPlayer && G.train.aiMode === "off")) {
+    h.passiveGoldTimer = (h.passiveGoldTimer || 0) + dt;
+    while (h.passiveGoldTimer >= 1 - 1e-9) {
+      h.passiveGoldTimer = Math.max(0, h.passiveGoldTimer - 1);
+      var goldRate = 7.5 * ((h.isPlayer || (G && G.online)) ? 1 : G.diff.goldMul);
+      var goldAcc = (h.passiveGoldCarry || 0) + goldRate;
+      var goldGrant = Math.floor(goldAcc + 1e-9);
+      h.passiveGoldCarry = Math.round((goldAcc - goldGrant) * 1000) / 1000;
+      if (goldGrant > 0) {
+        h.gold += goldGrant;
+        h.goldEarned += goldGrant;
+      }
+    }
+  }
   // 任務三十六涅槃：2s 吟唱完成以 45% 生命原地復活（期間 damage/控制/移動/普攻/施放皆免疫或鎖定）
   if (h.alive && h.nirvanaUntil && G.time >= h.nirvanaUntil) {
     h.nirvanaUntil = 0; h.nirvanaStasisUntil = 0;
@@ -2838,11 +2853,7 @@ function updateHeroCommon(h, dt) {
     }
   }
   // 任務十二：舊敵方主堡灼傷移除，改由 updateFountains 泉水雷射（真傷）+ 主堡攻擊處理
-  // 被動金錢（任務三十七經濟收斂：9.0 -> 7.5/s；配合補刀 40/30/95、
-  // 擊殺 280、拆塔 230、藍 buff 160，75% 補刀約 8 分鐘 8.3k、10 分鐘 10.4k，
-  // 滿 6 裝約 12 分鐘前後，避免裝備節奏遠快於等級）
-  var goldRate = 7.5 * ((h.isPlayer || (G && G.online)) ? 1 : G.diff.goldMul);
-  h.gold += goldRate * dt; h.goldEarned += goldRate * dt;
+  // 任務六十：被動金錢（7.5/s）改於 updateHeroCommon 上方每滿 1.0 秒整數入帳（死亡亦持續跳錢）
   // 任務二十一被動經驗：3.5/s（每分 210），僅存活（死亡分支上方已 return）
   gainXp(h, 3.5 * dt);
   /* 任務二十八薩姆斯狀態機（二十九調校）：Q 蓄能累積（可移動、蓄力
