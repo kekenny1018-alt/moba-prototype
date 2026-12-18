@@ -28,7 +28,7 @@
     String(mode === "phone" ? Math.max(0.85, Math.min(1, vh / 390)) : 1));
 })();
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=60" />
+<link rel="stylesheet" href="assets/css/style.css?v=61" />
 </head>
 <body>
 <div id="stage">
@@ -57,7 +57,7 @@
 <!-- 任務五十七：記分板下方雙方復活倒數列 -->
 <div id="respawnBar" class="hidden" aria-live="polite" aria-label="雙方復活倒數"></div>
 <!-- 任務四十四：頂欄旁極小淡字版本標記（不佔點擊），真機截圖確認非舊快取 -->
-<span id="versionTag" aria-hidden="true">v60</span>
+<span id="versionTag" aria-hidden="true">v61</span>
 <!-- 任務五十五：線上 1v1 連線狀態 / Ping 指示 -->
 <div id="netHudBadge" class="hidden" aria-live="polite"></div>
 <!-- 任務二十五：三鍵上方狀態圖示列（pointer-events none） -->
@@ -133,81 +133,208 @@
   </button>
 </div>
 
-<!-- 開始畫面 -->
+<!-- 開始畫面（任務六十一：仿《傳說對決》三頁流程：主畫面 / 連線房間 / 英雄選擇） -->
 <div class="overlay show" id="menuOverlay">
-  <div class="panel">
-    <h1><span class="blue">蒼藍</span> vs <span class="red">緋紅</span></h1>
-    <p class="tagline">單線推塔：拆掉敵方兩座塔再摧毀主堡獲勝。點角色看被動與技能，可在「對手角色」指定 AI（或隨機），AI 也會搶<b>藍 buff</b>。手機橫持遊玩；直向視窗會自動旋轉舞台、橫向視窗直接橫向，兩者版面一致。</p>
-    <div class="menuHeadRow">
-      <div class="vsSummary" id="vsSummary">我方：🏹 遊俠 VS 對手：🎲 隨機</div>
-      <div class="heroTabs" role="tablist" aria-label="選擇我方或對手角色">
-        <button class="heroTab sel" id="tabMine" data-tab="mine" type="button">我方角色</button>
-        <button class="heroTab" id="tabFoe" data-tab="foe" type="button">對手角色</button>
-      </div>
-    </div>
-    <div class="heroPickWrap">
-      <div class="heroGrid" id="heroGrid" aria-label="角色列表"></div>
-      <div class="heroDetail" id="heroDetail" aria-label="角色詳情"></div>
-    </div>
-    <div class="menuPickRow">
-      <div>
-        <h3>模式</h3>
-        <div class="diffRow" id="modeRow">
-          <button class="diffBtn sel" data-mode="normal">⚔️ 一般對戰</button>
-          <button class="diffBtn" data-mode="training">🎯 訓練場</button>
+  <div class="panel menu-aov-stage">
+
+    <!-- Page 1：主畫面（左 1/3 資訊與訓練/說明入口 ＋ 右 2/3 打電腦/連線對戰大圖卡） -->
+    <section id="viewHome" class="menu-view" aria-label="主畫面">
+      <div class="home-grid">
+        <div class="home-left">
+          <div class="home-brand">
+            <div class="home-badge">1v1 戰術推塔 · v61</div>
+            <h1><span class="blue">蒼藍</span> <span class="vs-gold">VS</span> <span class="red">緋紅</span></h1>
+            <p class="home-sub">斜向單線對決：拆掉敵方兩座防禦塔並摧毀主堡獲勝。支援 10 位英雄、紅藍 Buff 野區、傳說風格商店與線上 30Hz 幀同步對戰。</p>
+          </div>
+          <div class="home-actions">
+            <button type="button" class="home-side-btn home-train-btn" id="btnHomeTrain">
+              <span class="hsb-ico">🎯</span>
+              <span class="hsb-txt"><strong>訓練場</strong><small>自由調等、冷卻、金錢與木樁</small></span>
+            </button>
+            <button type="button" class="home-side-btn" id="btnHomeHelp">
+              <span class="hsb-ico">📖</span>
+              <span class="hsb-txt"><strong>操作與英雄說明</strong><small>觸控／鍵盤操作、英雄技能與裝備</small></span>
+            </button>
+            <div class="home-toggles">
+              <button type="button" class="home-mini-btn" id="btnHomeSound">🔊 音效：<span id="homeSoundLabel">開</span></button>
+              <button type="button" class="home-mini-btn joyModeBtn">🕹️ 搖桿：<span class="joy-mode-label">跟手</span></button>
+            </div>
+          </div>
+        </div>
+        <div class="home-right">
+          <button type="button" class="mode-card mode-card-bot" id="btnModeBot">
+            <div class="mc-glow"></div>
+            <div class="mc-top-tag">SINGLE PLAYER · AI</div>
+            <div class="mc-icon">🤖</div>
+            <div class="mc-title">打電腦</div>
+            <div class="mc-desc">自選我方與對手英雄（支援鏡像與隨機），提供入門／標準／困難／地獄 4 檔難度挑戰。</div>
+            <div class="mc-cta">進入選角 →</div>
+          </button>
+          <button type="button" class="mode-card mode-card-online" id="btnModeOnline">
+            <div class="mc-glow"></div>
+            <div class="mc-top-tag">ONLINE 1V1 · LOCKSTEP</div>
+            <div class="mc-icon">🌐</div>
+            <div class="mc-title">連線對戰</div>
+            <div class="mc-desc">建立或加入 PeerJS 線上房間，進行 60 秒公平盲選與低延遲 30Hz 幀同步對決。</div>
+            <div class="mc-cta">進入房間 →</div>
+          </button>
         </div>
       </div>
-      <div>
-        <h3>難度（訓練場 AI 也適用）</h3>
-        <div class="diffRow" id="diffRow">
-          <button class="diffBtn" data-diff="easy">入門</button>
-          <button class="diffBtn sel" data-diff="normal">標準</button>
-          <button class="diffBtn" data-diff="hard">困難</button>
-          <button class="diffBtn" data-diff="expert">地獄</button>
+    </section>
+
+    <!-- Page 2：專屬連線房間頁（建立房間 / 加入房間） -->
+    <section id="viewOnlineRoom" class="menu-view hidden" aria-label="連線房間">
+      <div class="room-top">
+        <button type="button" class="aov-back-btn" id="btnRoomBack">← 返回主畫面</button>
+        <div class="room-title">🌐 線上 1v1 連線房間</div>
+        <span class="netStatusPill" id="netRoomStatus">尚未建立連線</span>
+      </div>
+      <div class="room-body">
+        <div class="room-cards">
+          <div class="room-card room-card-host">
+            <div class="rc-badge rc-blue">房主 · 藍隊</div>
+            <h3>建立房間</h3>
+            <p class="rc-desc">產生一組 5 碼房號分享給對手；對方加入後立即進入 60 秒盲選。</p>
+            <div id="roomHostIdle">
+              <button type="button" class="netBtn netBtnBlue rc-main-btn" id="btnNetCreate">🔵 建立房間（藍隊）</button>
+            </div>
+            <div id="roomHostActive" class="hidden">
+              <div class="rc-code-box">
+                <span class="rc-code-lbl">房間代碼</span>
+                <strong id="netRoomCode">-----</strong>
+                <button type="button" class="netBtn netBtnGhost" id="btnNetCopy">📋 複製房號</button>
+              </div>
+              <div class="rc-state-line" id="roomHostStateText">⏳ 等待紅隊加入…</div>
+              <div class="rc-btn-row">
+                <button type="button" class="netBtn netBtnStart" id="btnNetEnterPick" disabled>⚔️ 進入選角</button>
+                <button type="button" class="netBtn netBtnGhost" id="btnNetLeaveHost">✕ 關閉房間</button>
+              </div>
+            </div>
+          </div>
+          <div class="room-card room-card-join">
+            <div class="rc-badge rc-red">挑戰者 · 紅隊</div>
+            <h3>加入房間</h3>
+            <p class="rc-desc">輸入房主提供的 4–6 碼房號加入對戰，連線成功後自動同步進入選角。</p>
+            <div class="rc-join-form">
+              <input id="netCodeInput" class="netCodeInput rc-code-input" type="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="輸入房號" aria-label="輸入房號" />
+              <button type="button" class="netBtn netBtnRed rc-main-btn" id="btnNetJoin">🔴 加入房間</button>
+            </div>
+            <div class="rc-state-line hidden" id="roomJoinStateText">⏳ 連線至房主中…</div>
+            <div class="rc-btn-row hidden" id="roomJoinActive">
+              <button type="button" class="netBtn netBtnGhost" id="btnNetLeaveClient">✕ 取消連線</button>
+            </div>
+          </div>
+        </div>
+        <div class="netMsg hidden" id="netMsg" role="status"></div>
+      </div>
+    </section>
+
+    <!-- Page 3：全新三欄式英雄選擇畫面 -->
+    <section id="viewHeroSelect" class="menu-view hidden" aria-label="英雄選擇">
+      <div class="hs-top">
+        <div class="hs-title-wrap">
+          <span class="hs-mode-pill" id="hsModePill">打電腦</span>
+          <h2 id="hsTitle">選擇出戰英雄</h2>
+        </div>
+        <div class="hs-timer hidden" id="hsTimer" aria-live="polite">⏱️ 60s</div>
+        <button type="button" class="aov-back-btn" id="btnHsBack">← 返回</button>
+      </div>
+      <div class="hs-body">
+        <!-- 左欄：可捲動雙排英雄頭像清單 -->
+        <div class="hs-left">
+          <div class="hs-left-head" id="hsLeftHead">英雄清單</div>
+          <div class="hs-hero-grid" id="hsHeroGrid" aria-label="雙排英雄清單"></div>
+        </div>
+        <!-- 中欄：未選提示 / 放大模型 Canvas 預覽 ＋ 直排技能圖示 -->
+        <div class="hs-center">
+          <div class="hs-empty" id="hsEmptyPrompt">
+            <div class="hs-empty-ico">⚔️</div>
+            <div class="hs-empty-txt">請選擇您的出戰英雄</div>
+            <div class="hs-empty-sub">點擊左側任一英雄頭像，即可預覽模型、屬性與技能</div>
+          </div>
+          <div class="hs-empty hidden" id="hsRandomPrompt">
+            <div class="hs-empty-ico">🎲</div>
+            <div class="hs-empty-txt">隨機對手</div>
+            <div class="hs-empty-sub">開局時電腦將從我方以外的英雄隨機挑選一位出戰（或點擊左側指定角色）</div>
+          </div>
+          <div class="hs-preview-wrap hidden" id="hsPreviewWrap">
+            <div class="hs-preview-main">
+              <div class="hs-canvas-box">
+                <canvas id="hsPreviewCanvas" width="320" height="280"></canvas>
+              </div>
+              <div class="hs-hero-meta">
+                <div class="hs-hero-name-row">
+                  <span id="hsHeroName">遊俠</span>
+                  <span class="hs-role-badge" id="hsHeroRole">持續射手</span>
+                </div>
+                <div class="hs-hero-stats" id="hsHeroStats"></div>
+              </div>
+            </div>
+            <div class="hs-skill-col" id="hsSkillCol" aria-label="英雄技能列表"></div>
+          </div>
+          <div class="hs-skill-tip hidden" id="hsSkillTip"></div>
+        </div>
+        <!-- 右欄：藍 VS 紅對位槽位 ＋ 電腦難度 ＋ 確認按鈕 -->
+        <div class="hs-right">
+          <div class="hs-matchup">
+            <div class="hs-slot hs-slot-blue" id="hsSlotBlue">
+              <div class="hs-slot-team">🔵 藍隊</div>
+              <div class="hs-slot-info">
+                <div class="hs-slot-ico" id="hsBlueIco">?</div>
+                <div>
+                  <div class="hs-slot-name" id="hsBlueName">尚未選擇</div>
+                  <div class="hs-slot-sub" id="hsBlueSub">我方出戰</div>
+                </div>
+              </div>
+            </div>
+            <div class="hs-vs-sep">VS</div>
+            <div class="hs-slot hs-slot-red" id="hsSlotRed">
+              <div class="hs-slot-team">🔴 紅隊</div>
+              <div class="hs-slot-info">
+                <div class="hs-slot-ico" id="hsRedIco">?</div>
+                <div>
+                  <div class="hs-slot-name" id="hsRedName">待選擇</div>
+                  <div class="hs-slot-sub" id="hsRedSub">對手出戰</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="hs-diff-box hidden" id="hsDiffBox">
+            <div class="hs-diff-lbl">電腦難度</div>
+            <div class="diffRow hs-diff-row" id="hsDiffRow">
+              <button type="button" class="diffBtn" data-diff="easy">入門</button>
+              <button type="button" class="diffBtn sel" data-diff="normal">標準</button>
+              <button type="button" class="diffBtn" data-diff="hard">困難</button>
+              <button type="button" class="diffBtn" data-diff="expert">地獄</button>
+            </div>
+          </div>
+          <div class="hs-online-hint hidden" id="hsOnlineHint">🔒 盲選階段：鎖定前對手無法看見你的選擇；雙方確認或 60 秒結束即開戰。</div>
+          <button type="button" class="bigBtn hs-primary-btn" id="btnHsPrimary" disabled>請先選擇英雄</button>
         </div>
       </div>
-      <div class="menuStartCol">
-        <button class="bigBtn" id="btnStart">開始戰鬥</button>
-      </div>
+    </section>
+
+  </div>
+</div>
+
+<!-- 任務六十一：操作與英雄說明彈窗（收納自原主畫面，保持主畫面清爽） -->
+<div class="overlay" id="homeHelpOverlay">
+  <div class="panel modalPanel">
+    <div class="panel-head">
+      <h2>📖 操作方式與遊戲說明</h2>
+      <button type="button" class="modal-close-btn" data-close="homeHelp" aria-label="關閉">✕</button>
     </div>
-    <!-- 任務五十五：線上 1v1（PeerJS 房主制大廳） -->
-    <div class="netLobbyBox" id="netLobby">
-      <div class="netLobbyRow" id="netIdleControls">
-        <span class="netLobbyTitle">🌐 線上 1v1</span>
-        <button type="button" class="netBtn netBtnBlue" id="btnNetCreate">建立房間（藍隊）</button>
-        <div class="netJoinGroup">
-          <input id="netCodeInput" class="netCodeInput" type="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="輸入房號" aria-label="輸入房號" />
-          <button type="button" class="netBtn netBtnRed" id="btnNetJoin">加入房間（紅隊）</button>
-        </div>
-      </div>
-      <div class="netLobbyRow hidden" id="netRoomBar">
-        <span class="netLobbyTitle">🌐 線上房間</span>
-        <span class="netRoomPill">房號 <strong id="netRoomCode">-----</strong></span>
-        <button type="button" class="netBtn netBtnGhost" id="btnNetCopy">📋 複製房號</button>
-        <span class="netStatusPill" id="netRoomStatus">⏳ 等待紅隊加入…</span>
-        <span class="netLobbyVs" id="netLobbyVs"></span>
-        <button type="button" class="netBtn netBtnStart" id="btnNetStart" disabled>⚔️ 開始對戰</button>
-        <button type="button" class="netBtn netBtnGhost" id="btnNetLeave">✕ 離開</button>
-      </div>
-      <div class="netMsg hidden" id="netMsg" role="status"></div>
+    <div class="panel-body">
+      <h3>操作方式</h3>
+      <ul>
+        <li>手機 / iPad：橫持遊玩（App 鎖直向或加入主畫面後隨裝置旋轉皆可，舞台永遠維持同一橫向版面）；左半邊空白處按住會出現<b>跟手搖桿</b>移動（⚙️ 設定面板可切回固定搖桿）；<b>按住普攻</b>持續攻擊（按住期間顯示攻擊距離圈），放開停止。</li>
+        <li>技能瞄準：<b>按住技能鍵</b>出現指示器，<b>拖曳</b>調整方向/落點、<b>放開施放</b>；瞄準時左手搖桿可同時移動。<b>快速輕點</b>朝面向或最近敵人施放，<b>拖回按鈕中心放開</b>可取消。</li>
+        <li>電腦：<b class="k">W</b><b class="k">A</b><b class="k">S</b><b class="k">D</b> 移動，按住 <b class="k">Q</b>、<b class="k">F</b>（W 技能）、<b class="k">E</b>、<b class="k">R</b> 以滑鼠瞄準、放開施放；按住<b class="k">空白鍵</b>或滑鼠左鍵普攻。<b class="k">B</b> 商店、<b class="k">P</b> 設定、<b class="k">H</b> 回城、<b class="k">G</b> 恢復、<b class="k">V</b> 瞬移。</li>
+        <li><b>等級 1–18＋技能點</b>：開局有 1 點技能點，點技能左上外側金色菱形 + 學第一招；小技能最高 5 級、大招 Lv6 / 11 / 16 解鎖（電腦可用 <b>Alt+Q/W/E/R</b> 點技）。</li>
+        <li><b>防禦塔與野區</b>：依序拆外塔 → 內塔 → 主堡（無兵線拆塔減傷至 10%）；塔連擊同一目標會越打越痛。野區有 180° 對稱藍 Buff（回魔＋冷卻縮減）、紅 Buff（普攻緩速＋灼燒）與小野怪。</li>
+        <li><b>裝備池</b>：物理 14、魔攻 9、防禦 7、鞋 5 共 35 件大裝＋散件，最多 6 格、支持賣裝（70% 退還），同名唯一被動僅生效一次。</li>
+      </ul>
     </div>
-    <h3>操作方式</h3>
-    <ul>
-      <li>手機 / iPad：橫持遊玩（App 鎖直向或加入主畫面後隨裝置旋轉皆可，舞台永遠維持同一橫向版面）；左半邊空白處按住會出現<b>跟手搖桿</b>移動（⚙️ 設定面板可切回固定搖桿）；<b>按住普攻</b>持續攻擊（按住期間顯示攻擊距離圈，空按也看得到射程）、放開停止且距離圈消失。</li>
-      <li>技能瞄準：<b>按住技能鍵</b>畫面會出現指示器，<b>拖曳</b>調整方向/落點、<b>放開施放</b>；瞄準時左手搖桿可同時移動。<b>快速輕點</b>則朝面向或最近敵人直接施放。拖出去後再<b>拖回按鈕中心附近放開</b>可取消施放。</li>
-      <li>電腦：<b class="k">W</b><b class="k">A</b><b class="k">S</b><b class="k">D</b> 移動，<b>按住</b> <b class="k">Q</b>、<b class="k">F</b>（W 技能）、<b class="k">E</b>、<b class="k">R</b>（或 <b class="k">1</b>–<b class="k">4</b>）以滑鼠瞄準、放開施放；按住<b class="k">空白鍵</b>或滑鼠左鍵普攻。<b class="k">B</b> 商店、<b class="k">P</b> 設定（暫停）。</li>
-      <li>手機版 HUD 為傳說對決風配置：<b>小地圖在左上</b>、商店與金幣緊貼其下方、快速推薦在商店正下方（只跳出<b>買得起</b>的推薦，最多 2 件，附 4 字功能標籤；金錢不夠就不顯示，點下去直接購買）；<b>右上頂欄</b>一排是比分膠囊與 ⚙️ 設定（音效、搖桿模式、訓練設定、重開都在設定面板裡），比分點下去跳出戰況資訊（暫停）看雙方等級與出裝，右上角 ✕ 關閉。平板/桌面維持小地圖右上、設定與商店左上。裝備欄最多 6 件。</li>
-      <li><b>等級 1–18＋技能點</b>：開局有 1 點技能點，點技能左上外側的金色菱形 + 學第一招（未學的技能鎖定不能放）；每升 1 級再得 1 點，小技能最高 5 級、大招需 <b>Lv6 / 11 / 16</b> 才能點到 1 / 2 / 3 級。技能鈕下方金色圓點是目前等級，電腦也可用 <b>Alt+Q/W/E/R</b> 點技。</li>
-      <li><b>防禦塔越打越痛</b>：塔連續打同一目標，每發傷害逐發增加，頭上會顯示「被塔鎖定」警告，換目標或離開後重置，看到警告就退。</li>
-      <li>泉水與主堡已分開：回自家<b>泉水</b>圈內可<b>快速回復</b>血量與魔力（剛被敵方英雄打過時回復減半）；闖入敵方泉水會被雷射真實傷害快速擊殺，主堡本身也會攻擊。位移技能距離已縮短，不會飛出地圖。</li>
-      <li>底部中央三鍵：🌀<b>回城</b>吟唱 3 秒傳送回泉水（移動、普攻、施放技能、瞬移或受任何敵方傷害都會中斷）；💚<b>恢復</b> 5 秒回復 10% 最大生命（冷卻 45 秒，受敵方英雄/塔/主堡/泉水傷害中斷，小兵打你不中斷）；✨<b>瞬移</b>按住拖曳顯示落點指示器、放開朝該方向瞬移一小段距離（拖回按鈕中心放開取消；輕點朝搖桿/鍵盤移動方向、靜止朝面向；冷卻 75 秒）。三鍵正上方會顯示藍 buff、恢復、霸體、加速等增益與暈眩、緩速、睡眠、中毒等減益圖示與剩餘秒數。在泉水內也能按回城（吟唱完成傳送回泉水中心）。電腦快捷鍵 <b class="k">H</b> 回城、<b class="k">G</b> 恢復、<b class="k">V</b> 瞬移（B 商店、F 是 W 技能、D 是右移，故不用 B/F/D）。AI 也會殘血安全時回城、用恢復與瞬移逃命。</li>
-      <li>👑 <b>碧姬公主</b>（輔助）：被動皇室庇護：技能控制敵人或治療/護盾友方時，給自身與附近最低血友方護盾並回魔；Q 白蘿蔔穿透小兵（效果減半）、命中英雄全額；W 衝刺撞擊沿施放方向擊退暈眩；E 給自身與周圍友方護盾，敵人打有盾單位會中毒；R 吟唱後讓周圍敵人睡眠（受傷驚醒）並生成 3 顆大桃子，友方走近拾取回血。</li>
-      <li>🔫 <b>薩姆斯</b>（法師）：被動能量過載：技能命中敵方英雄賦予強化普攻（4 秒），命中附加魔法傷害並縮短 Q 冷卻（打建築不減）；Q 按住蓄能（可移動、蓄力移速 80%、蓄滿 75% 待機）<b>直到放開才射出</b>能量球，蓄越久越大越痛、穿透小兵 60% 傷害、命中英雄消失，輕點自動朝最近敵方英雄；W 翻滾並在原地留定時炸彈（圖示在半徑 95 警戒圈正中央，0.50 秒後爆炸緩速）；E 導彈側弧出膛、二段加速並強追蹤鎖定敵人爆炸；R 原地發射 2.6 秒長 440、寬 80 零式雷射，發射期間<b>按住 R 拖曳</b>可轉向（暈眩/擊退/睡眠可中斷，普通傷害不中斷）。英雄可穿越小兵與敵方英雄，不再互相推擠。</li>
-      <li>🦊 <b>火狐</b>（射手）：被動光速連攜：施放任一技能後 3 秒內，下次普攻命中敵方單位使 Q/W/E 冷卻各減少 0.5 秒並移速 +12%（1.5 秒，內建冷卻 2 秒）；Q 下次普攻在 0.22 秒內三連雷射（可暴擊/附傷/吸血，打建築 0.65 倍）；W 幻影突進 185 並傷害路徑敵人（受建築阻擋）；E 反射罩護盾 2.5 秒，期間移速 +25%、攻速 +30%；R 朝指定方向 460×120 矩形切成五段（0–100/92–192/184–284/276–376/368–460），3 秒內由近到遠推進轟炸三輪共 15 段（每輪段時 0/0.16/0.32/0.48/0.64 秒、輪間隔 1 秒），每段 10 + 0.082 攻擊力並緩速 30% 1.2 秒，15 段全吃約 150 + 1.23 攻擊力，無戰機本體、下一段有預警高亮與落彈軌跡，期間可自由移動與普攻。</li>
-      <li>🥷 <b>希克</b>（刺客）：被動影針印記：Q 飛針命中敵方英雄疊 1 層印記（上限 4 層、持續 4.5 秒，單次 Q 對同英雄最多疊 2 層）；普攻/W/R 命中帶印記者引爆全部層數造成額外魔法傷害（每層 16 + 0.16 攻擊力；滿 4 層額外多 1 倍層數、即 5 倍單層，不再附百分比真傷），引爆後移速 +25%（1.5 秒）。Q 冷卻 2.6 秒、射程 340，間隔 0.06 秒連射 3 針（可移動接技），穿透敵我小兵與野怪不消失（敵方小兵/野怪受 50% 傷害且不疊印記，友方小兵不受傷），命中第一個敵方英雄造成 100% 傷害、疊 1 層印記並消失；W 瞬身突進 255 傷害路徑敵人並引爆基礎層數（不吃滿層加成，受建築阻擋）；E 原地煙霧半徑 160 持續 3.2 秒，煙內未現形時隱匿（敵方英雄與塔不可普攻/指向鎖定，範圍技與投射流彈仍可命中；普攻或放技現形 0.75 秒後再隱匿），煙內移速 +14%、減傷 12%；R 朝指定方向突刺最遠 290（優先敵方英雄）0.32 秒內 3 斬，最後一斬以 1.35 倍引爆印記。</li>
-      <li>🛒 <b>裝備池</b>：物理 14、魔攻 9、防禦 7、鞋 5 共 35 件大裝（鋼鐵長槍疊層破甲、聖劍暴傷、王者斬殺、死神保命、皇冠總法強、混沌魔穿、炎魔光環、涅槃原地復活整局限 2 次、五雙功能鞋等）與合成散件；穿透先算百分比再扣固定、韌性上限 40%，同名唯一被動不疊加。</li>
-      <li>🔵 <b>藍 buff 野怪</b>在地圖中央河道左上方、離兵線較遠的小島：擊殺得金錢、經驗與 75 秒藍 buff（回魔加快＋冷卻縮減，身上有藍色光環）；被擊殺時 buff 會<b>轉移給擊殺你的英雄</b>。野怪約 70 秒重生，小地圖有標示，AI 安全時也會來搶。</li>
-    </ul>
   </div>
 </div>
 
@@ -371,14 +498,14 @@
 </div>
 
 </div><!-- /#stage -->
-<script src="assets/js/config.js?v=60"></script>
-<script src="assets/js/data.js?v=60"></script>
-<script src="assets/js/state.js?v=60"></script>
-<script src="assets/js/combat.js?v=60"></script>
-<script src="assets/js/ai.js?v=60"></script>
-<script src="assets/js/render.js?v=60"></script>
+<script src="assets/js/config.js?v=61"></script>
+<script src="assets/js/data.js?v=61"></script>
+<script src="assets/js/state.js?v=61"></script>
+<script src="assets/js/combat.js?v=61"></script>
+<script src="assets/js/ai.js?v=61"></script>
+<script src="assets/js/render.js?v=61"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="assets/js/net.js?v=60"></script>
-<script src="assets/js/ui.js?v=60"></script>
+<script src="assets/js/net.js?v=61"></script>
+<script src="assets/js/ui.js?v=61"></script>
 </body>
 </html>

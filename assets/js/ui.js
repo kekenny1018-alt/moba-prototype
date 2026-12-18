@@ -1205,7 +1205,7 @@ function enableRotatedScroll(el) {
 }
 
 function initRotatedScrollPanels() {
-  var selectors = [".panel:not(.modalPanel)", ".panel-body", ".heroGrid", ".heroDetail", ".aov-shop-cats", ".aov-shop-center", ".aov-detail-body"];   // 選角雙欄＋彈窗＋商店三欄各自捲動
+  var selectors = [".panel:not(.modalPanel)", ".panel-body", ".hs-hero-grid", ".hs-right", ".home-left", ".room-body", ".aov-shop-cats", ".aov-shop-center", ".aov-detail-body"];   // 選角雙排＋彈窗＋商店三欄各自捲動
   for (var i = 0; i < selectors.length; i++) {
     var nodes = document.querySelectorAll(selectors[i]);
     for (var j = 0; j < nodes.length; j++) enableRotatedScroll(nodes[j]);
@@ -1377,97 +1377,335 @@ var selectedHero = "ranged";
 var selectedAiHeroId = "random";   // 任務十一自選對手："random"（預設，玩家以外隨機）或 archetype id（允許鏡像）
 var selectedMode = "normal";   // normal | training
 var menuTab = "mine";          // mine（我方角色）| foe（對手角色）
+var menuView = "home";         // home | room | select
+var hsState = {
+  mode: "bot",                 // bot | training | online
+  step: 1,                     // 1=選己方 | 2=選對手(僅打電腦/訓練場)
+  blueHero: null,
+  redHero: "random",
+  previewId: null,
+  activeSkill: "p",
+  locked: false
+};
+var pickCountdownTimer = 0;
+
 function shortHeroName(arch) { return arch.blueName.slice(2); }   // 蒼藍森喜鋼 -> 森喜鋼
-function updateVsSummary() {
-  if (typeof NET !== "undefined" && NET.isOnline()) {
-    var bArch = ARCHETYPES[NET.hostHero] || ARCHETYPES.ranged;
-    var rArch = ARCHETYPES[NET.clientHero] || ARCHETYPES.ranged;
-    var bRole = NET.isHost() ? "藍隊(我)" : "藍隊";
-    var rRole = NET.isClient() ? "紅隊(我)" : "紅隊";
-    $("vsSummary").textContent = bRole + "：" + bArch.icon + " " + shortHeroName(bArch) +
-      " VS " + rRole + "：" + rArch.icon + " " + shortHeroName(rArch);
-    return;
-  }
-  var mine = ARCHETYPES[selectedHero];
-  var foeTxt = selectedAiHeroId === "random" ? "🎲 隨機"
-    : ARCHETYPES[selectedAiHeroId].icon + " " + shortHeroName(ARCHETYPES[selectedAiHeroId]);
-  $("vsSummary").textContent = "我方：" + mine.icon + " " + shortHeroName(mine) + " VS 對手：" + foeTxt;
+function makeHeroAvatarHtml(id) {
+  if (id === "random") return "🎲";
+  var arch = ARCHETYPES[id];
+  if (!arch) return "?";
+  return '<img src="assets/img/heroes/' + id + '.png" alt="" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline\'" /><span style="display:none">' + arch.icon + "</span>";
 }
-/* 任務十一角色詳情：基礎數值摘要 + 被動（圖示/名稱/說明）+ Q/W/E/R（圖示/名稱/冷卻/魔耗/說明）。
-   id="random" 時顯示隨機對手說明。renderSkillList 保留為相容別名（既有呼叫點不變）。 */
-function renderHeroDetail(id) {
-  var box = $("heroDetail");
-  if (!box) return;
-  if (id === "random" || !ARCHETYPES[id]) {
-    box.innerHTML = '<div class="dTitle">🎲 隨機對手</div>' +
-      '<div class="dStats">預設選項</div>' +
-      '<div class="passiveCard">開局時 AI 從<b>玩家以外的角色</b>隨機挑選一隻。' +
-      '切換到指定角色（含與你相同的鏡像對戰）後，摘要列會即時更新。</div>';
+function stopPickCountdown() {
+  if (pickCountdownTimer) { clearInterval(pickCountdownTimer); pickCountdownTimer = 0; }
+}
+function showMenuView(viewName) {
+  menuView = viewName || "home";
+  if ($("viewHome")) $("viewHome").classList.toggle("hidden", menuView !== "home");
+  if ($("viewOnlineRoom")) $("viewOnlineRoom").classList.toggle("hidden", menuView !== "room");
+  if ($("viewHeroSelect")) $("viewHeroSelect").classList.toggle("hidden", menuView !== "select");
+  if (menuView === "room") renderOnlineRoom();
+  else if (menuView === "select") renderHeroSelect();
+}
+function renderHeroDetail(id) { renderHeroSelect(); }
+function renderSkillList(archId) { renderHeroSelect(); }
+function renderHeroGrid() { renderHeroSelect(); }
+
+function openHeroSelect(mode) {
+  hsState.mode = mode || "bot";
+  hsState.step = 1;
+  hsState.blueHero = null;
+  hsState.redHero = hsState.mode === "online" ? null : "random";
+  hsState.previewId = null;
+  hsState.activeSkill = "p";
+  hsState.locked = false;
+  selectedMode = hsState.mode === "training" ? "training" : "normal";
+  showMenuView("select");
+}
+
+function renderHsHeroGrid() {
+  var grid = $("hsHeroGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  var curPick = (hsState.mode !== "online" && hsState.step === 2) ? hsState.redHero : hsState.previewId;
+  var locked = !!(hsState.mode === "online" && (hsState.locked || (typeof NET !== "undefined" && NET.localLocked)));
+  if (hsState.mode !== "online" && hsState.step === 2) {
+    var rndBtn = document.createElement("button");
+    rndBtn.type = "button";
+    rndBtn.className = "hs-hero-item" + (curPick === "random" ? " sel" : "");
+    rndBtn.innerHTML = '<div class="hs-av">🎲</div><span class="hs-nm">隨機</span><span class="hs-rl">系統指派</span>';
+    rndBtn.addEventListener("click", function () { selectHeroOption("random"); });
+    grid.appendChild(rndBtn);
+  }
+  Object.keys(ARCHETYPES).forEach(function (id) {
+    var arch = ARCHETYPES[id];
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "hs-hero-item" + (curPick === id ? " sel" : "");
+    btn.disabled = locked;
+    btn.innerHTML = '<div class="hs-av">' + makeHeroAvatarHtml(id) + '</div>' +
+      '<span class="hs-nm">' + shortHeroName(arch) + '</span>' +
+      '<span class="hs-rl">' + arch.role + "</span>";
+    btn.addEventListener("click", function () { selectHeroOption(id); });
+    grid.appendChild(btn);
+  });
+}
+
+function renderHsSkillTip() {
+  var tip = $("hsSkillTip");
+  if (!tip) return;
+  var id = hsState.previewId;
+  if (!id || id === "random" || !ARCHETYPES[id]) {
+    tip.classList.add("hidden");
     return;
   }
   var arch = ARCHETYPES[id];
-  var stats = "生命 " + arch.hp + " · 魔力 " + arch.mp +
-    " · 攻擊 " + arch.ad + (arch.ap > 0 ? " · 法強 " + arch.ap : "") +
-    " · 射程 " + arch.range + " · 移速 " + arch.speed +
-    " · 物防 " + Math.round(arch.armor * 100) + "% · 魔防 " + Math.round((arch.mr || 0) * 100) + "%";
-  var pas = arch.passive || { name: "", icon: "", desc: "" };
-  box.innerHTML =
-    '<div class="dTitle">' + arch.icon + " " + arch.blueName +
-      '<span class="dRole">' + arch.role + "</span></div>" +
-    '<div class="dStats">' + stats + "</div>" +
-    '<div class="passiveCard"><b>' + pas.icon + " 被動 · " + pas.name + "</b><br>" + pas.desc + "</div>" +
-    '<div class="skillList">' + ["q", "w", "e", "r"].map(function (k) {
-      var d = arch.skills[k];
-      return '<div class="skillCard"><b>' + d.icon + " " + k.toUpperCase() + " " + d.name +
-        "</b>（魔 " + d.mana + " · 冷卻 " + d.cd + " 秒）<br>" + d.desc + "</div>";
-    }).join("") + "</div>";
-}
-function renderSkillList(archId) { renderHeroDetail(archId); }
-/* 任務十一緊湊角色格：JS 讀 Object.keys(ARCHETYPES) 動態渲染（icon+名字+職業），
-   對手分頁最前加 🎲 隨機；容器自動換行可捲動，未來新增角色自動排布。 */
-function makeHeroCell(id) {
-  var btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "heroCell";
-  btn.setAttribute("data-hero", id);
-  var sel = menuTab === "mine" ? selectedHero === id : selectedAiHeroId === id;
-  if (sel) btn.classList.add("sel");
-  if (id === "random") {
-    btn.innerHTML = '<span class="hic">🎲</span><span class="hnm">隨機</span>' +
-      '<span class="hrole">預設 · 隨機</span>';
+  var skKey = hsState.activeSkill || "p";
+  tip.classList.remove("hidden");
+  if (skKey === "p") {
+    var pas = arch.passive || { name: "", icon: "✨", desc: "" };
+    tip.innerHTML = "<b>" + pas.icon + " 被動 · " + pas.name + "</b>：" + pas.desc;
   } else {
-    var arch = ARCHETYPES[id];
-    btn.innerHTML = '<span class="hic">' + arch.icon + '</span><span class="hnm">' +
-      shortHeroName(arch) + '</span><span class="hrole">' + arch.role + "</span>";
+    var d = arch.skills[skKey];
+    tip.innerHTML = "<b>" + d.icon + " " + skKey.toUpperCase() + " · " + d.name +
+      "</b>（魔 " + d.mana + " · 冷卻 " + d.cd + "s）：" + d.desc;
   }
-  btn.addEventListener("click", function () { pickHeroCell(id); });
-  return btn;
 }
-function renderHeroGrid() {
-  var grid = $("heroGrid");
-  if (!grid) return;
-  grid.innerHTML = "";
-  var onlineNow = typeof NET !== "undefined" && NET.isOnline();
-  if (onlineNow && menuTab !== "mine") menuTab = "mine";
-  if ($("tabFoe")) $("tabFoe").style.display = onlineNow ? "none" : "";
-  if (menuTab === "foe") grid.appendChild(makeHeroCell("random"));
-  Object.keys(ARCHETYPES).forEach(function (id) { grid.appendChild(makeHeroCell(id)); });
-  updateVsSummary();
+
+function renderHsCenter() {
+  var id = hsState.previewId;
+  var isEmpty = !id;
+  var isRnd = id === "random";
+  if ($("hsEmptyPrompt")) $("hsEmptyPrompt").classList.toggle("hidden", !isEmpty);
+  if ($("hsRandomPrompt")) $("hsRandomPrompt").classList.toggle("hidden", !isRnd);
+  if ($("hsPreviewWrap")) $("hsPreviewWrap").classList.toggle("hidden", isEmpty || isRnd);
+  if (isEmpty || isRnd || !ARCHETYPES[id]) {
+    if ($("hsSkillTip")) $("hsSkillTip").classList.add("hidden");
+    return;
+  }
+  var arch = ARCHETYPES[id];
+  if ($("hsHeroName")) $("hsHeroName").textContent = shortHeroName(arch);
+  if ($("hsHeroRole")) $("hsHeroRole").textContent = arch.role;
+  if ($("hsHeroStats")) {
+    $("hsHeroStats").textContent = "生命 " + arch.hp + " · 魔力 " + arch.mp +
+      " · 攻擊 " + arch.ad + (arch.ap > 0 ? " · 法強 " + arch.ap : "") +
+      " · 射程 " + arch.range + " · 移速 " + arch.speed;
+  }
+  var skCol = $("hsSkillCol");
+  if (skCol) {
+    skCol.innerHTML = "";
+    var entries = [{ key: "p", icon: (arch.passive && arch.passive.icon) || "✨", label: "被動" }];
+    ["q", "w", "e", "r"].forEach(function (k) {
+      entries.push({ key: k, icon: arch.skills[k].icon, label: k.toUpperCase() });
+    });
+    entries.forEach(function (en) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "hs-sk-btn" + (hsState.activeSkill === en.key ? " sel" : "");
+      b.innerHTML = en.icon + '<span class="hs-sk-k">' + en.label + "</span>";
+      b.addEventListener("click", function () {
+        hsState.activeSkill = en.key;
+        renderHsCenter();
+      });
+      b.addEventListener("mouseenter", function () {
+        if (hsState.activeSkill !== en.key) {
+          hsState.activeSkill = en.key;
+          renderHsCenter();
+        }
+      });
+      skCol.appendChild(b);
+    });
+  }
+  renderHsSkillTip();
+  var previewTeam = (hsState.mode === "online" && typeof NET !== "undefined" && NET.isClient())
+    ? "red" : (hsState.step === 2 ? "red" : "blue");
+  if (typeof drawHeroPreviewCanvas === "function" && $("hsPreviewCanvas")) {
+    drawHeroPreviewCanvas($("hsPreviewCanvas"), id, previewTeam, performance.now());
+  }
 }
-function pickHeroCell(id) {
-  if (menuTab === "mine") {
-    selectedHero = id;
-    updateSkillButtons(selectedHero);
-    if (typeof NET !== "undefined" && NET.isOnline()) NET.sendHeroPick(id);
+
+function renderHsRight() {
+  var isOnline = hsState.mode === "online";
+  var myTeam = (isOnline && typeof NET !== "undefined" && NET.isClient()) ? "red" : "blue";
+  var blueId = isOnline ? (myTeam === "blue" ? hsState.previewId : null) : hsState.blueHero;
+  var redId = isOnline ? (myTeam === "red" ? hsState.previewId : null) : (hsState.step === 2 ? hsState.redHero : null);
+
+  function fillSlot(teamKey, heroId, locked, subText, hiddenEnemy) {
+    var icoEl = $(teamKey === "blue" ? "hsBlueIco" : "hsRedIco");
+    var nmEl = $(teamKey === "blue" ? "hsBlueName" : "hsRedName");
+    var subEl = $(teamKey === "blue" ? "hsBlueSub" : "hsRedSub");
+    var boxEl = $(teamKey === "blue" ? "hsSlotBlue" : "hsSlotRed");
+    if (!icoEl || !nmEl || !subEl || !boxEl) return;
+    boxEl.classList.toggle("locked", !!locked);
+    if (hiddenEnemy) {
+      icoEl.innerHTML = locked ? "🔒" : "?";
+      nmEl.textContent = locked ? "對手已鎖定" : "對手挑選中…";
+      subEl.textContent = locked ? "盲選已確認" : "隱藏對手英雄";
+      return;
+    }
+    if (!heroId) {
+      icoEl.innerHTML = "?";
+      nmEl.textContent = "尚未選擇";
+      subEl.textContent = subText;
+    } else if (heroId === "random") {
+      icoEl.innerHTML = "🎲";
+      nmEl.textContent = "隨機英雄";
+      subEl.textContent = subText;
+    } else if (ARCHETYPES[heroId]) {
+      icoEl.innerHTML = makeHeroAvatarHtml(heroId);
+      nmEl.textContent = shortHeroName(ARCHETYPES[heroId]);
+      subEl.textContent = locked ? "✅ " + subText : subText;
+    }
+  }
+
+  if (isOnline) {
+    var netLocLock = !!(typeof NET !== "undefined" && NET.localLocked);
+    var netRemLock = !!(typeof NET !== "undefined" && NET.remoteLocked);
+    fillSlot("blue", blueId, myTeam === "blue" ? netLocLock : netRemLock,
+      myTeam === "blue" ? "我方（藍隊）" : "對手（藍隊）", myTeam !== "blue");
+    fillSlot("red", redId, myTeam === "red" ? netLocLock : netRemLock,
+      myTeam === "red" ? "我方（紅隊）" : "對手（紅隊）", myTeam !== "red");
   } else {
+    fillSlot("blue", blueId, hsState.step === 2, "我方出戰", false);
+    fillSlot("red", redId, false, hsState.step === 2 ? "電腦出戰" : "待挑選對手", false);
+  }
+
+  if ($("hsDiffBox")) $("hsDiffBox").classList.toggle("hidden", isOnline || hsState.step !== 2);
+  if ($("hsOnlineHint")) $("hsOnlineHint").classList.toggle("hidden", !isOnline);
+  document.querySelectorAll("#hsDiffRow .diffBtn").forEach(function (b) {
+    b.classList.toggle("sel", b.getAttribute("data-diff") === selectedDiff);
+  });
+
+  var btn = $("btnHsPrimary");
+  if (!btn) return;
+  if (isOnline) {
+    var lockedNow = !!(typeof NET !== "undefined" && NET.localLocked);
+    if (lockedNow) {
+      btn.disabled = true;
+      btn.textContent = (typeof NET !== "undefined" && NET.remoteLocked) ? "⚔️ 即將進入戰場…" : "✔ 已鎖定（等待對手）";
+    } else if (!hsState.previewId) {
+      btn.disabled = true;
+      btn.textContent = "請先選擇英雄";
+    } else {
+      btn.disabled = false;
+      btn.textContent = "✔ 確認鎖定";
+    }
+  } else if (hsState.step === 1) {
+    if (!hsState.blueHero) {
+      btn.disabled = true;
+      btn.textContent = "請先選擇英雄";
+    } else {
+      btn.disabled = false;
+      btn.textContent = "挑選對手 →";
+    }
+  } else {
+    btn.disabled = false;
+    btn.textContent = hsState.mode === "training" ? "🎯 進入訓練場" : "⚔️ 開始遊戲";
+  }
+}
+
+function renderHeroSelect() {
+  if ($("hsModePill")) {
+    $("hsModePill").textContent = hsState.mode === "online" ? "線上 1v1 盲選"
+      : (hsState.mode === "training" ? "訓練場" : "打電腦");
+  }
+  if ($("hsTitle")) {
+    $("hsTitle").textContent = hsState.mode === "online" ? "60 秒盲選英雄"
+      : (hsState.step === 1 ? "第一步：選擇我方英雄" : "第二步：選擇電腦對手與難度");
+  }
+  if ($("hsLeftHead")) {
+    $("hsLeftHead").textContent = (hsState.mode !== "online" && hsState.step === 2) ? "電腦英雄清單" : "我方英雄清單";
+  }
+  if ($("hsTimer")) $("hsTimer").classList.toggle("hidden", hsState.mode !== "online");
+  if ($("btnHsBack")) {
+    $("btnHsBack").textContent = hsState.mode === "online" ? "✕ 離開房間"
+      : (hsState.step === 2 ? "← 重選我方" : "← 返回主畫面");
+  }
+  renderHsHeroGrid();
+  renderHsCenter();
+  renderHsRight();
+}
+
+function selectHeroOption(id) {
+  if (hsState.mode === "online" && (hsState.locked || (typeof NET !== "undefined" && NET.localLocked))) return;
+  hsState.previewId = id;
+  hsState.activeSkill = "p";
+  if (hsState.mode === "online") {
+    selectedHero = id;
+    if (typeof NET !== "undefined" && NET.setLocalPick) NET.setLocalPick(id);
+    updateSkillButtons(id);
+  } else if (hsState.step === 1) {
+    hsState.blueHero = id;
+    selectedHero = id;
+    updateSkillButtons(id);
+  } else {
+    hsState.redHero = id;
     selectedAiHeroId = id;
   }
-  if (G && G.mode === "menu") {
-    setupWorld(selectedDiff, selectedHero, selectedAiHeroId);
-    G.mode = "menu"; lastRecSig = ""; updateHUD();
-  }
-  renderHeroGrid();
-  renderHeroDetail(id);
+  renderHeroSelect();
+}
+
+document.querySelectorAll("#hsDiffRow .diffBtn").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    selectedDiff = btn.getAttribute("data-diff") || "normal";
+    renderHsRight();
+  });
+});
+if ($("btnModeBot")) {
+  $("btnModeBot").addEventListener("click", function () { openHeroSelect("bot"); });
+}
+if ($("btnHomeTrain")) {
+  $("btnHomeTrain").addEventListener("click", function () { openHeroSelect("training"); });
+}
+if ($("btnModeOnline")) {
+  $("btnModeOnline").addEventListener("click", function () { showMenuView("room"); });
+}
+if ($("btnHomeHelp")) {
+  $("btnHomeHelp").addEventListener("click", function () {
+    if ($("homeHelpOverlay")) $("homeHelpOverlay").classList.add("show");
+  });
+}
+if ($("homeHelpOverlay")) {
+  $("homeHelpOverlay").addEventListener("click", function (e) {
+    if (e.target === $("homeHelpOverlay")) $("homeHelpOverlay").classList.remove("show");
+  });
+}
+if ($("btnHsPrimary")) {
+  $("btnHsPrimary").addEventListener("click", function () {
+    if (hsState.mode === "online") {
+      if (!hsState.previewId || (typeof NET !== "undefined" && NET.localLocked)) return;
+      hsState.locked = true;
+      if (typeof NET !== "undefined") NET.lockBlindPick(hsState.previewId);
+      renderHeroSelect();
+    } else if (hsState.step === 1) {
+      if (!hsState.blueHero) return;
+      hsState.step = 2;
+      hsState.previewId = hsState.redHero || "random";
+      hsState.activeSkill = "p";
+      renderHeroSelect();
+    } else {
+      startGame(selectedDiff, hsState.blueHero || selectedHero, hsState.redHero || "random",
+        hsState.mode === "training" ? "training" : "normal");
+    }
+  });
+}
+if ($("btnHsBack")) {
+  $("btnHsBack").addEventListener("click", function () {
+    if (hsState.mode === "online") {
+      stopPickCountdown();
+      if (typeof NET !== "undefined") NET.leaveRoom("", true);
+      showMenuView("room");
+      return;
+    }
+    if (hsState.step === 2) {
+      hsState.step = 1;
+      hsState.previewId = hsState.blueHero;
+      hsState.activeSkill = "p";
+      renderHeroSelect();
+      return;
+    }
+    showMenuView("home");
+  });
 }
 function updateSkillButtons(archId) {
   var arch = ARCHETYPES[archId];
@@ -1486,34 +1724,9 @@ function updateSkillButtons(archId) {
   });
   $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "🔮", tank: "🛡️", assassin: "🥷", kong: "🦍", peach: "👑", samus: "🔫", fox: "🦊", sheik: "🥷" }[archId] || "⚔️";
 }
-document.querySelectorAll(".heroTab").forEach(function (btn) {
-  btn.addEventListener("click", function () {
-    menuTab = btn.getAttribute("data-tab");
-    document.querySelectorAll(".heroTab").forEach(function (b) {
-      b.classList.toggle("sel", b === btn);
-    });
-    renderHeroGrid();
-    renderHeroDetail(menuTab === "foe" ? selectedAiHeroId : selectedHero);
-  });
-});
-document.querySelectorAll("#diffRow .diffBtn").forEach(function (btn) {
-  btn.addEventListener("click", function () {
-    document.querySelectorAll("#diffRow .diffBtn").forEach(function (b) { b.classList.remove("sel"); });
-    btn.classList.add("sel");
-    selectedDiff = btn.getAttribute("data-diff");
-  });
-});
-document.querySelectorAll("#modeRow .diffBtn").forEach(function (btn) {
-  btn.addEventListener("click", function () {
-    document.querySelectorAll("#modeRow .diffBtn").forEach(function (b) { b.classList.remove("sel"); });
-    btn.classList.add("sel");
-    selectedMode = btn.getAttribute("data-mode");
-    $("btnStart").textContent = selectedMode === "training" ? "🎯 進入訓練場" : "開始戰鬥";
-  });
-});
 function hideOverlays() {
-  ["menuOverlay", "pauseOverlay", "shopOverlay", "endOverlay", "trainOverlay", "matchInfoOverlay"].forEach(function (id) {
-    $(id).classList.remove("show");
+  ["menuOverlay", "homeHelpOverlay", "pauseOverlay", "shopOverlay", "endOverlay", "trainOverlay", "matchInfoOverlay"].forEach(function (id) {
+    if ($(id)) $(id).classList.remove("show");
   });
 }
 function startGame(diffKey, heroId, aiHeroId, modeKey) {
@@ -1601,6 +1814,7 @@ function restartGame() {
     G && G.training ? "training" : "normal");
 }
 function toMenu(skipNetLeave) {
+  stopPickCountdown();
   if (skipNetLeave !== true && typeof NET !== "undefined" && NET.isOnline()) {
     NET.leaveRoom("", true);
   }
@@ -1615,12 +1829,10 @@ function toMenu(skipNetLeave) {
   hideOverlays();
   lastRecSig = "";
   updateSkillButtons(selectedHero);
-  renderHeroGrid();
-  renderHeroDetail(menuTab === "foe" ? selectedAiHeroId : selectedHero);
+  showMenuView("home");
   $("menuOverlay").classList.add("show");
   scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = ""; netBadgeSig = ""; respawnBarSig = "";
   resetCdVisualCache();
-  if (typeof renderNetLobby === "function") renderNetLobby();
   updateHUD();
 }
 function openPause(kind) {
@@ -1677,7 +1889,6 @@ function endGame(winner) {
     $("endOverlay").classList.add("show");
   }, 1200);
 }
-$("btnStart").addEventListener("click", function () { startGame(selectedDiff, selectedHero); });
 $("settingsBtn").addEventListener("click", function () {
   if (G.mode === "playing") openPause("pause");
   else if (G.mode === "paused") closePause();
@@ -1692,6 +1903,10 @@ function syncSoundLabel() {
   if (el) el.textContent = soundOn ? "開" : "關";
   var btn = $("btnSoundToggle");
   if (btn) btn.firstChild.textContent = (soundOn ? "🔊" : "🔇") + " 音效：";
+  var hEl = $("homeSoundLabel");
+  if (hEl) hEl.textContent = soundOn ? "開" : "關";
+  var hBtn = $("btnHomeSound");
+  if (hBtn) hBtn.firstChild.textContent = (soundOn ? "🔊" : "🔇") + " 音效：";
 }
 function toggleSound() {
   soundOn = !soundOn;
@@ -1699,6 +1914,7 @@ function toggleSound() {
   if (soundOn) beep(784, 0.12, "triangle", 0.06);
 }
 $("btnSoundToggle").addEventListener("click", toggleSound);
+if ($("btnHomeSound")) $("btnHomeSound").addEventListener("click", toggleSound);
 $("btnHelpToggle").addEventListener("click", function () {
   var help = $("pauseHelp");
   var open = help.style.display === "none";
@@ -2258,6 +2474,7 @@ document.querySelectorAll("[data-close]").forEach(function (btn) {
     else if (t === "pause") closePause();
     else if (t === "train") closeTrain();
     else if (t === "info") closeMatchInfo();
+    else if (t === "homeHelp" && $("homeHelpOverlay")) $("homeHelpOverlay").classList.remove("show");
   });
 });
 
@@ -2634,101 +2851,151 @@ function loop(ts) {
   else if (G.mode === "ended" || G.mode === "menu") updateFx(dt);
   updateCamera(dt);
   render(ts);
+  if (G.mode === "menu" && menuView === "select" && hsState.previewId && hsState.previewId !== "random" &&
+      typeof drawHeroPreviewCanvas === "function" && $("hsPreviewCanvas")) {
+    var pvTeam = (hsState.mode === "online" && typeof NET !== "undefined" && NET.isClient())
+      ? "red" : (hsState.step === 2 ? "red" : "blue");
+    drawHeroPreviewCanvas($("hsPreviewCanvas"), hsState.previewId, pvTeam, ts);
+  }
   if (frameCount % 3 === 0) drawMinimap();
   if (frameCount % 4 === 0) updateHUD();
 }
-function renderNetLobby() {
-  if (typeof NET === "undefined" || !$("netLobby")) return;
-  var online = NET.isOnline();
-  $("netIdleControls").classList.toggle("hidden", online);
-  $("netRoomBar").classList.toggle("hidden", !online);
-  var pickRow = document.querySelector(".menuPickRow");
-  if (pickRow) pickRow.classList.toggle("net-locked", online);
-  if (online) {
-    $("netRoomCode").textContent = NET.roomCode || "-----";
-    $("btnNetCopy").classList.toggle("hidden", !NET.isHost());
-    var stTxt = "";
-    if (NET.status === "creating") stTxt = "⏳ 建立房間中…";
-    else if (NET.status === "waiting") stTxt = "⏳ 等待紅隊加入…";
-    else if (NET.status === "joining") stTxt = "⏳ 連線至房主中…";
-    else if (NET.status === "connected" || NET.status === "ingame") {
-      stTxt = "🟢 已連線" + (NET.latency >= 0 ? "（" + NET.latency + "ms）" : "");
+function startPickCountdown() {
+  stopPickCountdown();
+  function tickTimer() {
+    if (typeof NET === "undefined" || NET.status !== "picking") {
+      stopPickCountdown();
+      return;
     }
-    $("netRoomStatus").textContent = stTxt;
-    var bArch = ARCHETYPES[NET.hostHero] || ARCHETYPES.ranged;
-    var rArch = ARCHETYPES[NET.clientHero] || ARCHETYPES.ranged;
-    $("netLobbyVs").textContent = "藍：" + bArch.icon + shortHeroName(bArch) +
-      " / 紅：" + (NET.connected ? rArch.icon + shortHeroName(rArch) : "待加入");
-    var startBtn = $("btnNetStart");
-    startBtn.classList.toggle("hidden", !NET.isHost());
-    startBtn.disabled = !(NET.isHost() && NET.connected);
+    var rem = Math.max(0, Math.ceil((NET.pickDeadline - Date.now()) / 1000));
+    var el = $("hsTimer");
+    if (el) {
+      el.textContent = "⏱️ " + rem + "s";
+      el.classList.toggle("urgent", rem <= 10);
+    }
+    if (rem <= 0) {
+      stopPickCountdown();
+      if (NET.isHost()) NET.triggerPickTimeout();
+    }
   }
-  var msgEl = $("netMsg");
-  if (NET.errorMsg) {
-    msgEl.textContent = NET.errorMsg;
-    msgEl.classList.remove("hidden");
-  } else {
-    msgEl.textContent = "";
-    msgEl.classList.add("hidden");
-  }
-  if (G && G.mode === "menu") renderHeroGrid();
+  tickTimer();
+  pickCountdownTimer = setInterval(tickTimer, 200);
 }
-(function initNetLobby() {
-  if (typeof NET === "undefined" || !$("netLobby")) return;
-  NET.onStateChange = renderNetLobby;
+function renderOnlineRoom() {
+  if (typeof NET === "undefined" || !$("viewOnlineRoom")) return;
+  var isHost = NET.isHost();
+  var isClient = NET.isClient();
+  if ($("roomHostIdle")) $("roomHostIdle").classList.toggle("hidden", isHost);
+  if ($("roomHostActive")) $("roomHostActive").classList.toggle("hidden", !isHost);
+  if ($("roomJoinStateText")) $("roomJoinStateText").classList.toggle("hidden", !isClient);
+  if ($("roomJoinActive")) $("roomJoinActive").classList.toggle("hidden", !isClient);
+  if ($("btnNetJoin")) $("btnNetJoin").disabled = isHost || isClient;
+  if ($("netCodeInput")) $("netCodeInput").disabled = isHost || isClient;
+
+  var stTxt = "尚未建立連線";
+  if (NET.status === "creating") stTxt = "⏳ 建立房間中…";
+  else if (NET.status === "waiting") stTxt = "⏳ 等待紅隊加入…";
+  else if (NET.status === "joining") stTxt = "⏳ 連線至房主中…";
+  else if (NET.status === "connected" || NET.status === "picking" || NET.status === "ingame") {
+    stTxt = "🟢 已連線" + (NET.latency >= 0 ? "（" + NET.latency + "ms）" : "");
+  }
+  if ($("netRoomStatus")) $("netRoomStatus").textContent = stTxt;
+  if (isHost) {
+    if ($("netRoomCode")) $("netRoomCode").textContent = NET.roomCode || "-----";
+    if ($("roomHostStateText")) $("roomHostStateText").textContent = stTxt;
+    if ($("btnNetEnterPick")) $("btnNetEnterPick").disabled = !NET.connected;
+  }
+  if (isClient && $("roomJoinStateText")) $("roomJoinStateText").textContent = stTxt;
+
+  var msgEl = $("netMsg");
+  if (msgEl) {
+    if (NET.errorMsg) {
+      msgEl.textContent = NET.errorMsg;
+      msgEl.classList.remove("hidden");
+    } else {
+      msgEl.textContent = "";
+      msgEl.classList.add("hidden");
+    }
+  }
+}
+(function initOnlineRoomAndPick() {
+  if (typeof NET === "undefined" || !$("viewOnlineRoom")) return;
+  NET.onStateChange = function () {
+    if (menuView === "room") renderOnlineRoom();
+    else if (menuView === "select" && hsState.mode === "online") renderHsRight();
+  };
+  NET.onEnterPick = function () {
+    openHeroSelect("online");
+    startPickCountdown();
+  };
+  NET.onPickUpdate = function () {
+    if (menuView === "select" && hsState.mode === "online") renderHsRight();
+  };
   NET.onStartMatch = function (team, hostHero, clientHero, seed) {
+    stopPickCountdown();
     startOnlineGame(team, hostHero, clientHero, seed);
   };
   NET.onDesync = function (tick) {
     toast("⚠️ 偵測到同步偏差（tick " + tick + "）");
   };
   NET.onDisconnect = function (msg) {
+    stopPickCountdown();
     if (G && G.online) {
       toMenu(true);
       toast(msg || "連線已中斷");
+    } else if (G && G.mode === "menu") {
+      showMenuView("room");
+      toast(msg || "連線已中斷");
     }
-    renderNetLobby();
+    renderOnlineRoom();
   };
-  $("btnNetCreate").addEventListener("click", function () {
-    NET.createRoom(selectedHero);
-  });
-  $("btnNetJoin").addEventListener("click", function () {
-    NET.joinRoom($("netCodeInput").value, selectedHero);
-  });
-  $("netCodeInput").addEventListener("keydown", function (e) {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      NET.joinRoom($("netCodeInput").value, selectedHero);
-    }
-  });
-  $("btnNetCopy").addEventListener("click", function () {
-    var code = NET.roomCode;
-    if (!code) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(code).then(function () {
-        toast("已複製房號：" + code);
-      }).catch(function () {
-        toast("房號：" + code);
-      });
-    } else {
-      toast("房號：" + code);
-    }
-  });
-  $("btnNetStart").addEventListener("click", function () {
-    NET.startOnlineMatch();
-  });
-  $("btnNetLeave").addEventListener("click", function () {
-    NET.leaveRoom("", true);
-    renderNetLobby();
-  });
-  renderNetLobby();
+  if ($("btnRoomBack")) {
+    $("btnRoomBack").addEventListener("click", function () {
+      if (NET.isOnline()) NET.leaveRoom("", true);
+      showMenuView("home");
+    });
+  }
+  if ($("btnNetCreate")) {
+    $("btnNetCreate").addEventListener("click", function () { NET.createRoom(selectedHero); });
+  }
+  if ($("btnNetJoin")) {
+    $("btnNetJoin").addEventListener("click", function () { NET.joinRoom($("netCodeInput").value, selectedHero); });
+  }
+  if ($("netCodeInput")) {
+    $("netCodeInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        NET.joinRoom($("netCodeInput").value, selectedHero);
+      }
+    });
+  }
+  if ($("btnNetCopy")) {
+    $("btnNetCopy").addEventListener("click", function () {
+      var code = NET.roomCode;
+      if (!code) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(function () { toast("已複製房號：" + code); })
+          .catch(function () { toast("房號：" + code); });
+      } else toast("房號：" + code);
+    });
+  }
+  if ($("btnNetEnterPick")) {
+    $("btnNetEnterPick").addEventListener("click", function () { NET.enterBlindPick(60); });
+  }
+  if ($("btnNetLeaveHost")) {
+    $("btnNetLeaveHost").addEventListener("click", function () { NET.leaveRoom("", true); renderOnlineRoom(); });
+  }
+  if ($("btnNetLeaveClient")) {
+    $("btnNetLeaveClient").addEventListener("click", function () { NET.leaveRoom("", true); renderOnlineRoom(); });
+  }
+  renderOnlineRoom();
 })();
 initKillBanner();
 setupWorld("normal", "ranged", selectedAiHeroId);
 G.mode = "menu";
-renderHeroGrid();
-renderHeroDetail(selectedHero);
+showMenuView("home");
 updateSkillButtons(selectedHero);
+syncSoundLabel();
 updateHUD();
 requestAnimationFrame(loop);
 
@@ -2839,14 +3106,19 @@ window.MOBA_DEBUG = {
   initGameRng: initGameRng, nextRand: nextRand,
   computeLockstepChecksum: computeLockstepChecksum,
   stepHeroByTurn: stepHeroByTurn, updateLockstepTick: updateLockstepTick,
+  showMenuView: showMenuView, openHeroSelect: openHeroSelect,
+  drawHeroPreviewCanvas: typeof drawHeroPreviewCanvas === "function" ? drawHeroPreviewCanvas : null,
   get selectedAiHeroId() { return selectedAiHeroId; },
   selectHero: function (id) {
     selectedHero = id;
-    renderHeroGrid();
-    renderHeroDetail(id); updateSkillButtons(id);
+    hsState.blueHero = id;
+    hsState.previewId = id;
+    updateSkillButtons(id);
+    renderHeroSelect();
   },
   selectAiHero: function (id) {
     selectedAiHeroId = id;
-    renderHeroGrid();
+    hsState.redHero = id;
+    renderHeroSelect();
   }
 };

@@ -6,7 +6,7 @@
 
 var NET = window.NET = {
   mode: "offline",          // "offline" | "host" | "client"
-  status: "idle",           // "idle" | "creating" | "waiting" | "joining" | "connected" | "ingame" | "error"
+  status: "idle",           // "idle" | "creating" | "waiting" | "joining" | "connected" | "picking" | "ingame" | "error"
   roomCode: "",
   peerIdPrefix: "moba-proto-",
   connected: false,
@@ -14,6 +14,14 @@ var NET = window.NET = {
   localTeam: "blue",        // "blue" (offline/host) | "red" (client)
   hostHero: "ranged",
   clientHero: "ranged",
+  localLocked: false,
+  remoteLocked: false,
+  pickDeadline: 0,
+  pickDuration: 60,
+  _localPickHero: null,
+  _launchInProgress: false,
+  _launchSeed: 0,
+  _revealTimer: 0,
   errorMsg: "",
   peer: null,
   conn: null,
@@ -33,6 +41,8 @@ var NET = window.NET = {
   _connectTimer: 0,
   _hostRetryCount: 0,
   onStateChange: null,
+  onEnterPick: null,
+  onPickUpdate: null,
   onStartMatch: null,
   onDisconnect: null,
   onDesync: null
@@ -105,6 +115,7 @@ var NET = window.NET = {
   function clearTimers() {
     if (NET._pingTimer) { clearInterval(NET._pingTimer); NET._pingTimer = 0; }
     if (NET._connectTimer) { clearTimeout(NET._connectTimer); NET._connectTimer = 0; }
+    if (NET._revealTimer) { clearTimeout(NET._revealTimer); NET._revealTimer = 0; }
   }
 
   function cleanupPeer() {
@@ -147,6 +158,12 @@ var NET = window.NET = {
     NET.roomCode = "";
     NET.latency = -1;
     NET.localTeam = "blue";
+    NET.localLocked = false;
+    NET.remoteLocked = false;
+    NET.pickDeadline = 0;
+    NET._localPickHero = null;
+    NET._launchInProgress = false;
+    NET._launchSeed = 0;
     NET.errorMsg = errMsg || "";
     NET.seed = 0;
     NET.turnBuf = {};
@@ -186,13 +203,61 @@ var NET = window.NET = {
   }
 
   function handleMatchDisconnect(reasonMsg) {
-    var wasInGame = NET.status === "ingame";
+    var wasActive = NET.status === "ingame" || NET.status === "picking";
     cleanupPeer();
     resetState(reasonMsg || "連線已中斷");
     notify();
-    if (wasInGame && typeof NET.onDisconnect === "function") {
-      NET.onDisconnect(reasonMsg || "對方已斷線，已返回主選單");
+    if (wasActive && typeof NET.onDisconnect === "function") {
+      NET.onDisconnect(reasonMsg || "對方已斷線，已返回主畫面");
     }
+  }
+
+  function pickDeterministicHero(seed, salt) {
+    var pool = (typeof ARCHETYPES !== "undefined") ? Object.keys(ARCHETYPES) : ["ranged"];
+    if (!pool.length) return "ranged";
+    var idx = Math.abs(((seed >>> 0) + (salt || 0)) >>> 0) % pool.length;
+    return pool[idx];
+  }
+
+  function finalizeBlindMatch(clientHeroPicked) {
+    if (NET.mode !== "host" || !NET.connected || NET.status !== "picking") return;
+    if (NET._revealTimer) { clearTimeout(NET._revealTimer); NET._revealTimer = 0; }
+    var seed = NET._launchSeed || (((Math.random() * 0xFFFFFFFF) >>> 0) || 0x9E3779B9);
+    var validArch = function (id) { return !!(id && typeof ARCHETYPES !== "undefined" && ARCHETYPES[id]); };
+    var blueH = validArch(NET._localPickHero) ? NET._localPickHero : pickDeterministicHero(seed, 0);
+    var redH = validArch(clientHeroPicked) ? clientHeroPicked : pickDeterministicHero((seed >>> 8) + 3, 7);
+    NET.hostHero = blueH;
+    NET.clientHero = redH;
+    NET._launchInProgress = false;
+    var hz = (typeof LOCKSTEP_HZ !== "undefined" ? LOCKSTEP_HZ : 30);
+    var delay = (typeof LOCKSTEP_INPUT_DELAY !== "undefined" ? LOCKSTEP_INPUT_DELAY : 3);
+    NET.status = "ingame";
+    NET.resetLockstep(seed, hz, delay);
+    NET.send({
+      t: "start",
+      hostHero: NET.hostHero,
+      clientHero: NET.clientHero,
+      seed: NET.seed,
+      hz: NET.lockstepHz,
+      delay: NET.inputDelay
+    });
+    notify();
+    if (typeof NET.onStartMatch === "function") {
+      NET.onStartMatch("blue", NET.hostHero, NET.clientHero, NET.seed);
+    }
+  }
+
+  function beginBlindReveal() {
+    if (NET.mode !== "host" || !NET.connected || NET.status !== "picking" || NET._launchInProgress) return;
+    NET._launchInProgress = true;
+    NET._launchSeed = ((Math.random() * 0xFFFFFFFF) >>> 0) || 0x9E3779B9;
+    NET.send({ t: "revealReq" });
+    if (NET._revealTimer) clearTimeout(NET._revealTimer);
+    NET._revealTimer = setTimeout(function () {
+      if (NET.mode === "host" && NET.status === "picking" && NET._launchInProgress) {
+        finalizeBlindMatch(null);
+      }
+    }, 2500);
   }
 
   NET.queueEvent = function (ev) {
@@ -302,19 +367,33 @@ var NET = window.NET = {
     if (!msg || typeof msg !== "object") return;
     var t = msg.t;
     if (t === "hello" && NET.mode === "host") {
-      if (msg.hero && typeof ARCHETYPES !== "undefined" && ARCHETYPES[msg.hero]) {
-        NET.clientHero = msg.hero;
-      }
-      NET.send({ t: "lobby", hostHero: NET.hostHero, clientHero: NET.clientHero });
-      notify();
+      NET.send({ t: "lobby" });
+      NET.enterBlindPick(60);
     } else if (t === "lobby" && NET.mode === "client") {
-      if (msg.hostHero) NET.hostHero = msg.hostHero;
-      if (msg.clientHero) NET.clientHero = msg.clientHero;
       notify();
-    } else if (t === "pick") {
-      if (msg.team === "blue" && msg.hero) NET.hostHero = msg.hero;
-      else if (msg.team === "red" && msg.hero) NET.clientHero = msg.hero;
+    } else if (t === "enterPick" && NET.mode === "client") {
+      var dur = Math.max(10, Math.floor(Number(msg.dur) || 60));
+      NET.status = "picking";
+      NET.localLocked = false;
+      NET.remoteLocked = false;
+      NET._localPickHero = null;
+      NET._launchInProgress = false;
+      NET.pickDuration = dur;
+      NET.pickDeadline = Date.now() + dur * 1000;
       notify();
+      if (typeof NET.onEnterPick === "function") NET.onEnterPick(dur);
+    } else if (t === "lock" && NET.isOnline() && NET.status === "picking") {
+      // 協定層盲選：鎖定封包只通知已鎖定，絕不夾帶 heroId
+      NET.remoteLocked = true;
+      if (typeof NET.onPickUpdate === "function") NET.onPickUpdate();
+      notify();
+      if (NET.mode === "host" && NET.localLocked && NET.remoteLocked) {
+        beginBlindReveal();
+      }
+    } else if (t === "revealReq" && NET.mode === "client" && NET.status === "picking") {
+      NET.send({ t: "reveal", hero: NET._localPickHero || null });
+    } else if (t === "reveal" && NET.mode === "host" && NET.status === "picking") {
+      finalizeBlindMatch(msg.hero || null);
     } else if (t === "start" && NET.mode === "client") {
       NET.hostHero = msg.hostHero || NET.hostHero;
       NET.clientHero = msg.clientHero || NET.clientHero;
@@ -387,14 +466,14 @@ var NET = window.NET = {
       NET.status = "connected";
       NET.errorMsg = "";
       startPingLoop();
-      NET.send({ t: "lobby", hostHero: NET.hostHero, clientHero: NET.clientHero });
+      NET.send({ t: "lobby" });
       notify();
     });
     conn.on("data", handleData);
     conn.on("close", function () {
       if (NET.mode !== "host") return;
-      if (NET.status === "ingame") {
-        handleMatchDisconnect("紅隊已斷線，已返回主選單");
+      if (NET.status === "ingame" || NET.status === "picking") {
+        handleMatchDisconnect("紅隊已斷線，已返回主畫面");
       } else {
         clearTimers();
         NET.conn = null;
@@ -407,7 +486,7 @@ var NET = window.NET = {
     });
     conn.on("error", function () {
       if (NET.mode !== "host") return;
-      if (NET.status === "ingame") handleMatchDisconnect("連線發生錯誤，已返回主選單");
+      if (NET.status === "ingame" || NET.status === "picking") handleMatchDisconnect("連線發生錯誤，已返回主畫面");
     });
   }
 
@@ -469,12 +548,12 @@ var NET = window.NET = {
           startHostPeer();
           return;
         }
-        var wasInGame = NET.status === "ingame";
+        var wasActive = NET.status === "ingame" || NET.status === "picking";
         cleanupPeer();
         var msg = mapPeerError(err);
         resetState(msg);
         notify();
-        if (wasInGame && typeof NET.onDisconnect === "function") NET.onDisconnect(msg);
+        if (wasActive && typeof NET.onDisconnect === "function") NET.onDisconnect(msg);
       });
       peer.on("disconnected", function () {
         if (NET.peer !== peer) return;
@@ -535,7 +614,7 @@ var NET = window.NET = {
         NET.connected = true;
         NET.status = "connected";
         NET.errorMsg = "";
-        NET.send({ t: "hello", hero: NET.clientHero });
+        NET.send({ t: "hello" });
         notify();
       });
       conn.on("data", handleData);
@@ -550,12 +629,12 @@ var NET = window.NET = {
     });
     peer.on("error", function (err) {
       if (NET.peer !== peer) return;
-      var wasInGame = NET.status === "ingame";
+      var wasActive = NET.status === "ingame" || NET.status === "picking";
       cleanupPeer();
       var msg = mapPeerError(err);
       resetState(msg);
       notify();
-      if (wasInGame && typeof NET.onDisconnect === "function") NET.onDisconnect(msg);
+      if (wasActive && typeof NET.onDisconnect === "function") NET.onDisconnect(msg);
     });
     return true;
   };
@@ -571,38 +650,52 @@ var NET = window.NET = {
     }
   };
 
-  NET.sendHeroPick = function (heroId) {
-    if (!heroId) return;
-    if (NET.mode === "host") {
-      NET.hostHero = heroId;
-      NET.send({ t: "pick", team: "blue", hero: heroId });
-      notify();
-    } else if (NET.mode === "client") {
-      NET.clientHero = heroId;
-      NET.send({ t: "pick", team: "red", hero: heroId });
-      notify();
+  NET.setLocalPick = function (heroId) {
+    if (heroId && typeof ARCHETYPES !== "undefined" && ARCHETYPES[heroId]) {
+      NET._localPickHero = heroId;
     }
   };
 
-  NET.startOnlineMatch = function () {
+  NET.enterBlindPick = function (durSec) {
     if (NET.mode !== "host" || !NET.connected) return false;
-    var seed = ((Math.random() * 0xFFFFFFFF) >>> 0) || 0x9E3779B9;
-    var hz = (typeof LOCKSTEP_HZ !== "undefined" ? LOCKSTEP_HZ : 30);
-    var delay = (typeof LOCKSTEP_INPUT_DELAY !== "undefined" ? LOCKSTEP_INPUT_DELAY : 3);
-    NET.status = "ingame";
-    NET.resetLockstep(seed, hz, delay);
-    NET.send({
-      t: "start",
-      hostHero: NET.hostHero,
-      clientHero: NET.clientHero,
-      seed: NET.seed,
-      hz: NET.lockstepHz,
-      delay: NET.inputDelay
-    });
+    var dur = Math.max(10, Math.floor(Number(durSec) || 60));
+    NET.status = "picking";
+    NET.localLocked = false;
+    NET.remoteLocked = false;
+    NET._localPickHero = null;
+    NET._launchInProgress = false;
+    NET.pickDuration = dur;
+    NET.pickDeadline = Date.now() + dur * 1000;
+    NET.send({ t: "enterPick", dur: dur });
     notify();
-    if (typeof NET.onStartMatch === "function") {
-      NET.onStartMatch("blue", NET.hostHero, NET.clientHero, NET.seed);
+    if (typeof NET.onEnterPick === "function") NET.onEnterPick(dur);
+    return true;
+  };
+
+  NET.lockBlindPick = function (heroId) {
+    if (!NET.isOnline() || !NET.connected || NET.status !== "picking") return false;
+    if (NET.localLocked) return false;
+    if (heroId && typeof ARCHETYPES !== "undefined" && ARCHETYPES[heroId]) {
+      NET._localPickHero = heroId;
+    }
+    NET.localLocked = true;
+    // 盲選鎖定封包只通知已鎖定，絕不夾帶 heroId
+    NET.send({ t: "lock" });
+    if (typeof NET.onPickUpdate === "function") NET.onPickUpdate();
+    notify();
+    if (NET.mode === "host" && NET.localLocked && NET.remoteLocked) {
+      beginBlindReveal();
     }
     return true;
+  };
+
+  NET.triggerPickTimeout = function () {
+    if (NET.mode !== "host" || !NET.connected || NET.status !== "picking") return false;
+    beginBlindReveal();
+    return true;
+  };
+
+  NET.startOnlineMatch = function () {
+    return NET.enterBlindPick(60);
   };
 })();

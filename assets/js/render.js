@@ -1067,162 +1067,7 @@ function drawHeroToken(h, sp, now) {
   }
 }
 
-function drawHero(h, now) {
-  if (!h.alive) return;
-  var col = TEAM[h.team];
-  var bob = h.moving ? Math.abs(Math.sin(h.walkPhase)) * 3.5 : Math.sin(now / 480 + h.x) * 1.2;
-  // 任務十：發射器飛行高度（拋物線抬升，影子同步縮小變淡）
-  var flyLift = 0;
-  if (isKongFlying(h)) {
-    var fp = clamp(h.kongLaunch.t / h.kongLaunch.flyDur, 0, 1);
-    flyLift = Math.sin(fp * Math.PI) * 95;
-    bob += flyLift;
-  }
-  // 腳下隊伍圈
-  ctx.strokeStyle = col.main; ctx.lineWidth = 3;
-  ctx.globalAlpha = 0.9;
-  ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 27, 10, 0, 0, Math.PI * 2); ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = "rgba(0,0,0," + (0.3 - flyLift / 95 * 0.16) + ")";
-  ctx.beginPath(); ctx.ellipse(h.x + 4, h.y + 22, 24 - flyLift / 95 * 9, 9 - flyLift / 95 * 3.5, 0, 0, Math.PI * 2); ctx.fill();
-  // 任務十：霸體金色光環（Q 蓄力/E 前搖/R 吟唱飛行）
-  if (hasSuperArmor(h)) {
-    ctx.strokeStyle = "rgba(251,191,36,.95)"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21 - flyLift, 40 + Math.sin(now / 110) * 3, 15, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "rgba(253,224,71,.55)"; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21 - flyLift, 47 + Math.sin(now / 110 + 1) * 3, 18, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  // 任務十一：Q 蓄力減傷內環（金色霸體外環內加藍/銀色環，放開即消失）
-  if (h.kongChargingQ) {
-    ctx.strokeStyle = "rgba(147,197,253,.95)"; ctx.lineWidth = 3.5;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21 - flyLift, 33 + Math.sin(now / 110) * 2, 12.5, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "rgba(226,232,240,.7)"; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21 - flyLift, 28, 10.5, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  if (h.archetype === "kong" && h.kongChargedAtkReady) {
-    ctx.strokeStyle = "rgba(251,146,60,.95)"; ctx.lineWidth = 3.5;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 36 + Math.sin(now / 95) * 3, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "rgba(253,224,71,.75)"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 42 + Math.sin(now / 95 + 1) * 3, 16, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  if (h.empowered) {
-    ctx.strokeStyle = "rgba(196,181,253,.9)"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 33 + Math.sin(now / 90) * 3, 13, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  // 任務二十八薩姆斯強化普攻：青色脈動圈（能量過載窗口 4s）
-  if (h.archetype === "samus" && h.samusEmpoweredAtk && G.time < (h.samusEmpoweredUntil || 0)) {
-    ctx.strokeStyle = "rgba(56,189,248,.95)"; ctx.lineWidth = 3.5;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 35 + Math.sin(now / 100) * 3, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "rgba(249,115,22,.7)"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 41 + Math.sin(now / 100 + 1) * 3, 16, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  // 任務三十二火狐連攜窗/三連武裝：橘青雙環提示（窗內普攻觸發被動）
-  if (h.archetype === "fox" &&
-      (G.time < (h.foxComboUntil || 0) || (h.foxTripleShots || 0) > 0)) {
-    ctx.strokeStyle = "rgba(251,146,60,.95)"; ctx.lineWidth = 3.5;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 36 + Math.sin(now / 95) * 3, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "rgba(56,189,248,.75)"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 42 + Math.sin(now / 95 + 1) * 3, 16, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  // 任務二十四恢復光環：淡綠橢圓環（5 秒持續回血期間）
-  if (G.time < (h.recoveryUntil || 0)) {
-    ctx.strokeStyle = "rgba(74,222,128,.85)"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 36 + Math.sin(now / 200) * 3, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = "rgba(74,222,128,.13)";
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 36, 13.5, 0, 0, Math.PI * 2); ctx.fill();
-  }
-  // 任務二十四回城法陣：腳下旋轉青藍雙環＋讀條（回城中）
-  if (h.recallActive) {
-    var rp = clamp((h.recallTimer || 0) / (h.recallDur || RECALL_DUR), 0, 1);
-    ctx.save(); ctx.translate(h.x, h.y + 21); ctx.scale(1, 0.38);
-    ctx.strokeStyle = "rgba(103,232,249,.95)"; ctx.lineWidth = 4;
-    ctx.setLineDash([14, 9]); ctx.lineDashOffset = -now / 26;
-    ctx.beginPath(); ctx.arc(0, 0, 46, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.strokeStyle = "rgba(165,243,252,.65)"; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = "rgba(34,211,238,.16)";
-    ctx.beginPath(); ctx.arc(0, 0, 46, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-    ctx.font = "900 14px 'PingFang TC','Microsoft JhengHei',sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(4,12,22,.66)";
-    roundRect(h.x - 34, h.y + 34, 68, 19, 9); ctx.fill();
-    ctx.fillStyle = "#a5f3fc";
-    ctx.fillText("回城中", h.x, h.y + 48);
-    ctx.fillStyle = "rgba(8,20,34,.85)";
-    roundRect(h.x - 34, h.y + 55, 68, 7, 3.5); ctx.fill();
-    ctx.fillStyle = "#22d3ee";
-    if (rp > 0) { roundRect(h.x - 34, h.y + 55, 68 * rp, 7, 3.5); ctx.fill(); }
-  }
-  // 任務二十六碧姬 R 吟唱：粉金花瓣擴散圈（半徑隨進度擴至 260）＋花瓣點
-  if (h.peachChannelR) {
-    var chP = clamp(h.peachChannelR.t / h.peachChannelR.dur, 0, 1);
-    var chR = 44 + chP * 216;
-    ctx.fillStyle = "rgba(244,114,182,.13)";
-    ctx.beginPath(); ctx.arc(h.x, h.y, chR, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "rgba(244,114,182,.9)"; ctx.lineWidth = 4;
-    ctx.setLineDash([16, 11]); ctx.lineDashOffset = -now / 34;
-    ctx.beginPath(); ctx.arc(h.x, h.y, chR, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.strokeStyle = "rgba(253,224,71,.75)"; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(h.x, h.y, Math.max(30, chR - 26), 0, Math.PI * 2); ctx.stroke();
-    for (var pet = 0; pet < 10; pet++) {
-      var petA = now / 520 + pet * Math.PI * 2 / 10;
-      ctx.fillStyle = pet % 2 ? "#f9a8d4" : "#fde047";
-      ctx.beginPath();
-      ctx.ellipse(h.x + Math.cos(petA) * chR, h.y + Math.sin(petA) * chR,
-        9, 5, petA, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.font = "900 15px 'PingFang TC','Microsoft JhengHei',sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(80,10,40,.75)";
-    roundRect(h.x - 44, h.y + 36, 88, 21, 10); ctx.fill();
-    ctx.fillStyle = "#fbcfe8";
-    ctx.fillText("🍑 綻放吟唱中", h.x, h.y + 51);
-  }
-  // 藍／紅 Buff 光環：單 Buff 單色環＋3 顆繞行光球；雙 Buff 並存交錯顯示
-  var hasBlueB = G.time < (h.blueBuffUntil || 0);
-  var hasRedB = G.time < (h.redBuffUntil || 0);
-  if (hasBlueB || hasRedB) {
-    if (hasBlueB) {
-      ctx.strokeStyle = "rgba(96,165,250,.95)"; ctx.lineWidth = 3.2;
-      ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 37 + Math.sin(now / 240) * 2.5, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
-    }
-    if (hasRedB) {
-      ctx.strokeStyle = "rgba(248,113,113,.95)"; ctx.lineWidth = 3.2;
-      var rr = hasBlueB ? 43 : 37;
-      ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, rr + Math.cos(now / 240) * 2.5, hasBlueB ? 16 : 13.5, 0, 0, Math.PI * 2); ctx.stroke();
-    }
-    var orbCount = (hasBlueB && hasRedB) ? 4 : 3;
-    for (var bi = 0; bi < orbCount; bi++) {
-      var ba = now / 600 + bi * Math.PI * 2 / orbCount;
-      var useRed = hasRedB && (!hasBlueB || (bi % 2 === 1));
-      ctx.fillStyle = useRed ? "#fca5a5" : "#93c5fd";
-      ctx.shadowColor = useRed ? "#ef4444" : "#60a5fa"; ctx.shadowBlur = LOW_FX ? 0 : 12;
-      ctx.beginPath();
-      ctx.arc(h.x + Math.cos(ba) * 36, h.y - 8 + Math.sin(ba) * 15, 5.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-    }
-  }
-  // 被敵塔鎖定且疊層：腳下紅圈警告
-  var lockTower = G.structures.filter(function (st) {
-    return st.alive && st.team !== h.team &&
-      st.currentTarget === h && st.stackTarget === h && st.stackCount >= 1;
-  })[0];
-  if (lockTower) {
-    ctx.strokeStyle = "rgba(255,70,94,.95)"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 42 + Math.sin(now / 130) * 4, 16, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  var heroSp = getHeroSprite(h.archetype);
-  ctx.save(); ctx.translate(h.x, h.y - (heroSp ? flyLift : bob));
-  if (typeof sheikIsStealthed === "function" && sheikIsStealthed(h))
-    ctx.globalAlpha = 0.35;   // 任務三十四：隱匿本體 35% 半透明暗影輪廓
-  if (heroSp) {
-    drawHeroToken(h, heroSp, now);
-  } else {
+function drawHeroVectorBody(h, col, now) {
   var fx = Math.cos(h.facing), fy = Math.sin(h.facing);
   // 披風（刺客深紫暗影，隊伍辨識靠腳下圈與名條）
   ctx.fillStyle = h.archetype === "assassin" ? "#2e1065"
@@ -1680,7 +1525,233 @@ function drawHero(h, now) {
     ctx.lineTo(hx + Math.cos(swordAng) * 44, hy + Math.sin(swordAng) * 44);
     ctx.stroke();
   }
+}
+
+function drawHeroPreviewCanvas(canvas, archId, team, now) {
+  if (!canvas || !archId || !ARCHETYPES[archId]) return;
+  var pctx = canvas.getContext("2d");
+  if (!pctx) return;
+  var cw = Math.max(120, Math.round(canvas.clientWidth || 220));
+  var ch = Math.max(120, Math.round(canvas.clientHeight || 200));
+  var dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+    canvas.width = Math.round(cw * dpr);
+    canvas.height = Math.round(ch * dpr);
   }
+  var tm = team === "red" ? "red" : "blue";
+  var col = TEAM[tm];
+  var t = now || performance.now();
+  var faceAng = tm === "red"
+    ? (Math.PI + Math.sin(t / 1300) * 0.45)
+    : Math.sin(t / 1300) * 0.45;
+  var mh = {
+    kind: "hero", team: tm, archetype: archId, alive: true,
+    x: 0, y: 0, r: 24, facing: faceAng,
+    propFlipY: Math.cos(faceAng) < 0 ? -1 : 1,
+    _faceDirCur: Math.cos(faceAng) < 0 ? -1 : 1,
+    walkPhase: t / 360, moving: false,
+    atkAnim: 0, castAnim: 0, flash: 0, flashCrit: false,
+    shield: 0, kongChargingQ: false, kongChargedAtkReady: false,
+    samusChargingQ: false, samusBeam: null, samusEmpoweredAtk: false
+  };
+  var sp = getHeroSprite(archId);
+  var scale = Math.min(cw / 135, ch / 128);
+  var prevCtx = ctx;
+  ctx = pctx;
+  try {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+
+    var cx = cw * 0.5, cy = ch * 0.56;
+    var bg = ctx.createRadialGradient(cx, cy - 8, 6, cx, cy, Math.min(cw, ch) * 0.48);
+    bg.addColorStop(0, tm === "red" ? "rgba(251,113,133,.28)" : "rgba(56,189,248,.28)");
+    bg.addColorStop(0.65, "rgba(30,64,110,.16)");
+    bg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(cx, cy - 6, Math.min(cw, ch) * 0.48, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    ctx.strokeStyle = col.main; ctx.lineWidth = 2.6;
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath(); ctx.ellipse(0, 22, 29, 10.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "rgba(0,0,0,.34)";
+    ctx.beginPath(); ctx.ellipse(2, 23, 25, 9, 0, 0, Math.PI * 2); ctx.fill();
+
+    if (sp) {
+      drawHeroToken(mh, sp, t);
+    } else {
+      ctx.translate(0, Math.sin(t / 480) * 1.4);
+      drawHeroVectorBody(mh, col, t);
+    }
+    ctx.restore();
+  } finally {
+    ctx = prevCtx;
+  }
+}
+
+function drawHero(h, now) {
+  if (!h.alive) return;
+  var col = TEAM[h.team];
+  var bob = h.moving ? Math.abs(Math.sin(h.walkPhase)) * 3.5 : Math.sin(now / 480 + h.x) * 1.2;
+  // 任務十：發射器飛行高度（拋物線抬升，影子同步縮小變淡）
+  var flyLift = 0;
+  if (isKongFlying(h)) {
+    var fp = clamp(h.kongLaunch.t / h.kongLaunch.flyDur, 0, 1);
+    flyLift = Math.sin(fp * Math.PI) * 95;
+    bob += flyLift;
+  }
+  // 腳下隊伍圈
+  ctx.strokeStyle = col.main; ctx.lineWidth = 3;
+  ctx.globalAlpha = 0.9;
+  ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 27, 10, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "rgba(0,0,0," + (0.3 - flyLift / 95 * 0.16) + ")";
+  ctx.beginPath(); ctx.ellipse(h.x + 4, h.y + 22, 24 - flyLift / 95 * 9, 9 - flyLift / 95 * 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  // 任務十：霸體金色光環（Q 蓄力/E 前搖/R 吟唱飛行）
+  if (hasSuperArmor(h)) {
+    ctx.strokeStyle = "rgba(251,191,36,.95)"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21 - flyLift, 40 + Math.sin(now / 110) * 3, 15, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(253,224,71,.55)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21 - flyLift, 47 + Math.sin(now / 110 + 1) * 3, 18, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  // 任務十一：Q 蓄力減傷內環（金色霸體外環內加藍/銀色環，放開即消失）
+  if (h.kongChargingQ) {
+    ctx.strokeStyle = "rgba(147,197,253,.95)"; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21 - flyLift, 33 + Math.sin(now / 110) * 2, 12.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(226,232,240,.7)"; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21 - flyLift, 28, 10.5, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (h.archetype === "kong" && h.kongChargedAtkReady) {
+    ctx.strokeStyle = "rgba(251,146,60,.95)"; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 36 + Math.sin(now / 95) * 3, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(253,224,71,.75)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 42 + Math.sin(now / 95 + 1) * 3, 16, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (h.empowered) {
+    ctx.strokeStyle = "rgba(196,181,253,.9)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 33 + Math.sin(now / 90) * 3, 13, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  // 任務二十八薩姆斯強化普攻：青色脈動圈（能量過載窗口 4s）
+  if (h.archetype === "samus" && h.samusEmpoweredAtk && G.time < (h.samusEmpoweredUntil || 0)) {
+    ctx.strokeStyle = "rgba(56,189,248,.95)"; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 35 + Math.sin(now / 100) * 3, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(249,115,22,.7)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 41 + Math.sin(now / 100 + 1) * 3, 16, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  // 任務三十二火狐連攜窗/三連武裝：橘青雙環提示（窗內普攻觸發被動）
+  if (h.archetype === "fox" &&
+      (G.time < (h.foxComboUntil || 0) || (h.foxTripleShots || 0) > 0)) {
+    ctx.strokeStyle = "rgba(251,146,60,.95)"; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 36 + Math.sin(now / 95) * 3, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(56,189,248,.75)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 42 + Math.sin(now / 95 + 1) * 3, 16, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  // 任務二十四恢復光環：淡綠橢圓環（5 秒持續回血期間）
+  if (G.time < (h.recoveryUntil || 0)) {
+    ctx.strokeStyle = "rgba(74,222,128,.85)"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 36 + Math.sin(now / 200) * 3, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "rgba(74,222,128,.13)";
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 36, 13.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // 任務二十四回城法陣：腳下旋轉青藍雙環＋讀條（回城中）
+  if (h.recallActive) {
+    var rp = clamp((h.recallTimer || 0) / (h.recallDur || RECALL_DUR), 0, 1);
+    ctx.save(); ctx.translate(h.x, h.y + 21); ctx.scale(1, 0.38);
+    ctx.strokeStyle = "rgba(103,232,249,.95)"; ctx.lineWidth = 4;
+    ctx.setLineDash([14, 9]); ctx.lineDashOffset = -now / 26;
+    ctx.beginPath(); ctx.arc(0, 0, 46, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "rgba(165,243,252,.65)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "rgba(34,211,238,.16)";
+    ctx.beginPath(); ctx.arc(0, 0, 46, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.font = "900 14px 'PingFang TC','Microsoft JhengHei',sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(4,12,22,.66)";
+    roundRect(h.x - 34, h.y + 34, 68, 19, 9); ctx.fill();
+    ctx.fillStyle = "#a5f3fc";
+    ctx.fillText("回城中", h.x, h.y + 48);
+    ctx.fillStyle = "rgba(8,20,34,.85)";
+    roundRect(h.x - 34, h.y + 55, 68, 7, 3.5); ctx.fill();
+    ctx.fillStyle = "#22d3ee";
+    if (rp > 0) { roundRect(h.x - 34, h.y + 55, 68 * rp, 7, 3.5); ctx.fill(); }
+  }
+  // 任務二十六碧姬 R 吟唱：粉金花瓣擴散圈（半徑隨進度擴至 260）＋花瓣點
+  if (h.peachChannelR) {
+    var chP = clamp(h.peachChannelR.t / h.peachChannelR.dur, 0, 1);
+    var chR = 44 + chP * 216;
+    ctx.fillStyle = "rgba(244,114,182,.13)";
+    ctx.beginPath(); ctx.arc(h.x, h.y, chR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(244,114,182,.9)"; ctx.lineWidth = 4;
+    ctx.setLineDash([16, 11]); ctx.lineDashOffset = -now / 34;
+    ctx.beginPath(); ctx.arc(h.x, h.y, chR, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "rgba(253,224,71,.75)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(h.x, h.y, Math.max(30, chR - 26), 0, Math.PI * 2); ctx.stroke();
+    for (var pet = 0; pet < 10; pet++) {
+      var petA = now / 520 + pet * Math.PI * 2 / 10;
+      ctx.fillStyle = pet % 2 ? "#f9a8d4" : "#fde047";
+      ctx.beginPath();
+      ctx.ellipse(h.x + Math.cos(petA) * chR, h.y + Math.sin(petA) * chR,
+        9, 5, petA, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.font = "900 15px 'PingFang TC','Microsoft JhengHei',sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(80,10,40,.75)";
+    roundRect(h.x - 44, h.y + 36, 88, 21, 10); ctx.fill();
+    ctx.fillStyle = "#fbcfe8";
+    ctx.fillText("🍑 綻放吟唱中", h.x, h.y + 51);
+  }
+  // 藍／紅 Buff 光環：單 Buff 單色環＋3 顆繞行光球；雙 Buff 並存交錯顯示
+  var hasBlueB = G.time < (h.blueBuffUntil || 0);
+  var hasRedB = G.time < (h.redBuffUntil || 0);
+  if (hasBlueB || hasRedB) {
+    if (hasBlueB) {
+      ctx.strokeStyle = "rgba(96,165,250,.95)"; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 37 + Math.sin(now / 240) * 2.5, 13.5, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (hasRedB) {
+      ctx.strokeStyle = "rgba(248,113,113,.95)"; ctx.lineWidth = 3.2;
+      var rr = hasBlueB ? 43 : 37;
+      ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, rr + Math.cos(now / 240) * 2.5, hasBlueB ? 16 : 13.5, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    var orbCount = (hasBlueB && hasRedB) ? 4 : 3;
+    for (var bi = 0; bi < orbCount; bi++) {
+      var ba = now / 600 + bi * Math.PI * 2 / orbCount;
+      var useRed = hasRedB && (!hasBlueB || (bi % 2 === 1));
+      ctx.fillStyle = useRed ? "#fca5a5" : "#93c5fd";
+      ctx.shadowColor = useRed ? "#ef4444" : "#60a5fa"; ctx.shadowBlur = LOW_FX ? 0 : 12;
+      ctx.beginPath();
+      ctx.arc(h.x + Math.cos(ba) * 36, h.y - 8 + Math.sin(ba) * 15, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  }
+  // 被敵塔鎖定且疊層：腳下紅圈警告
+  var lockTower = G.structures.filter(function (st) {
+    return st.alive && st.team !== h.team &&
+      st.currentTarget === h && st.stackTarget === h && st.stackCount >= 1;
+  })[0];
+  if (lockTower) {
+    ctx.strokeStyle = "rgba(255,70,94,.95)"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 42 + Math.sin(now / 130) * 4, 16, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  var heroSp = getHeroSprite(h.archetype);
+  ctx.save(); ctx.translate(h.x, h.y - (heroSp ? flyLift : bob));
+  if (typeof sheikIsStealthed === "function" && sheikIsStealthed(h))
+    ctx.globalAlpha = 0.35;   // 任務三十四：隱匿本體 35% 半透明暗影輪廓
+  if (heroSp) {
+    drawHeroToken(h, heroSp, now);
+  } else {
+    drawHeroVectorBody(h, col, now);
+  }
+
   // 任務十二：蓄力進度弧（金色，滿圈 = 2.55 倍，任務四十三；蓄滿亮金橘脈動）
   if (h.kongChargingQ) {
     var cr = clamp(h.kongChargeTime / (h.kongMaxCharge || 1.4), 0, 1);
