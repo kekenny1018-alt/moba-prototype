@@ -822,7 +822,7 @@ function startAim(key, source, pointerId, btn, cx, cy) {
     else castSkill(G.player, "e");
     return false;
   }
-  if (G.player.yoneRWindup || (G.player.castLockTimer || 0) > 0) { skillFail(key, "施放中"); return false; }
+  if (G.player.yoneRWindup || G.player.brickEWindup || G.player.brickRChannel || (G.player.castLockTimer || 0) > 0) { skillFail(key, "施放中"); return false; }
   // 任務二十八：薩姆斯雷射發射期間按住 R 拖曳轉向（不重施放、不查冷卻/魔力；
   // targetAngle 由 updateAimDrag/鍵盤迴圈更新，轉速上限 2.5 rad/s 在戰鬥層）
   if (key === "r" && G.player.archetype === "samus" && G.player.samusBeam) {
@@ -2585,7 +2585,7 @@ function readLocalMoveVector() {
 function updatePlayer(dt) {
   var p = G.player;
   if (!p.alive || isStunned(p) || isSleeping(p)) { input.moving = false; p.moving = false; return; }
-  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || p.yoneRWindup || (p.castLockTimer || 0) > 0 || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }
+  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || p.yoneRWindup || p.brickEWindup || p.brickRChannel || (p.castLockTimer || 0) > 0 || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }
   var mv = readLocalMoveVector();
   input.moving = mv.moving;
   if (input.moving && p.recallActive) interruptRecall(p);   // 任務二十四：主動移動中斷回城
@@ -2666,7 +2666,7 @@ function stepHeroByTurn(h, frame, dt) {
     }
   }
   if (!h.alive || isStunned(h) || isSleeping(h) ||
-      kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || (h.castLockTimer || 0) > 0 || G.time < (h.nirvanaUntil || 0)) {
+      kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || (h.castLockTimer || 0) > 0 || G.time < (h.nirvanaUntil || 0)) {
     h.moving = false;
     return;
   }
@@ -2759,7 +2759,7 @@ function emitLocalLockstepTurn(targetTick) {
   if (typeof NET === "undefined" || !NET.isOnline() || !G) return;
   var p = G.player;
   var canAct = !!(p && p.alive && !isStunned(p) && !isSleeping(p) &&
-    !kongLocked(p) && !p.peachChannelR && !p.samusBeam && !p.meleeRWindup && !p.yoneRWindup && (p.castLockTimer || 0) <= 0 && G.time >= (p.nirvanaUntil || 0));
+    !kongLocked(p) && !p.peachChannelR && !p.samusBeam && !p.meleeRWindup && !p.yoneRWindup && !p.brickEWindup && !p.brickRChannel && (p.castLockTimer || 0) <= 0 && G.time >= (p.nirvanaUntil || 0));
   var mx = 0, my = 0, facing = null;
   if (canAct) {
     var mv = readLocalMoveVector();

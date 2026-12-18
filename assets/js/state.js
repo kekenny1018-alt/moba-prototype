@@ -328,8 +328,8 @@ function makeHero(team, archetype, x, y, isPlayer) {
     peachPassiveCd: 0, peachDash: null, peachChannelR: null,
     // 任務二十八薩姆斯：被動冷卻/強化普攻（死亡重置）、Q 蓄能（獨立於森喜鋼）、R 雷射狀態
     samusPassiveCd: 0, samusEmpoweredAtk: false, samusEmpoweredUntil: 0,
-    samusChargingQ: false, samusChargeTime: 0, samusHoldTime: 0, samusMaxCharge: 1.1,
-    samusChargeAngle: null, samusFullNotified: false, samusBeam: null, samusMissileSide: 1,   // 任務二十九：E 側弧左右交替；任務六十五：蓄力 1.4->1.1
+    samusChargingQ: false, samusChargeTime: 0, samusHoldTime: 0, samusMaxCharge: 1.25,
+    samusChargeAngle: null, samusFullNotified: false, samusBeam: null, samusMissileSide: 1,   // 任務六十七：蓄力 1.1->1.25
     // 任務三十二火狐：被動連攜窗/內建冷卻、Q 三連、W 幻影、E 反射罩、R 編隊（死亡/復活重置）
     foxComboUntil: 0, foxPassiveCd: 0, foxAtkSpdUntil: 0, foxReflectPct: 0, foxTripleRank: 1,
     foxTripleShots: 0, foxTripleTimer: 0, foxTripleActive: false,
@@ -343,6 +343,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     sheikArmorShredUntil: 0, sheikArmorShredPct: 0, meleeRWindup: null,
     castLockTimer: 0, castLockTotal: 0,
     yoneAtkCount: 0, yoneQStacks: 0, yoneQStackUntil: 0, yoneE: null, yoneRWindup: null,
+    recoveryMpRate: 0, brickEWindup: null, brickRChannel: null,
     sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     alive: true, respawn: 0, flash: 0, flashCrit: false,
@@ -419,7 +420,7 @@ function heroStats(h) {
       (h.bonusSpeedFlat || 0)) *
       ((h.archetype === "kong" && h.kongChargingQ) ? 0.65 :
        ((h.archetype === "samus" && h.samusChargingQ)
-         ? ((h.samusChargeTime || 0) >= (h.samusMaxCharge || 1.1) ? 0.75 : 0.80) : 1)),   // 任務六十五：森喜鋼蓄力減速減半(0.30->0.65)、薩姆斯蓄能 1.1s
+         ? ((h.samusChargeTime || 0) >= (h.samusMaxCharge || 1.25) ? 0.75 : 0.80) : 1)),   // 任務六十七：薩姆斯蓄能 1.25s
     range: arch.range +
       ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 35 : 0),
     armor: Math.min(0.50, arch.armor + (arch.armorGrowth || 0) * lvStep + h.bonusArmor + extremeDef),
@@ -487,6 +488,7 @@ function resetPassiveState(h) {
   h.sheikArmorShredUntil = 0; h.sheikArmorShredPct = 0; h.meleeRWindup = null;
   h.castLockTimer = 0; h.castLockTotal = 0;
   h.yoneAtkCount = 0; h.yoneQStacks = 0; h.yoneQStackUntil = 0; h.yoneE = null; h.yoneRWindup = null;
+  h.brickEWindup = null; h.brickRChannel = null;
   if (h.archetype === "sheik") h.dashTime = 0;
   // 任務三十六：死亡/復活清裝備疊層與暫態；死神/涅槃冷卻與 reviveCount 跨死亡保留不清零
   h.steelStacks = 0; h.steelUntil = 0; h.omniArmed = false;

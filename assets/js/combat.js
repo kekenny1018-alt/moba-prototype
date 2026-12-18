@@ -84,7 +84,7 @@ function applyStun(u, dur) {
   if (hasSuperArmor(u)) return;
   dur *= 1 - tenacityOf(u);   // 任務三十六韌性縮短暈眩
   u.stunUntil = Math.max(u.stunUntil || 0, G.time + dur);
-  if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); interruptSamusCharge(u); }   // 回城/碧姬吟唱/薩姆斯雷射與蓄能皆被暈眩中斷（蓄能取消寫冷卻）
+  if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); interruptSamusCharge(u); interruptBrickR(u); }   // 回城/碧姬吟唱/薩姆斯雷射與蓄能/布里克R皆被暈眩中斷
 }
 function isStunned(u) { return u && G.time < (u.stunUntil || 0); }
 /* 任務二十六睡眠（碧姬 R）：尊重霸體；睡眠中不可移動/普攻/技能/回城/瞬移
@@ -96,7 +96,7 @@ function applySleep(u, dur) {
   if (hasSuperArmor(u)) return false;
   dur *= 1 - tenacityOf(u);   // 任務三十六韌性縮短睡眠
   u.sleepUntil = Math.max(u.sleepUntil || 0, G.time + dur);
-  if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); interruptSamusCharge(u); }   // 任務二十九：睡眠中斷薩姆斯蓄能（取消寫冷卻）
+  if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); interruptSamusCharge(u); interruptBrickR(u); }   // 任務二十九/六十七：睡眠中斷薩姆斯蓄能/布里克R
   addParticles(u.x, u.y - 18, 10, "#a5b4fc", 90, 0.55, 4);
   return true;
 }
@@ -106,6 +106,13 @@ function interruptPeachChannel(h) {
   h.peachChannelR = null;
   addParticles(h.x, h.y - 12, 16, "#f9a8d4", 150, 0.45, 4);
   if (h.isPlayer) addText(h.x, h.y, "🍑 綻放中斷", "#f9a8d4", true);
+  return true;
+}
+function interruptBrickR(h) {
+  if (!h || !h.brickRChannel) return false;
+  h.brickRChannel = null;
+  addParticles(h.x, h.y - 12, 16, "#38bdf8", 160, 0.45, 4);
+  if (h.isPlayer) addText(h.x, h.y, "🌀 漩渦中斷", "#7dd3fc", true);
   return true;
 }
 /* 任務二十八薩姆斯被動能量過載：技能（Q/W/E/R）命中敵方英雄且內建
@@ -460,7 +467,7 @@ function interruptRecall(h) {
 }
 function castRecall(h) {
   if (!h || !h.alive || !G || G.mode !== "playing" || h.recallActive) return false;
-  if (isStunned(h) || isSleeping(h) || kongLocked(h) || h.kongChargingQ || h.peachChannelR || h.samusBeam || h.samusChargingQ || h.meleeRWindup || h.yoneRWindup || (h.castLockTimer || 0) > 0) return false;
+  if (isStunned(h) || isSleeping(h) || kongLocked(h) || h.kongChargingQ || h.peachChannelR || h.samusBeam || h.samusChargingQ || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || (h.castLockTimer || 0) > 0) return false;
   // 任務二十六：泉水內也可回城（移除 dist<=FOUNTAIN_R 阻擋）——照常 3s
   // 吟唱法陣讀條、可被中斷，完成傳送 FOUNTAIN_POS 並清速度（updateHeroCommon）；
   // AI 仍由 updateAI 的 >650 條件把關，不在泉水原地重複按
@@ -478,7 +485,8 @@ function castRecovery(h) {
   h.utilCdTotals.heal = RECOVERY_CD * utilCdMul(h);
   h.utilCds.heal = h.utilCdTotals.heal;
   h.recoveryUntil = G.time + RECOVERY_DUR;
-  h.recoveryRate = h.maxHp * RECOVERY_RATIO / RECOVERY_DUR;   // 每秒 2% 最大生命、5 秒共 10%
+  h.recoveryRate = h.maxHp * RECOVERY_RATIO / RECOVERY_DUR;   // 任務六十七：5 秒共 15% 最大生命＋15% 最大魔力
+  h.recoveryMpRate = h.maxMp * (typeof RECOVERY_MP_RATIO === "number" ? RECOVERY_MP_RATIO : 0.15) / RECOVERY_DUR;
   h.recoveryFxAt = G.time + 1;
   addParticles(h.x, h.y - 10, 20, "#4ade80", 150, 0.55, 4.5);
   if (h.isPlayer) { sfx("cast"); addText(h.x, h.y, "💚 恢復", "#4ade80", true); }
@@ -517,6 +525,7 @@ function castFlicker(h, dirAngle) {
   interruptRecall(h);
   interruptPeachChannel(h);   // 任務二十六：瞬移中斷碧姬 R 吟唱
   interruptSamusBeam(h);      // 任務二十八：瞬移中斷薩姆斯 R 雷射
+  interruptBrickR(h);         // 任務六十七：瞬移中斷布里克 R 漩渦
   h.peachDash = null;         // 瞬移取消碧姬 W 衝刺（不引爆）
   h.foxDash = null;           // 任務三十二：瞬移取消火狐 W 幻影突進
   h.sheikDash = null;         // 任務三十三：瞬移取消希克 W/R 突進移動（R 斬擊計時保留）
@@ -711,8 +720,9 @@ function damage(target, amount, source, opts) {
       source.team !== target.team) {
     interruptRecall(target);
     if (source.kind === "hero" || source.kind === "tower" ||
-        source.kind === "nexus" || source.kind === "fountain")
-      target.recoveryUntil = 0;
+        source.kind === "nexus" || source.kind === "fountain") {
+      target.recoveryUntil = 0; target.recoveryMpRate = 0;
+    }
   }
   // 任務二十四：任何敵方來源 damage amount>0 中斷回城（含小兵/英雄/塔/主堡/
   // 野怪/泉水，護盾全吸收亦算命中）；恢復僅受敵方英雄/塔/主堡/泉水傷中斷，
@@ -721,8 +731,9 @@ function damage(target, amount, source, opts) {
       source.team !== target.team) {
     interruptRecall(target);
     if (source.kind === "hero" || source.kind === "tower" ||
-        source.kind === "nexus" || source.kind === "fountain")
-      target.recoveryUntil = 0;
+        source.kind === "nexus" || source.kind === "fountain") {
+      target.recoveryUntil = 0; target.recoveryMpRate = 0;
+    }
   }
   if (target.kind === "hero") {
     target.lastDamagedAt = G.time;
@@ -750,13 +761,14 @@ function damage(target, amount, source, opts) {
     source.speedBuffUntil = G.time + 1.5;
     if (source.isPlayer) addText(source.x, source.y, "🔮 秘法共鳴", "#c4b5fd");
   }
-  // 坦克被動堅毅護壁（任務六十六大砍：冷卻 14s->18s、護盾 5.5%->4.2%）
+  // 布里克被動能量力場（任務六十七）：生命 <30% 時（冷卻 35s）自動獲得 100 + 18% maxHp 護盾（3.5s）
   if (target.kind === "hero" && target.alive && target.archetype === "tank" &&
-      source && source.kind === "hero" && source.team !== target.team && dealt > 0 &&
+      target.hp > 0 && target.hp / Math.max(1, target.maxHp) < 0.30 &&
       G.time >= (target.tankPassiveCdUntil || 0)) {
-    target.tankPassiveCdUntil = G.time + 18;
-    addShield(target, Math.round(target.maxHp * 0.042), 3.0, target);
-    addText(target.x, target.y, "🛡️ 堅毅護壁", "#a5f3fc", true);
+    target.tankPassiveCdUntil = G.time + 35;
+    addShield(target, Math.round(100 + target.maxHp * 0.18), 3.5, target);
+    addParticles(target.x, target.y - 12, 18, "#38bdf8", 180, 0.5, 4.5);
+    addText(target.x, target.y, "⚡ 能量力場", "#7dd3fc", true);
   }
   // 塔仇恨：英雄在塔下打敵方英雄，塔轉火
   if (source && source.kind === "hero" && target.kind === "hero" && source.team !== target.team) {
@@ -897,9 +909,10 @@ function damage(target, amount, source, opts) {
       source.team !== target.team && !opts.reflect)
     damage(source, dealtBeforeShield * 0.04, target,
       { dmgType: "true", onHit: true, reflect: true });
-  // 任務六十五火狐 E 反射罩：開啟期間受到傷害反彈 6%~10% 魔法傷害給攻擊者
+  // 任務六十五火狐 E 反射罩：開啟期間受到傷害反彈 6%~10% 魔法傷害給攻擊者（任務六十七：不反傷防禦塔與主堡）
   if (target.kind === "hero" && target.archetype === "fox" && G.time < (target.foxShieldUntil || 0) &&
       (target.foxReflectPct || 0) > 0 && dealtBeforeShield > 0 && source && source.alive &&
+      source.kind !== "tower" && source.kind !== "nexus" &&
       source.team !== target.team && !opts.reflect && !opts.fountain) {
     damage(source, dealtBeforeShield * target.foxReflectPct, target,
       { dmgType: "magic", onHit: true, reflect: true });
@@ -1010,11 +1023,12 @@ function killUnit(target, source, opts) {
     target.toadShieldUntil = 0; target.toadOwner = null; target.toadDps = 0;
     target.sheikArmorShredUntil = 0; target.sheikArmorShredPct = 0;
     target.meleeRWindup = null; target.yoneRWindup = null;
+    target.brickEWindup = null; target.brickRChannel = null;
     target.castLockTimer = 0; target.castLockTotal = 0;
     target.recallActive = false; target.recallTimer = 0;   // 任務二十四：死亡清回城/恢復，utilCds 不重置
-    target.recoveryUntil = 0; target.recoveryRate = 0;
+    target.recoveryUntil = 0; target.recoveryRate = 0; target.recoveryMpRate = 0;
     target.recallActive = false; target.recallTimer = 0;   // 任務二十四：死亡清回城/恢復，utilCds 不重置
-    target.recoveryUntil = 0; target.recoveryRate = 0;
+    target.recoveryUntil = 0; target.recoveryRate = 0; target.recoveryMpRate = 0;
     var killer = (source && source.kind === "hero") ? source : null;
     // 藍／紅 buff 規則：死亡時轉移給擊殺者（剩餘時間照算），無擊殺者則消失
     if (G.time < target.blueBuffUntil) {
@@ -1351,10 +1365,10 @@ function knockbackUnit(h, u, distPx, angle) {
   nx = clamp(nx, 46, WORLD.w - 46); ny = clamp(ny, 60, WORLD.h - 60);
   clampFountain();
   u.x = nx; u.y = ny;
-  if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); }   // 擊退中斷回城/碧姬吟唱/薩姆斯雷射
+  if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); interruptBrickR(u); }   // 擊退中斷回城/碧姬吟唱/薩姆斯雷射/布里克R
 }
 function basicAttack(h, aimAngle, targetMode) {
-  if (!h.alive || G.mode !== "playing" || isStunned(h) || isSleeping(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || (h.castLockTimer || 0) > 0) return false;
+  if (!h.alive || G.mode !== "playing" || isStunned(h) || isSleeping(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || (h.castLockTimer || 0) > 0) return false;
   if (G.time < (h.nirvanaUntil || 0)) return false;   // 任務三十六涅槃吟唱不可普攻
   if (h.kongChargingQ || kongLocked(h) || h.samusChargingQ) return false;   // 蓄力/雷射中不可普攻   // 蓄力中可慢移但不可普攻；前搖/發射器亦不可（放開 Q 後才強化下次普攻）
   interruptRecall(h);   // 任務二十四：普攻中斷回城（冷卻中按住普攻亦算出手意圖）
@@ -1548,7 +1562,7 @@ function smartSkillAim(h, key, moveInfo) {
   var skillReach = (def && def.castRange) || (def && def.aimLength) || (def && def.aimRadius) ||
     (ARCHETYPES[archId] && ARCHETYPES[archId].dashDist) || 260;
   if (archId === "assassin" && key === "q" && (h.yoneQStacks || 0) >= 2 && G.time < (h.yoneQStackUntil || 0))
-    skillReach = 340;
+    skillReach = 265;
 
   function findNearestHero(maxD) {
     var best = null, bd = maxD;
@@ -1599,12 +1613,12 @@ function smartSkillAim(h, key, moveInfo) {
     var vSq = vx * vx + vy * vy;
     if (vSq > 400 && vSq <= 450 * 450) {
       var projSpeedMap = {
-        "ranged:w": 850, "mage:q": 840,
+        "ranged:w": 850, "mage:q": 840, "tank:q": 780,
         "peach:q": 780, "samus:q": 720, "samus:e": 520, "sheik:q": 950
       };
       if (archId === "assassin" && key === "q" && (h.yoneQStacks || 0) >= 2 && G.time < (h.yoneQStackUntil || 0))
         projSpeedMap["assassin:q"] = 780;
-      var delayMap = { "mage:r": 0.35, "fox:r": 0.25, "kong:r": 0.30, "sheik:e": 0.22, "assassin:r": 0.40 };
+      var delayMap = { "mage:r": 0.35, "fox:r": 0.25, "kong:r": 0.30, "sheik:e": 0.22, "assassin:r": 0.40, "tank:e": 0.22 };
       var skTag = archId + ":" + key;
       var leadT = 0;
       if (projSpeedMap[skTag]) leadT = (dist(h, target) / projSpeedMap[skTag]) * 0.72;
@@ -1732,7 +1746,7 @@ function samusStartCharge(h, aimAngle) {
 function samusReleaseCharge(h, aimAngle) {
   if (!h || !h.samusChargingQ) return false;
   h.samusChargingQ = false;
-  var ratio = clamp(h.samusChargeTime / (h.samusMaxCharge || 1.1), 0, 1);
+  var ratio = clamp(h.samusChargeTime / (h.samusMaxCharge || 1.25), 0, 1);
   var angle = (typeof aimAngle === "number" && isFinite(aimAngle)) ? aimAngle
     : (h.samusChargeAngle != null ? h.samusChargeAngle : samusQAim(h).angle);
   h.samusChargeAngle = null; h.samusHoldTime = 0; h.samusFullNotified = false;
@@ -1832,7 +1846,7 @@ function castSkill(h, key, aim) {
   if (h.kongChargingQ) { if (h.isPlayer) skillFail(key, "蓄力中"); return false; }
   if (h.samusChargingQ) { if (h.isPlayer) skillFail(key, "蓄能中"); return false; }
   if (h.samusBeam) { if (h.isPlayer) skillFail(key, "雷射發射中"); return false; }
-  if (h.meleeRWindup || h.yoneRWindup || (h.castLockTimer || 0) > 0) { if (h.isPlayer) skillFail(key, "施放中"); return false; }
+  if (h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || (h.castLockTimer || 0) > 0) { if (h.isPlayer) skillFail(key, "施放中"); return false; }
   var def = skillDef(h, key), s = heroStats(h);
   if (isStunned(h)) { if (h.isPlayer) skillFail(key, "暈眩中，無法施放"); return false; }
   if (isSleeping(h)) { if (h.isPlayer) skillFail(key, "睡眠中，無法施放"); return false; }
@@ -1902,19 +1916,19 @@ function castSkill(h, key, aim) {
       skill: true, dmgType: "magic" });
     if (h.isPlayer) sfx("cast");
   } else if (key === "q" && arch === "assassin") {
-    // 任務六十六鋼鐵風暴（類犽凝 Q）：0/1 層直線刺擊 195；滿 2 層突進 230 並揮出旋風擊飛 0.6s
+    // 任務六十六/六十七鋼鐵風暴（類犽凝 Q）：0/1 層直線刺擊 150；滿 2 層突進 175 並揮出旋風（最遠 265）擊飛 0.6s
     h.facing = aim.angle;
     var qCos = Math.cos(aim.angle), qSin = Math.sin(aim.angle);
     if ((h.yoneQStacks || 0) >= 2 && G.time < (h.yoneQStackUntil || 0)) {
       h.yoneQStacks = 0; h.yoneQStackUntil = 0;
       skipCastLock = true;
-      h.dashTime = 0.16; h.dashVx = qCos * (230 / 0.16); h.dashVy = qSin * (230 / 0.16);
+      h.dashTime = 0.14; h.dashVx = qCos * (175 / 0.14); h.dashVy = qSin * (175 / 0.14);
       h.dashHitDone = false; h.dashAfterimageT = 0; h.dashAfterimageCount = 0;
       spawnDashAfterimage(h, h.x, h.y, aim.angle); h.dashAfterimageCount = 1; h.dashAfterimageT = 0.05;
       G.projectiles.push({ kind: "yoneTornado", team: h.team, source: h, target: null,
         x: h.x + qCos * 20, y: h.y - 8 + qSin * 20,
         vx: qCos * 780, vy: qSin * 780, angle: aim.angle,
-        dmg: (75 + 0.90 * s.ad) * rm, radius: 42, life: 340 / 780,
+        dmg: (75 + 0.90 * s.ad) * rm, radius: 42, life: 265 / 780,
         hitSet: [], color: "#e0f2fe", skill: true, dmgType: "phys" });
       addParticles(h.x, h.y - 8, 22, "#e0f2fe", 220, 0.45, 4.5);
       if (h.isPlayer) sfx("dash");
@@ -1927,7 +1941,7 @@ function castSkill(h, key, aim) {
         var qdx = u.x - h.x, qdy = u.y - h.y;
         var proj = qdx * qCos + qdy * qSin;
         var perp = Math.abs(-qdx * qSin + qdy * qCos);
-        if (proj >= -16 && proj <= 195 + u.r * 0.5 && perp <= 29 + u.r * 0.5) {
+        if (proj >= -16 && proj <= 150 + u.r * 0.5 && perp <= 29 + u.r * 0.5) {
           q1Hit = true;
           damage(u, q1Dmg, h, { skill: true, dmgType: "phys" });
           addParticles(u.x, u.y - 10, 9, "#e2e8f0", 180, 0.35, 4);
@@ -1938,7 +1952,7 @@ function castSkill(h, key, aim) {
         h.yoneQStackUntil = G.time + 6.0;
         if (h.yoneQStacks >= 2 && h.isPlayer) addText(h.x, h.y - 14, "🌪️ 旋風就緒", "#7dd3fc", true);
       }
-      G.aoes.push({ kind: "yoneThrust", x: h.x, y: h.y, angle: aim.angle, len: 195, halfW: 26, t: 0, dur: 0.18, team: h.team });
+      G.aoes.push({ kind: "yoneThrust", x: h.x, y: h.y, angle: aim.angle, len: 150, halfW: 26, t: 0, dur: 0.18, team: h.team });
       if (h.isPlayer) sfx("cast");
     }
   } else if (key === "q" && arch === "peach") {
@@ -1973,18 +1987,17 @@ function castSkill(h, key, aim) {
     G.aoes.push({ kind: "slash", x: h.x, y: h.y, r: 160, angle: aim.angle, arc: 2.0, t: 0, dur: 0.26, team: h.team });
     if (h.isPlayer) sfx("cast");
   } else if (key === "q" && arch === "tank") {
-    // 盾擊：72+0.72ad（任務三十七） + 35% 緩速 1.2s（原英雄暈眩 0.7s 依規格改為緩速，開戰控制交給 E 撞暈/R）
-    h.facing = aim.angle; h.atkAnim = 0.3; h.atkAnimAngle = aim.angle;
-    var bashDmg = (56 + 0.56 * s.ad) * rm;   // 任務六十六守護者大砍
-    enemyUnitsOf(h.team).forEach(function (u) {
-      if (dist(h, u) - u.r > 130) return;
-      var ad = Math.abs(angDiff(Math.atan2(u.y - h.y, u.x - h.x), aim.angle));
-      if (ad > 1.0) return;
-      damage(u, bashDmg, h, { skill: true, dmgType: "phys" });
-      applySlow(u, 0.25, 0.9);
-      addParticles(u.x, u.y - 10, 10, "#fde68a", 180, 0.35, 4);
-    });
-    G.aoes.push({ kind: "slash", x: h.x, y: h.y, r: 145, angle: aim.angle, arc: 2.0, t: 0, dur: 0.26, team: h.team });
+    // 重力鐵鉤（任務六十七布里克）：射程 390、速度 780，命中拉回身前＋暈眩 0.85s
+    h.facing = aim.angle;
+    var hCos = Math.cos(aim.angle), hSin = Math.sin(aim.angle);
+    G.projectiles.push({ kind: "brickHook", team: h.team, source: h, target: null,
+      x: h.x + hCos * 22, y: h.y - 8 + hSin * 22,
+      vx: hCos * 780, vy: hSin * 780, angle: aim.angle,
+      ox: h.x, oy: h.y, maxDist: def.aimLength || 390, traveled: 0,
+      radius: 18, life: (def.aimLength || 390) / 780 + 0.05,
+      dmg: (85 + 0.65 * s.ad + 0.55 * s.ap) * rm, state: "out", hooked: null,
+      pullSpeed: 1050, color: "#facc15", skill: true, dmgType: "magic" });
+    addParticles(h.x + hCos * 22, h.y - 8 + hSin * 22, 10, "#fde047", 150, 0.3, 4);
     if (h.isPlayer) sfx("cast");
   } else if (key === "w" && arch === "mage") {
     // 霜凍新星：瞄準處範圍法傷 + 緩速，中心定身
@@ -2005,12 +2018,14 @@ function castSkill(h, key, aim) {
     G.aoes.push({ kind: "ring", x: tx, y: ty, r: def.aimRadius, t: 0, dur: 0.42, team: h.team });
     if (h.isPlayer) sfx("cast");
   } else if (key === "w" && arch === "tank") {
-    // 守護之光（任務六十六大砍盾奶）
-    addShield(h, (86 + 12 * (h.level - 1)) * rm, 3.0, h);
-    healHero(h, (40 + 8 * (h.level - 1) + 0.16 * s.ap) * rm, h);
-    addParticles(h.x, h.y - 8, 38, "#4ade80", 230, 0.65, 5);
-    G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: def.aimRadius, t: 0, dur: 0.42, team: h.team });
-    if (h.isPlayer) sfx("cast");
+    // 超頻推進（任務六十七布里克）：無硬直、移速 +10%、護盾 (80 + 8% maxHp)*rm，持續 2.5s
+    h.speedBuffFactor = Math.max(
+      G.time < (h.speedBuffUntil || 0) ? (h.speedBuffFactor || 0) : 0, 0.10);
+    h.speedBuffUntil = G.time + 2.5;
+    addShield(h, Math.round((80 + h.maxHp * 0.08) * rm), 2.5, h);
+    addParticles(h.x, h.y - 8, 22, "#38bdf8", 200, 0.5, 4.5);
+    G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: def.aimRadius || 110, t: 0, dur: 0.38, team: h.team });
+    if (h.isPlayer) { sfx("cast"); addText(h.x, h.y, "⚡ 超頻推進", "#7dd3fc", true); }
   } else if (key === "w" && arch === "assassin") {
     // 任務六十六靈魂之斬（類犽凝 W）：大扇形物魔雙傷＋命中獲盾
     h.facing = aim.angle; h.atkAnim = 0.28; h.atkAnimAngle = aim.angle;
@@ -2216,8 +2231,19 @@ function castSkill(h, key, aim) {
       dmg: (70 + 0.55 * s.ad) * rm, color: "#a855f7", skill: true, dmgType: "phys" });
     addParticles(h.x, h.y - 10, 12, "#a855f7", 150, 0.35, 4);
     if (h.isPlayer) sfx("cast");
+  } else if (key === "e" && arch === "tank") {
+    // 震地重擊（任務六十七布里克）：距離 155、半徑 80，0.22s 蓄力預警後重擊擊飛 0.75s
+    var etx = clamp(aim.x, 40, WORLD.w - 40), ety = clamp(aim.y, 40, WORLD.h - 40);
+    var edd = distXY(h.x, h.y, etx, ety);
+    var maxER = def.castRange || 155;
+    if (edd > maxER) { etx = h.x + (etx - h.x) / edd * maxER; ety = h.y + (ety - h.y) / edd * maxER; }
+    h.facing = (edd > 1) ? Math.atan2(ety - h.y, etx - h.x) : h.facing;
+    h.moving = false; h.dashTime = 0;
+    h.brickEWindup = { t: 0, dur: 0.22, x: etx, y: ety, r: def.aimRadius || 80, rm: rm, ad: s.ad };
+    addParticles(etx, ety, 10, "#fde047", 140, 0.3, 4);
+    if (h.isPlayer) sfx("cast");
   } else if (key === "e") {
-    // 位移距離（任務九）：遊俠翻滾 135（900*0.15）/ 劍士影襲 155（861*0.18）/ 守護者衝撞 140（824*0.17），與 dashDist 同步
+    // 位移距離（任務九）：遊俠翻滾 135（900*0.15）/ 劍士影襲 155（861*0.18），與 dashDist 同步
     var a = aim.angle;
     h.facing = a;
     if (arch === "melee") {
@@ -2225,7 +2251,6 @@ function castSkill(h, key, aim) {
       h.dashHitSet = [];   // 路徑命中去重（updateHeroCommon 套緩速+標記）
       h.comboBoostUntil = G.time + 3.0;   // 下一次 Q 或普攻 +20%
     }
-    else if (arch === "tank") { h.dashTime = 0.17; h.dashVx = Math.cos(a) * 824; h.dashVy = Math.sin(a) * 824; }
     else {
       h.dashTime = 0.15; h.dashVx = Math.cos(a) * 900; h.dashVy = Math.sin(a) * 900;
       h.rollShotUntil = G.time + 2.5;   // 2.5s 內下次普攻附帶移速 +15%/1.2s
@@ -2257,20 +2282,14 @@ function castSkill(h, key, aim) {
     addParticles(h.x, h.y, 14, TEAM[h.team].light, 160, 0.35, 4);
     if (h.isPlayer) { sfx("cast"); addText(h.x, h.y, "🌀 千刃蓄勢", "#fde047", true); }
   } else if (key === "r" && arch === "tank") {
-    // 聖光領域（任務六十六大砍傷害、緩速與盾奶）
-    var holyDmg = (138 + 0.82 * s.ad + 0.50 * s.ap) * rm;
-    enemyUnitsOf(h.team).forEach(function (u) {
-      if (dist(h, u) <= def.aimRadius + u.r * 0.5) {
-        damage(u, holyDmg, h, { skill: true, isUlt: true, dmgType: "magic" });
-        applySlow(u, 0.25, 1.5);
-      }
-    });
-    addShield(h, (110 + 12.5 * (h.level - 1)) * rm, 3.2, h);
-    healHero(h, (70 + 10 * (h.level - 1)) * rm, h);
-    G.aoes.push({ kind: "ring", x: h.x, y: h.y, r: def.aimRadius, t: 0, dur: 0.55, team: h.team });
-    addParticles(h.x, h.y - 8, 28, "#fde68a", 320, 0.75, 5.5, "spark");
+    // 磁力漩渦（任務六十七布里克）：1.8s 吟唱（60° 扇形、半徑 270），每 0.3s 法傷＋壓制＋牽引，開始給護盾
+    h.facing = aim.angle; h.moving = false; h.dashTime = 0;
+    addShield(h, Math.round((100 + h.maxHp * 0.08) * rm), 2.4, h);
+    h.brickRChannel = { t: 0, dur: 1.8, tickT: 0, ticks: 0, angle: aim.angle,
+      r: def.aimRadius || 270, halfArc: Math.PI / 6, rm: rm, ap: s.ap, ad: s.ad };
+    addParticles(h.x, h.y - 8, 24, "#38bdf8", 240, 0.55, 5);
     sfx("boom");
-    if (!reducedMotion && dist(h, G.player) < 700) G.cam.shake = Math.max(G.cam.shake, 4.5);
+    if (h.isPlayer) addText(h.x, h.y, "🌀 磁力漩渦", "#7dd3fc", true);
   } else if (key === "r" && arch === "assassin") {
     // 任務六十六命運封殺（類犽凝 R）：0.40s 前搖長條預警，隨後貫穿 420 拉近擊飛暈眩 0.7s
     h.facing = aim.angle; h.moving = false; h.dashTime = 0;
@@ -2717,6 +2736,64 @@ function updateProjectiles(dt) {
         dead = true;
       }
       if (p.x < -30 || p.x > WORLD.w + 30 || p.y < -30 || p.y > WORLD.h + 30) dead = true;
+    } else if (p.kind === "brickHook") {
+      if (!p.source || !p.source.alive) { dead = true; }
+      else if (p.state === "out") {
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        p.traveled = (p.traveled || 0) + 780 * dt;
+        var hookUnits = enemyUnitsOf(p.team);
+        var hitU = null, hitD = 1e9;
+        for (var hi = 0; hi < hookUnits.length; hi++) {
+          var hu = hookUnits[hi];
+          if (isKongFlying(hu)) continue;
+          var hd = distXY(p.x, p.y, hu.x, hu.y - 8);
+          if (hd <= p.radius + hu.r && hd < hitD) { hitD = hd; hitU = hu; }
+        }
+        if (hitU) {
+          damage(hitU, p.dmg, p.source, { skill: true, dmgType: "magic" });
+          if (hitU.alive && !hasSuperArmor(hitU) && !itemInvincible(hitU)) {
+            p.state = "pull";
+            p.hooked = hitU;
+            p.life = 0.65;
+            applyStun(hitU, 0.85);
+            if (hitU.kind === "hero") {
+              interruptRecall(hitU); interruptPeachChannel(hitU); interruptSamusBeam(hitU); interruptSamusCharge(hitU); interruptBrickR(hitU);
+              addText(hitU.x, hitU.y - 16, "🪝 勾中!", "#fde047", true);
+            }
+            addParticles(hitU.x, hitU.y - 10, 14, "#fde047", 200, 0.45, 4.5);
+            sfx("boom");
+          } else {
+            p.state = "retract"; p.life = 0.25;
+          }
+        } else if (p.traveled >= (p.maxDist || 390)) {
+          p.state = "retract"; p.life = 0.25;
+        }
+      } else if (p.state === "pull") {
+        var tgt = p.hooked;
+        if (!tgt || !tgt.alive) { dead = true; }
+        else {
+          var destX = clamp(p.source.x + Math.cos(p.angle) * 46, 46, WORLD.w - 46);
+          var destY = clamp(p.source.y + Math.sin(p.angle) * 46, 60, WORLD.h - 60);
+          var pdx = destX - tgt.x, pdy = destY - tgt.y;
+          var pd = Math.sqrt(pdx * pdx + pdy * pdy);
+          var stepP = (p.pullSpeed || 1050) * dt;
+          if (pd <= stepP + 12) {
+            tgt.x = destX; tgt.y = destY;
+            p.x = tgt.x; p.y = tgt.y - 8;
+            dead = true;
+          } else {
+            tgt.x = clamp(tgt.x + (pdx / pd) * stepP, 46, WORLD.w - 46);
+            tgt.y = clamp(tgt.y + (pdy / pd) * stepP, 60, WORLD.h - 60);
+            p.x = tgt.x; p.y = tgt.y - 8;
+          }
+        }
+      } else {
+        var rdx = p.source.x - p.x, rdy = (p.source.y - 8) - p.y;
+        var rd = Math.sqrt(rdx * rdx + rdy * rdy);
+        var stepR = 1250 * dt;
+        if (rd <= stepR + 12) dead = true;
+        else { p.x += (rdx / rd) * stepR; p.y += (rdy / rd) * stepR; }
+      }
     } else if (p.kind === "yoneTornado") {
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (!p.hitSet) p.hitSet = [];
@@ -2879,6 +2956,68 @@ function updateHeroCommon(h, dt) {
     h.yoneE.t += dt;
     if (h.yoneE.t >= h.yoneE.dur) yoneEReturn(h, false);
   }
+  if (h.brickEWindup) {
+    if (isStunned(h) || isSleeping(h)) {
+      h.brickEWindup = null;
+    } else {
+      h.moving = false;
+      h.brickEWindup.t += dt;
+      if (h.brickEWindup.t >= h.brickEWindup.dur) {
+        var ew = h.brickEWindup;
+        h.brickEWindup = null;
+        var eDmgB = (70 + 0.65 * ew.ad) * ew.rm;
+        enemyUnitsOf(h.team).forEach(function (u) {
+          if (isKongFlying(u)) return;
+          if (distXY(ew.x, ew.y, u.x, u.y) <= ew.r + u.r * 0.5) {
+            damage(u, eDmgB, h, { skill: true, dmgType: "phys" });
+            if (u.alive) {
+              applyStun(u, 0.75);
+              if (!hasSuperArmor(u)) addText(u.x, u.y - 14, "💥 擊飛", "#fde047", true);
+            }
+            addParticles(u.x, u.y - 10, 10, "#fde047", 190, 0.4, 4);
+          }
+        });
+        G.aoes.push({ kind: "ring", x: ew.x, y: ew.y, r: ew.r, t: 0, dur: 0.35, team: h.team });
+        addParticles(ew.x, ew.y, 22, "#facc15", 240, 0.45, 4.5);
+        sfx("boom");
+        if (!reducedMotion && dist(h, G.player) < 700) G.cam.shake = Math.max(G.cam.shake, 4.5);
+      }
+    }
+  }
+  if (h.brickRChannel) {
+    if (isStunned(h) || isSleeping(h)) {
+      interruptBrickR(h);
+    } else {
+      var ch = h.brickRChannel;
+      h.moving = false;
+      ch.t += dt;
+      ch.tickT -= dt;
+      while (ch.tickT <= 0 && ch.ticks < 6) {
+        ch.tickT += 0.30;
+        ch.ticks++;
+        var rTickDmg = (34 + 0.24 * ch.ap + 0.15 * ch.ad) * ch.rm;
+        enemyUnitsOf(h.team).forEach(function (u) {
+          if (isKongFlying(u)) return;
+          var du = dist(h, u);
+          if (du > ch.r + u.r * 0.5) return;
+          var ad = Math.abs(angDiff(safeAngleTo(h, u, ch.angle), ch.angle));
+          if (ad > ch.halfArc) return;
+          damage(u, rTickDmg, h, { skill: true, isUlt: ch.ticks === 1, dmgType: "magic" });
+          if (u.alive) {
+            applyStun(u, 0.36);
+            if (!hasSuperArmor(u) && !itemInvincible(u) && du > 48) {
+              var pa = safeAngleTo(u, h, ch.angle + Math.PI);
+              var pullStep = Math.min(28, du - 44);
+              u.x = clamp(u.x + Math.cos(pa) * pullStep, 46, WORLD.w - 46);
+              u.y = clamp(u.y + Math.sin(pa) * pullStep, 60, WORLD.h - 60);
+            }
+          }
+          addParticles(u.x, u.y - 10, 6, "#38bdf8", 140, 0.3, 3.5);
+        });
+      }
+      if (ch.t >= ch.dur) h.brickRChannel = null;
+    }
+  }
   if (h.yoneRWindup) {
     if (isStunned(h) || isSleeping(h)) {
       h.yoneRWindup = null;
@@ -2998,7 +3137,8 @@ function updateHeroCommon(h, dt) {
       h.sleepUntil = 0; h.poisonUntil = 0; h.poisonDps = 0;
       h.toadShieldUntil = 0; h.toadOwner = null; h.toadDps = 0;
       h.recallActive = false; h.recallTimer = 0;   // 任務二十四：復活清回城/恢復，utilCds 保留
-      h.recoveryUntil = 0; h.recoveryRate = 0;
+      h.recoveryUntil = 0; h.recoveryRate = 0; h.recoveryMpRate = 0;
+      h.brickEWindup = null; h.brickRChannel = null;
       addParticles(h.x, h.y, 30, TEAM[h.team].main, 180, 0.7, 5);
       feed(h.name + " 已復活");
       if (h.isPlayer) announce("已復活", "回到戰場！");
@@ -3027,9 +3167,12 @@ function updateHeroCommon(h, dt) {
      受重傷 -40% 與泉水禁療影響）；每秒綠粒子＋淡綠光環（render drawHero） */
   if (G.time < (h.recoveryUntil || 0) && h.recoveryRate > 0) {
     healHero(h, h.recoveryRate * dt, "recovery", { silent: true });
+    if ((h.recoveryMpRate || 0) > 0)
+      h.mp = Math.min(h.maxMp, h.mp + h.recoveryMpRate * dt);
     if (G.time >= (h.recoveryFxAt || 0)) {
       h.recoveryFxAt = G.time + 1;
       addParticles(h.x, h.y - 12, LOW_FX ? 4 : 8, "#4ade80", 110, 0.5, 4);
+      addParticles(h.x, h.y - 12, LOW_FX ? 2 : 4, "#38bdf8", 90, 0.45, 3.5);
     }
   }
   updatePoison(h);   // 任務二十六：中毒每 0.5s 結算（可能致死，下方流程以 alive 把關）
@@ -3141,10 +3284,10 @@ function updateHeroCommon(h, dt) {
     }
   }
   if (h.samusChargingQ) {
-    h.samusChargeTime = Math.min(h.samusMaxCharge || 1.1, h.samusChargeTime + dt);
+    h.samusChargeTime = Math.min(h.samusMaxCharge || 1.25, h.samusChargeTime + dt);
     h.samusHoldTime = (h.samusHoldTime || 0) + dt;
     if (h.samusChargeAngle != null) h.facing = h.samusChargeAngle;
-    if (h.samusChargeTime >= (h.samusMaxCharge || 1.1) && !h.samusFullNotified) {
+    if (h.samusChargeTime >= (h.samusMaxCharge || 1.25) && !h.samusFullNotified) {
       h.samusFullNotified = true;
       beep(1180, 0.2, "triangle", 0.08, 1560);
       addParticles(h.x, h.y - 12, LOW_FX ? 10 : 22, "#38bdf8", 230, 0.5, 5);
@@ -3528,19 +3671,6 @@ function updateHeroCommon(h, dt) {
           addParticles(u.x, u.y - 10, 8, "#d6a05a", 170, 0.35, 4);
         }
       });
-    }
-    // 守護者衝撞：撞到敵方英雄造成傷害並暈眩
-    if (h.archetype === "tank" && !h.dashHitDone) {
-      var foeH = G.heroes.filter(function (o) { return o.alive && o.team !== h.team && !sheikIsStealthed(o); })[0];   // 任務三十四：衝撞不指向鎖定隱匿
-      if (foeH && dist(h, foeH) <= 64) {
-        h.dashHitDone = true;
-        h.dashTime = Math.min(h.dashTime, 0.04);
-        var ss = heroStats(h);
-        damage(foeH, (56 + 0.46 * ss.ad) * skillRankMul(h, "e"), h, { skill: true, dmgType: "phys" });
-        applyStun(foeH, 0.6);
-        addText(foeH.x, foeH.y, "💫 撞暈", "#fde047", true);
-        addParticles(foeH.x, foeH.y - 10, 18, "#fde68a", 230, 0.45, 5);
-      }
     }
     // 任務二十六碧姬撞撞：撞敵英雄/建築/世界邊界或衝刺結束即引爆
     if (h.archetype === "peach" && h.peachDash) {

@@ -96,11 +96,11 @@ var DIFFS = {
   hard:   { label: "困難", hpMul: 1, adMul: 1, skillMul: 1, goldMul: 1,
             react: 0.22, reactMin: 0.18, reactMax: 0.26, comboDelay: 0.16,
             aimErr: 0.06, dodgeChance: 0.75, dashDodge: true,  aaHesitate: 0.00,
-            kiteChance: 0.85, retreatBonus: 0.00, execP: 0.30, execMe: 0.32, samusCharge: 0.95 },
+            kiteChance: 0.85, retreatBonus: 0.00, execP: 0.30, execMe: 0.32, samusCharge: 1.00 },
   expert: { label: "地獄", hpMul: 1, adMul: 1, skillMul: 1, goldMul: 1,
             react: 0.12, reactMin: 0.10, reactMax: 0.15, comboDelay: 0.05,
             aimErr: 0.025, dodgeChance: 0.94, dashDodge: true, aaHesitate: 0.00,
-            kiteChance: 1.00, retreatBonus: -0.04, execP: 0.38, execMe: 0.24, samusCharge: 1.10 }
+            kiteChance: 1.00, retreatBonus: -0.04, execP: 0.38, execMe: 0.24, samusCharge: 1.18 }
 };
 
 var KONG_MAX_HOLD = 2.4;
@@ -109,7 +109,7 @@ var KONG_MAX_HOLD = 2.4;
 /* 任務二十四：底部三鍵（回城吟唱 3.0s／恢復冷卻 45s 五秒回 10% 最大生命／
    瞬移冷卻 75s 距離 96px；恢復/瞬移冷卻受訓練 cdMul、不受裝備 CDR）；
    藍 buff 野怪重生 105 -> 70s（killUnit 寫 respawnAt、小地圖倒數自動同步） */
-var RECALL_DUR = 3.0, RECOVERY_CD = 45, RECOVERY_DUR = 5.0, RECOVERY_RATIO = 0.10;
+var RECALL_DUR = 3.0, RECOVERY_CD = 45, RECOVERY_DUR = 5.0, RECOVERY_RATIO = 0.15, RECOVERY_MP_RATIO = 0.15;
 var FLICKER_CD = 75, FLICKER_DIST = 96;
 var JUNGLE_INITIAL_SPAWN = 15;   // 任務五十三：開局 15 秒刷新全場 6 組野怪
 var BUFF_RESPAWN = 65;           // 任務五十三：藍／紅 Buff 重生 65 秒
@@ -171,14 +171,14 @@ var JUNGLE_CAMPS = (function () {
 
 // 任務六十六：技能分級硬直表（秒；施法後鎖定移動與普攻，0 表示幾乎無硬直或自有前搖/位移）
 var SKILL_CAST_LOCKS = {
-  "ranged:q": 0.12, "ranged:w": 0.15, "ranged:e": 0,    "ranged:r": 0.06,
+  "ranged:q": 0,    "ranged:w": 0.15, "ranged:e": 0,    "ranged:r": 0,
   "melee:q":  0.15, "melee:w":  0.08, "melee:e":  0,    "melee:r":  0,
   "mage:q":   0.15, "mage:w":   0.16, "mage:e":   0,    "mage:r":   0.30,
-  "tank:q":   0.16, "tank:w":   0.06, "tank:e":   0,    "tank:r":   0.30,
+  "tank:q":   0.16, "tank:w":   0,    "tank:e":   0,    "tank:r":   0,
   "assassin:q": 0.14, "assassin:w": 0.16, "assassin:e": 0, "assassin:r": 0,
   "kong:q":   0,    "kong:w":   0,    "kong:e":   0,    "kong:r":   0,
-  "peach:q":  0.14, "peach:w":  0,    "peach:e":  0.06, "peach:r":  0,
+  "peach:q":  0.14, "peach:w":  0,    "peach:e":  0,    "peach:r":  0,
   "samus:q":  0.15, "samus:w":  0,    "samus:e":  0.14, "samus:r":  0.25,
-  "fox:q":    0.12, "fox:w":    0,    "fox:e":    0.04, "fox:r":    0.28,
+  "fox:q":    0,    "fox:w":    0,    "fox:e":    0,    "fox:r":    0.28,
   "sheik:q":  0.12, "sheik:w":  0,    "sheik:e":  0.15, "sheik:r":  0.25
 };

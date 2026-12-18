@@ -1103,7 +1103,7 @@ function drawHeroToken(h, sp, now) {
     var scfg = propsCfg && propsCfg.front;
     var cannonAng = heroPropAngle(h, false);
     var mz = getHeroPropAnchorLocal(h, "front", (scfg && scfg.muzzleX) || 0.96, (scfg && scfg.muzzleY) || 0.50, cannonAng, !!h.samusBeam);
-    var chargeRatio = h.samusChargingQ ? clamp(h.samusChargeTime / (h.samusMaxCharge || 1.1), 0, 1) : 0;
+    var chargeRatio = h.samusChargingQ ? clamp(h.samusChargeTime / (h.samusMaxCharge || 1.25), 0, 1) : 0;
     if (h.samusChargingQ || h.samusBeam || (h.samusEmpoweredAtk && G.time < (h.samusEmpoweredUntil || 0))) {
       var glowR = h.samusChargingQ
         ? (6 + 16 * chargeRatio)
@@ -1456,7 +1456,7 @@ function drawHeroVectorBody(h, col, now) {
     ctx.lineTo(cbX + cfx * 24, cbY + cfy * 24); ctx.stroke();
     var tipX = cbX + cfx * 34, tipY = cbY + cfy * 34;
     var chargeRatio = h.samusChargingQ
-      ? clamp(h.samusChargeTime / (h.samusMaxCharge || 1.1), 0, 1) : 0;
+      ? clamp(h.samusChargeTime / (h.samusMaxCharge || 1.25), 0, 1) : 0;
     var glowR = h.samusChargingQ ? 6 + 16 * chargeRatio
       : (h.samusBeam ? 13 : (h.samusEmpoweredAtk ? 10 + Math.sin(now / 100) * 2 : 6.5));
     ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = LOW_FX ? 0 : 20;
@@ -1858,7 +1858,7 @@ function drawHero(h, now) {
   }
   // 任務二十八：薩姆斯蓄能進度弧（青色，滿圈白脈動）
   if (h.samusChargingQ) {
-    var scr = clamp(h.samusChargeTime / (h.samusMaxCharge || 1.1), 0, 1);
+    var scr = clamp(h.samusChargeTime / (h.samusMaxCharge || 1.25), 0, 1);
     ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 5; ctx.lineCap = "round";
     ctx.beginPath(); ctx.arc(0, -4, 37, 0, Math.PI * 2); ctx.stroke();
     if (scr >= 1) {
@@ -2079,6 +2079,34 @@ function drawKongTelegraphs(now) {
       }
       ctx.restore();
     }
+    if (h.archetype === "tank" && h.brickEWindup) {
+      var ew = h.brickEWindup, epB = clamp(ew.t / Math.max(0.01, ew.dur), 0, 1);
+      ctx.save();
+      ctx.fillStyle = "rgba(250,204,21,.20)";
+      ctx.beginPath(); ctx.arc(ew.x, ew.y, ew.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(250,204,21,.34)";
+      ctx.beginPath(); ctx.arc(ew.x, ew.y, ew.r * epB, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#fde047"; ctx.lineWidth = 3;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath(); ctx.arc(ew.x, ew.y, ew.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (h.archetype === "tank" && h.brickRChannel) {
+      var ch = h.brickRChannel, ha = ch.halfArc || (Math.PI / 6);
+      ctx.save();
+      ctx.fillStyle = h.team === "red" ? "rgba(251,113,133,.20)" : "rgba(56,189,248,.22)";
+      ctx.beginPath(); ctx.moveTo(h.x, h.y);
+      ctx.arc(h.x, h.y, ch.r, ch.angle - ha, ch.angle + ha); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#7dd3fc"; ctx.lineWidth = 3.5; ctx.stroke();
+      var pullWave = 1 - ((now / 420) % 1);
+      ctx.strokeStyle = "rgba(253,224,71,.75)"; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(h.x, h.y, Math.max(24, ch.r * pullWave), ch.angle - ha, ch.angle + ha); ctx.stroke();
+      var pullWave2 = 1 - (((now / 420) + 0.5) % 1);
+      ctx.strokeStyle = "rgba(125,211,252,.65)"; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(h.x, h.y, Math.max(24, ch.r * pullWave2), ch.angle - ha, ch.angle + ha); ctx.stroke();
+      ctx.restore();
+    }
     if (h.archetype !== "kong") return;
     var edge = h.team === "red" ? "#ff465e" : "#38bdf8";
     if (h.kongWindup) {
@@ -2282,18 +2310,19 @@ function drawAimIndicator(now) {
     ctx.restore();
   } else if (def.aim === "line") {
     // 任務二十九：薩姆斯 R 雷射指示器半寬 40（440x80）；任務六十六影刃 2 層旋風 Q 長 340
-    var lineLen = (p.archetype === "assassin" && aiming.key === "q" && (p.yoneQStacks || 0) >= 2 && G.time < (p.yoneQStackUntil || 0)) ? 340 : (def.aimLength || 390);
-    var lineW = (p.archetype === "samus" && aiming.key === "r") ? 40 : ((p.archetype === "assassin" && aiming.key === "q" && lineLen > 250) ? 32 : 15);
+    var lineLen = (p.archetype === "assassin" && aiming.key === "q" && (p.yoneQStacks || 0) >= 2 && G.time < (p.yoneQStackUntil || 0)) ? 265 : (def.aimLength || 390);
+    var lineW = (p.archetype === "samus" && aiming.key === "r") ? 40 : ((p.archetype === "assassin" && aiming.key === "q" && lineLen > 220) ? 32 : 15);
     arrow(aim.angle, lineLen, lineW);
     if (def.aimRadius)   // 任務二十六碧姬 W：終點爆炸半徑 90 圈
       circle(p.x + Math.cos(aim.angle) * (def.aimLength || 165),
              p.y + Math.sin(aim.angle) * (def.aimLength || 165), def.aimRadius, true);
   } else if (def.aim === "fan") {
     var fanR = def.aimRadius || 155;
+    var fanHalf = (p.archetype === "tank" && aiming.key === "r") ? (Math.PI / 6) : 1.0;
     ctx.fillStyle = fill;
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
-    ctx.arc(p.x, p.y, fanR, aim.angle - 1.0, aim.angle + 1.0);
+    ctx.arc(p.x, p.y, fanR, aim.angle - fanHalf, aim.angle + fanHalf);
     ctx.closePath(); ctx.fill();
     ctx.strokeStyle = edge; ctx.lineWidth = 3.5; ctx.stroke();
     arrow(aim.angle, Math.min(120, fanR - 40), 7);
@@ -2927,6 +2956,24 @@ function render(now) {
       ctx.closePath(); ctx.fill();
       ctx.fillStyle = "#ffffff";
       ctx.beginPath(); ctx.arc(16, 0, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+    if (p.kind === "brickHook") {
+      if (p.source) {
+        ctx.save();
+        ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 4.5; ctx.setLineDash([7, 5]);
+        ctx.beginPath(); ctx.moveTo(p.source.x, p.source.y - 8); ctx.lineTo(p.x, p.y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle || 0);
+      ctx.shadowColor = "#facc15"; ctx.shadowBlur = LOW_FX ? 0 : 14;
+      ctx.fillStyle = "#fde047"; ctx.strokeStyle = "#78350f"; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(18, 0); ctx.lineTo(-4, -14); ctx.lineTo(2, -5);
+      ctx.lineTo(-10, -5); ctx.lineTo(-10, 5); ctx.lineTo(2, 5); ctx.lineTo(-4, 14);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
       return;
     }
