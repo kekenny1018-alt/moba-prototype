@@ -5,7 +5,7 @@
    單人 MOBA 原型 — 原創 2D 俯視單線推塔
    玩家（藍） vs AI 英雄（紅）：兵線、防禦塔、主堡、技能、商店
    ============================================================ */
-var WORLD = { w: 3000, h: 1600, laneY: 800 };   // 任務十五：左下往右上斜向地圖 3000x1600，中點 (1500,800)
+var WORLD = { w: 3900, h: 2080, laneY: 1040 };   // 任務六十九：放大 30% 至 3900x2080，中點 (1950,1040)
 /* 任務二十等級上限 18；任務二十二後期經驗微加速（第一波 200 XP 穩升 Lv2 不變）：
    xpToNext(lv)=150+(lv-1)*50+(lv-1)^2*2，lv>=18 回 0。
    查表 150/202/258/318/382/450/522/598/678/762/850/942/1038/1138/1242/1350/1462；
@@ -29,18 +29,18 @@ function structureRange(st) { return st && st.kind === "nexus" ? NEXUS_RANGE : T
    FOUNTAIN_R 回復圈、FOUNTAIN_ATK_R 雷射射程、FOUNTAIN_BAN_R AI 絕對禁區。 */
 var FOUNTAIN_R = 105, FOUNTAIN_ATK_R = 145, FOUNTAIN_BAN_R = 215;
 var FOUNTAIN_POS = {
-  blue: { kind: "fountain", team: "blue", name: "泉水", x: 200, y: 1400 },   // 左下（initLane 同步）
-  red:  { kind: "fountain", team: "red",  name: "泉水", x: 2800, y: 200 }     // 右上（initLane 同步）
+  blue: { kind: "fountain", team: "blue", name: "泉水", x: 260, y: 1820 },   // 左下（initLane 同步）
+  red:  { kind: "fountain", team: "red",  name: "泉水", x: 3640, y: 260 }     // 右上（initLane 同步）
 };
-/* 任務十四 LANE 兵線主軸座標系（s/d 抽象層）＋任務十五切換斜向：
+/* 任務十四 LANE 兵線主軸座標系（s/d 抽象層）＋任務六十九放大 30%：
    s = 沿兵線主軸距藍泉水的距離，d = 法線偏移（d<0 左上方野區＝藍 Buff 側，d>0 右下方）。
-   藍泉水 (200,1400) 左下 -> 紅泉水 (2800,200) 右上，len≈2863.56、angle≈-24.78°，
-   中點 (1500,800)；建築生成/出兵/小兵推進/updateAI 站位與夾制皆在 (s,d) 空間運算。 */
+   藍泉水 (260,1820) 左下 -> 紅泉水 (3640,260) 右上，len≈3722.63、angle≈-24.78°，
+   中點 (1950,1040)；建築生成/出兵/小兵推進/updateAI 站位與夾制皆在 (s,d) 空間運算。 */
 var LANE = {
-  x0: 200, y0: 1400, x1: 2800, y1: 200, len: 2863.56,
+  x0: 260, y0: 1820, x1: 3640, y1: 260, len: 3722.63,
   ux: 0.90796, uy: -0.41906,   // 主軸單位向量（藍泉水 -> 紅泉水）
   nx: 0.41906, ny: 0.90796,    // 法線單位向量（順時針 90 度）
-  angle: -0.43242, midS: 1431.78
+  angle: -0.43242, midS: 1861.32
 };
 function initLane(x0, y0, x1, y1) {
   var dx = x1 - x0, dy = y1 - y0;
@@ -144,9 +144,9 @@ var LOCKSTEP_STEP_DT = 1 / LOCKSTEP_HZ;
 var LOCKSTEP_INPUT_DELAY = 3;         // 任務五十八：3 幀 ≈ 100ms 輸入緩衝（20Hz 時可改 2）
 var LOCKSTEP_CHECKSUM_INTERVAL = 60;  // 每 60 幀（2.0 秒）核對一次同步 checksum
 var RENDER_TELEPORT_SNAP = 150;       // 視覺插值瞬移門檻：單幀位移 > 150px 直接對齊不插值
-initLane(200, 1400, 2800, 200);   // 任務十五：左下->右上斜向，len≈2863.56、angle≈-24.78°
+initLane(260, 1820, 3640, 260);   // 任務六十九：左下->右上斜向放大 30%，len≈3722.63、angle≈-24.78°
 
-/* 任務五十三：斜向地圖 180° 點對稱野區配置（藍側 3 組＋紅側 180° 鏡像 3 組） */
+/* 任務五十三/六十九：斜向地圖 180° 點對稱野區配置（藍側 3 組＋紅側 180° 鏡像 3 組） */
 var JUNGLE_CAMP_TYPES = {
   blue:  { label: "藍 Buff", icon: "🔵", r: 30, hp: 1350, hpPerMin: 55, hpPerRespawn: 200, ad: 38, adPerRespawn: 4, atkCd: 1.10, speed: 110, gold: 130, xp: 145, healPct: 0,    respawn: BUFF_RESPAWN,       buff: "blue" },
   red:   { label: "紅 Buff", icon: "🔴", r: 30, hp: 1350, hpPerMin: 55, hpPerRespawn: 200, ad: 42, adPerRespawn: 4, atkCd: 1.05, speed: 112, gold: 130, xp: 145, healPct: 0,    respawn: BUFF_RESPAWN,       buff: "red"  },
@@ -154,9 +154,9 @@ var JUNGLE_CAMP_TYPES = {
 };
 var JUNGLE_CAMPS = (function () {
   var defs = [
-    { id: "blue_blue",  side: "blue", campType: "blue",  s: 1070, d: -350 },
-    { id: "blue_small", side: "blue", campType: "small", s: 730,  d: -295 },
-    { id: "blue_red",   side: "blue", campType: "red",   s: 1070, d: 350  }
+    { id: "blue_blue",  side: "blue", campType: "blue",  s: 1390, d: -455 },
+    { id: "blue_small", side: "blue", campType: "small", s: 950,  d: -385 },
+    { id: "blue_red",   side: "blue", campType: "red",   s: 1390, d: 455  }
   ];
   var list = [];
   defs.forEach(function (c) {

@@ -171,9 +171,9 @@ function findEnemyWarningThreat(h) {
       return { x: o.x, y: o.y, r: (o.meleeRWindup.radius || 190), isUlt: true };
     if (o.brickEWindup && distXY(o.brickEWindup.x, o.brickEWindup.y, h.x, h.y) <= (o.brickEWindup.r || 90) + 24)
       return { x: o.brickEWindup.x, y: o.brickEWindup.y, r: (o.brickEWindup.r || 90) + 12, isUlt: false };
-    if (o.brickRChannel && dist(o, h) <= (o.brickRChannel.r || 135) + 24 &&
+    if (o.brickRChannel && dist(o, h) <= (o.brickRChannel.r || 175) + 24 &&
         Math.abs(angDiff(safeAngleTo(o, h, o.brickRChannel.angle), o.brickRChannel.angle)) <= (o.brickRChannel.halfArc || Math.PI / 6) + 0.2)
-      return { x: o.x, y: o.y, r: (o.brickRChannel.r || 135), isUlt: true };
+      return { x: o.x, y: o.y, r: (o.brickRChannel.r || 175), isUlt: true };
     if (o.yoneRWindup) {
       var yw = o.yoneRWindup, yCos = Math.cos(yw.angle), ySin = Math.sin(yw.angle);
       var ydx = h.x - yw.ox, ydy = h.y - yw.oy;
@@ -389,10 +389,10 @@ function updateAI(h, dt) {
       return m.alive && m.team === h.team && dist(m, foeTower) <= structureRange(foeTower) + 280;
     });
     var foeDeadPushWindow = foeTowerAlive && !foe.alive && G.minions.some(function (m) {
-      return m.alive && m.team === h.team && dist(m, foeTower) <= 860;
+      return m.alive && m.team === h.team && dist(m, foeTower) <= 1050;
     });
     var hasPushPriority = foeTowerAlive && !stackDanger && (allyMinionsUnderFoeTower || foeDeadPushWindow ||
-      (allyWaveNearFoeTower && (dist(h, foeTower) < 640 || pHpRatio < 0.45)));
+      (allyWaveNearFoeTower && (dist(h, foeTower) < 780 || pHpRatio < 0.45)));
 
     // 狀態機（嚴格依 4 層優先級 + 0.35s stateLockUntil 保護）
     if (ai.state === "retreat" || ai.state === "heal") {
@@ -443,14 +443,14 @@ function updateAI(h, dt) {
       var noEnemyLaneWave = !G.minions.some(function (m) {
         return m.alive && m.team === enemyTeam && dist(h, m) < 420;
       });
-      var nearFoeTowerPush = foeTowerAlive && dist(h, foeTower) < 560 && allyWaveNearFoeTower;
+      var nearFoeTowerPush = foeTowerAlive && dist(h, foeTower) < 680 && allyWaveNearFoeTower;
       if (!hasPushPriority && !nearFoeTowerPush && waveSafe && noEnemyLaneWave && hpRatio > 0.60 && h.level >= 2 && (diff.kiteChance || 0.5) >= 0.25) {
         var bestMon = null, bestMonScore = -1e9;
         var isApHero = arch === "mage" || arch === "peach" || arch === "samus";
         (G.monsters || []).forEach(function (cand) {
           if (!cand || !cand.alive) return;
           var dCand = dist(h, cand);
-          if (dCand > 960) return;
+          if (dCand > 1250) return;
           var ownSide = cand.side === h.team;
           if (!ownSide && ((diff.kiteChance || 0) < 0.85 || hpRatio < 0.78)) return;
           if (cand.campType !== "small" && (h.level < 3 || hpRatio < 0.65)) return;
@@ -616,13 +616,13 @@ function updateAI(h, dt) {
         if (dP < 150 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && Math.random() < 0.8)
           tryAiCast("e", { angle: Math.atan2(h.y - knownFoe.y, h.x - knownFoe.x), x: h.x, y: h.y });
       } else if (!noHeroAggro && arch === "mage") {
-        // 任務六十八莉安格 AI：R 超遠轟炸 -> W 暈眩法球 -> Q 星芒法陣 -> E 護盾反噬
-        if (dP <= 640 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
-            (foe.hp / foe.maxHp < 0.65 || isStunned(foe) || (dP <= 420 && hpRatio > 0.50)))
+        // 任務六十八/六十九莉安格 AI：R 遠距轟炸(420) -> W 暈眩法球 -> Q 星芒法陣(280) -> E 護盾反噬
+        if (dP <= 415 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
+            (foe.hp / foe.maxHp < 0.65 || isStunned(foe) || (dP <= 340 && hpRatio > 0.50)))
           tryAiCast("r", aimAtPlayer());
         else if (dP <= 430 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.88)
           tryAiCast("w", aimAtPlayer());
-        else if (dP <= 415 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.90)
+        else if (dP <= 275 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.90)
           tryAiCast("q", aimAtPlayer());
         if ((dP < 240 || hpRatio < 0.72) && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
           tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
@@ -641,7 +641,7 @@ function updateAI(h, dt) {
         if (dP <= yqRange && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.9)
           tryAiCast("q", aimAtPlayer());
       } else if (!noHeroAggro && arch === "kong") {
-        if (dP >= 350 && dP <= 1200 && hpRatio > 0.55 && !towerDanger &&
+        if (dP >= 350 && dP <= 1550 && hpRatio > 0.55 && !towerDanger &&
             h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana && Math.random() < 0.45)
           tryAiCast("r", aimAtPlayer());
         else if (dP <= 126 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && Math.random() < 0.85)
@@ -722,8 +722,8 @@ function updateAI(h, dt) {
             Math.random() < 0.9)
           tryAiCast("q", aimAtPlayer());
       } else if (!noHeroAggro && arch === "tank") {
-        // 任務六十七/六十八布里克 AI：無小兵擋線出 Q 飛爪(312) -> E 近身暈眩 -> R 60°磁力漩渦(135) -> W 超頻加速護盾
-        if (dP <= 130 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
+        // 任務六十七/六十八/六十九布里克 AI：無小兵擋線出 Q 飛爪(312) -> E 近身暈眩 -> R 60°磁力漩渦(175) -> W 超頻加速護盾
+        if (dP <= 168 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
             (foe.hp / foe.maxHp < 0.72 || isStunned(foe)))
           tryAiCast("r", aimAtPlayer());
         else if (dP <= 135 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)

@@ -32,12 +32,12 @@ var decor = [];
 (function makeDecor() {
   var seed = 20261217;
   function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
-  for (var i = 0; i < 260; i++) {   // 任務十五：全圖 3000x1600 嘗試約 260 次填滿斜角森林（離屏快取）
+  for (var i = 0; i < 440; i++) {   // 任務六十九：全圖 3900x2080 依面積等比增至 440 次填滿斜角森林（離屏快取）
     var x = 40 + rnd() * (WORLD.w - 80), y = 40 + rnd() * (WORLD.h - 80);   // 四邊 40 邊距
     var lc = toLaneCoord(x, y);
     if (Math.abs(lc.d) < 165) continue;                 // 兵線通道留空
     if (Math.abs(lc.s - LANE.midS) < 110) continue;     // 河道走廊留空
-    if (lc.s < 320 || lc.s > LANE.len - 320) continue;  // 兩端基地/泉水/主堡區留空
+    if (lc.s < 370 || lc.s > LANE.len - 370) continue;  // 兩端基地/泉水/主堡區留空
     var nearCamp = JUNGLE_CAMPS.some(function (c) {
       return distXY(x, y, c.x, c.y) < (c.campType === "small" ? 95 : 120);
     });
@@ -184,7 +184,7 @@ function roundRectOn(c, x, y, w, h, r) {
   c.closePath();
 }
 function ensureMapCache() {
-  var targetScale = LOW_FX ? 0.65 : 1;   // 任務十五：手機 1950x1040≈8.1MB、桌面 3000x1600≈19.2MB
+  var targetScale = LOW_FX ? 0.65 : 1;   // 任務六十九：手機 2535x1352、桌面 3900x2080
   if (!MAP_CACHE.dirty && MAP_CACHE.canvas && MAP_CACHE.scale === targetScale) return;
   var t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
   var cw = Math.round(WORLD.w * targetScale), ch = Math.round(WORLD.h * targetScale);
@@ -224,27 +224,27 @@ function drawMapStatic(ctx) {
   ctx.save();
   ctx.translate(LANE.x0, LANE.y0);
   ctx.rotate(LANE.angle);
-  // 河道：s=midS 中心、寬 136、沿 d -1000..1000 垂直貫穿兵線（含河岸陰影+水紋）
+  // 河道：s=midS 中心、寬 136、沿 d -1300..1300 垂直貫穿兵線（含河岸陰影+水紋）
   ctx.fillStyle = "rgba(16,52,38,.5)";
-  ctx.fillRect(LANE.midS - 76, -1000, 152, 2000);   // 河岸陰影
+  ctx.fillRect(LANE.midS - 76, -1300, 152, 2600);   // 河岸陰影
   var wg = ctx.createLinearGradient(LANE.midS - 68, 0, LANE.midS + 68, 0);
   wg.addColorStop(0, "rgba(42,122,190,.62)");
   wg.addColorStop(0.5, "rgba(74,168,232,.72)");
   wg.addColorStop(1, "rgba(42,122,190,.62)");
   ctx.fillStyle = wg;
-  ctx.fillRect(LANE.midS - 68, -1000, 136, 2000);
+  ctx.fillRect(LANE.midS - 68, -1300, 136, 2600);
   ctx.strokeStyle = "rgba(160,220,255,.5)"; ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(LANE.midS - 68, -1000); ctx.lineTo(LANE.midS - 68, 1000);
-  ctx.moveTo(LANE.midS + 68, -1000); ctx.lineTo(LANE.midS + 68, 1000);
+  ctx.moveTo(LANE.midS - 68, -1300); ctx.lineTo(LANE.midS - 68, 1300);
+  ctx.moveTo(LANE.midS + 68, -1300); ctx.lineTo(LANE.midS + 68, 1300);
   ctx.stroke();
   // 水面波紋（沿河道方向的正弦細線）
   ctx.strokeStyle = "rgba(200,235,255,.35)"; ctx.lineWidth = 2.5;
   [-38, 0, 38].forEach(function (off) {
     ctx.beginPath();
-    for (var wy = -980; wy <= 980; wy += 56) {
+    for (var wy = -1260; wy <= 1260; wy += 56) {
       var wx = LANE.midS + off + Math.sin(wy / 170 + off) * 13;
-      if (wy === -980) ctx.moveTo(wx, wy); else ctx.lineTo(wx, wy);
+      if (wy === -1260) ctx.moveTo(wx, wy); else ctx.lineTo(wx, wy);
     }
     ctx.stroke();
   });
@@ -353,9 +353,9 @@ function drawMapStatic(ctx) {
     }
   });
   // 雙基地（世界座標正立）：泉水平台/回復圈 105/雷射淡圈 145/正立標籤於 FOUNTAIN_POS，
-  // 主堡底座於 s=220 / len-220，與泉水分離
+  // 主堡底座於 s=260 / len-260，與泉水分離
   ["blue", "red"].forEach(function (team) {
-    var n = lanePoint(team === "blue" ? 220 : LANE.len - 220, 0), f = FOUNTAIN_POS[team];
+    var n = lanePoint(team === "blue" ? 260 : LANE.len - 260, 0), f = FOUNTAIN_POS[team];
     // 泉水回復圈底色（105）+ 雷射射程淡圈（145）
     ctx.fillStyle = team === "blue" ? "rgba(74,222,128,.15)" : "rgba(251,113,133,.17)";
     ctx.beginPath(); ctx.arc(f.x, f.y, FOUNTAIN_R, 0, Math.PI * 2); ctx.fill();
@@ -3250,7 +3250,7 @@ function drawMinimap() {
   mmx.clearRect(0, 0, W, H);
   mmx.fillStyle = "#245c3e"; mmx.fillRect(0, 0, W, H);
   // 任務十五斜向小地圖：垂直河道穿中點、斜向道路藍泉水連紅泉水、橋面
-  var riverA = lanePoint(LANE.midS, -1000), riverB = lanePoint(LANE.midS, 1000);
+  var riverA = lanePoint(LANE.midS, -1300), riverB = lanePoint(LANE.midS, 1300);
   mmx.strokeStyle = "rgba(56,150,220,.65)"; mmx.lineWidth = 136 * sx; mmx.lineCap = "round";
   mmx.beginPath(); mmx.moveTo(riverA.x * sx, riverA.y * sy);
   mmx.lineTo(riverB.x * sx, riverB.y * sy); mmx.stroke();

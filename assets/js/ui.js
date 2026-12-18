@@ -408,13 +408,14 @@ function playerUtil(kind) {
   if (kind === "recall") {
     if (p.recallActive) return false;
     // 任務二十六：泉水內也可回城，不再阻擋
-    if (isStunned(p) || isSleeping(p) || kongLocked(p) || p.kongChargingQ || p.peachChannelR) {
+    if (isStunned(p) || isSleeping(p) || kongLocked(p) || p.kongChargingQ || p.peachChannelR || p.brickHookActive) {
       toast("目前無法回城"); return false;
     }
     if (isOnlineLockstep()) return NET.queueEvent(["ut", "recall"]);
     return castRecall(p);
   }
   if (kind === "heal") {
+    if (p.brickHookActive) { toast("出鉤中無法使用"); return false; }
     if (p.utilCds && p.utilCds.heal > 0) {
       toast("恢復冷卻中（" + formatCdText(p.utilCds.heal) + " 秒）"); return false;
     }
@@ -425,7 +426,7 @@ function playerUtil(kind) {
     if (p.utilCds && p.utilCds.flicker > 0) {
       toast("瞬移冷卻中（" + formatCdText(p.utilCds.flicker) + " 秒）"); return false;
     }
-    if (isStunned(p) || isSleeping(p) || isKongFlying(p)) { toast("目前無法瞬移"); return false; }
+    if (isStunned(p) || isSleeping(p) || isKongFlying(p) || p.brickHookActive) { toast("目前無法瞬移"); return false; }
     if (isOnlineLockstep()) return NET.queueEvent(["ut", "flicker", defaultAim("flicker").angle]);
     return castFlicker(p);
   }
@@ -798,7 +799,7 @@ function startAim(key, source, pointerId, btn, cx, cy) {
     if (fp.utilCds && fp.utilCds.flicker > 0) {
       toast("瞬移冷卻中（" + formatCdText(fp.utilCds.flicker) + " 秒）"); return false;
     }
-    if (isStunned(fp) || isSleeping(fp) || isKongFlying(fp)) { toast("目前無法瞬移"); return false; }
+    if (isStunned(fp) || isSleeping(fp) || isKongFlying(fp) || fp.brickHookActive) { toast("目前無法瞬移"); return false; }
     if (aiming) endAim(false);
     var frect = btn ? btn.getBoundingClientRect() : null;
     var fcenter = frect
@@ -827,7 +828,7 @@ function startAim(key, source, pointerId, btn, cx, cy) {
     else castSkill(G.player, "e");
     return false;
   }
-  if (G.player.yoneRWindup || G.player.brickEWindup || G.player.brickRChannel || (G.player.castLockTimer || 0) > 0) { skillFail(key, "施放中"); return false; }
+  if (G.player.yoneRWindup || G.player.brickEWindup || G.player.brickRChannel || G.player.brickHookActive || (G.player.castLockTimer || 0) > 0) { skillFail(key, "施放中"); return false; }
   // 任務二十八：薩姆斯雷射發射期間按住 R 拖曳轉向（不重施放、不查冷卻/魔力；
   // targetAngle 由 updateAimDrag/鍵盤迴圈更新，轉速上限 2.5 rad/s 在戰鬥層）
   if (key === "r" && G.player.archetype === "samus" && G.player.samusBeam) {

@@ -543,22 +543,21 @@ function setupWorld(diffKey, heroId, aiHeroId) {
   G.aiHeroId = aiArch;
   G.monsters = JUNGLE_CAMPS.map(makeMonster);
   G.monster = G.monsters[0] || null;
-  // 任務十二泉水/主堡分離：出生在各自泉水中心（藍 200,1400 / 紅 2800,200）
+  // 任務十二泉水/主堡分離：出生在各自泉水中心（藍 260,1820 / 紅 3640,260）
   var player = makeHero("blue", playerArch, FOUNTAIN_POS.blue.x, FOUNTAIN_POS.blue.y, true);
   var ai = makeHero("red", aiArch, FOUNTAIN_POS.red.x, FOUNTAIN_POS.red.y, false);
   G.heroes = [player, ai];
   G.player = player; G.aiHero = ai;
-  // 沿線 s 生成（d=0）：藍主堡 s220、紅主堡 s=len-220、泉水/出兵/藍 buff 不變。
-  // 任務二十一塔距同步射程 310：藍內塔 635->605、藍外塔 1050->990、
-  // 紅外塔 len-990、紅內塔 len-605（外塔間距 883.6，扣雙塔射程 620
-  // 後中路安全對線區 263.6；內塔距主堡 385、外塔距內塔 385）
+  // 沿線 s 生成（d=0）：任務六十九地圖放大 30% 後重拉塔距
+  // 藍主堡 s=260、藍內塔 s=695（距主堡 435、重疊 170）、藍外塔 s=1270（距內塔 575、重疊 45）、
+  // 紅外塔 len-1270、紅內塔 len-695、紅主堡 len-260（兩隊外塔間距約 1182.6，扣雙塔射程 620 後安全對線區約 562.6）
   G.structures = [
-    makeStructure("blue", "nexus", 220, 2),
-    makeStructure("blue", "tower", 605, 1),
-    makeStructure("blue", "tower", 990, 0),
-    makeStructure("red", "tower", LANE.len - 990, 0),
-    makeStructure("red", "tower", LANE.len - 605, 1),
-    makeStructure("red", "nexus", LANE.len - 220, 2)
+    makeStructure("blue", "nexus", 260, 2),
+    makeStructure("blue", "tower", 695, 1),
+    makeStructure("blue", "tower", 1270, 0),
+    makeStructure("red", "tower", LANE.len - 1270, 0),
+    makeStructure("red", "tower", LANE.len - 695, 1),
+    makeStructure("red", "nexus", LANE.len - 260, 2)
   ];
   G.heroes.forEach(function (h) { refreshHero(h, false); h.hp = h.maxHp; h.mp = h.maxMp; });
   aiSpendSkillPoints(ai);   // 任務二十：AI 開局自動點第一招（玩家保留 1 點自選）
@@ -624,9 +623,9 @@ function spawnWave() {
     var comp = (foeInner && !foeInner.alive)
       ? ["siege", "melee", "caster"]
       : ["melee", "melee", "caster"];
-    // 主堡前方出兵（s 座標）：藍 lanePoint(275,laneOff)、紅 lanePoint(len-275,laneOff)
+    // 主堡前方出兵（s 座標）：藍 lanePoint(315,laneOff)、紅 lanePoint(len-315,laneOff)
     // （不經過泉水；隊形錯位沿 s 軸 pushSign*(i%3)*34）
-    var spawnS = team === "blue" ? 275 : LANE.len - 275;
+    var spawnS = team === "blue" ? 315 : LANE.len - 315;
     comp.forEach(function (type, i) {
       var laneOff = [-26, 0, 26][i % 3];
       // 任務五十八經濟重校（3 隻/波）：單波總金錢 62*2+56 = 180（原 40*3+30*2 = 180）、
