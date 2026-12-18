@@ -172,7 +172,7 @@ function foxFireTripleShot(h) {
   }
   var fireAngle = target ? safeAngleTo(h, target, h.facing)
     : ((typeof h.foxTripleAngle === "number" && isFinite(h.foxTripleAngle)) ? h.foxTripleAngle : h.facing);
-  h.facing = fireAngle; h.atkAnimAngle = fireAngle;
+  h.facing = fireAngle; h.atkAnimAngle = fireAngle; h.atkFaceAngle = fireAngle; h.atkFaceTimer = 0.26;
   var fmz = (typeof getFoxMuzzleWorld === "function")
     ? getFoxMuzzleWorld(h, fireAngle)
     : { x: h.x + Math.cos(fireAngle) * 24, y: h.y - 12 + Math.sin(fireAngle) * 24 };
@@ -1461,7 +1461,7 @@ function basicAttack(h, aimAngle, targetMode) {
     h.foxTripleTargetMode = targetMode || "auto";
     h.foxTripleAngle = foxTarget ? safeAngleTo(h, foxTarget, h.facing)
       : ((aimAngle !== null && aimAngle !== undefined) ? aimAngle : h.facing);
-    h.facing = h.foxTripleAngle; h.atkAnimAngle = h.facing;
+    h.facing = h.foxTripleAngle; h.atkAnimAngle = h.facing; h.atkFaceAngle = h.facing; h.atkFaceTimer = 0.26;
     foxFireTripleShot(h);
     return true;
   }
@@ -1475,7 +1475,7 @@ function basicAttack(h, aimAngle, targetMode) {
   var shotAng = target2
     ? safeAngleTo(h, target2, h.facing)
     : ((aimAngle !== null && aimAngle !== undefined) ? aimAngle : h.facing);
-  h.facing = shotAng; h.atkAnimAngle = shotAng;
+  h.facing = shotAng; h.atkAnimAngle = shotAng; h.atkFaceAngle = shotAng; h.atkFaceTimer = 0.26;
   var shotStart = (h.archetype === "fox" && typeof getFoxMuzzleWorld === "function")
     ? getFoxMuzzleWorld(h, shotAng)
     : ((h.archetype === "samus" && typeof getSamusMuzzleWorld === "function")
@@ -2716,6 +2716,7 @@ function updateHeroCommon(h, dt) {
   h.flash = Math.max(0, h.flash - dt);
   h.atkCd -= dt;
   h.atkAnim = Math.max(0, (h.atkAnim || 0) - dt);
+  h.atkFaceTimer = Math.max(0, (h.atkFaceTimer || 0) - dt);
   h.castAnim = Math.max(0, (h.castAnim || 0) - dt);
   ["q", "w", "e", "r"].forEach(function (k) { h.cds[k] = Math.max(0, h.cds[k] - dt); });
   h.peachPassiveCd = Math.max(0, (h.peachPassiveCd || 0) - dt);   // 任務二十六/二十七碧姬被動冷卻 4.5s
@@ -2768,6 +2769,7 @@ function updateHeroCommon(h, dt) {
         h.x = FOUNTAIN_POS[h.team].x; h.y = FOUNTAIN_POS[h.team].y;
         h.facing = h.team === "blue" ? LANE.angle : LANE.angle + Math.PI;
       }
+      h.atkFaceTimer = 0; h.atkFaceAngle = h.facing;
       h.hp = h.maxHp; h.mp = h.maxMp; h.shield = 0;
       h.magicShield = 0; h.magicShieldUntil = 0; h.lastCombatAt = G.time;   // 任務三十六復活清魔盾/脫戰計時
       h.stunUntil = 0; h.slowUntil = 0; h.healCutUntil = 0; h.blueBuffUntil = 0; h.redBuffUntil = 0; clearDotEffects(h);

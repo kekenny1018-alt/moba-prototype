@@ -300,7 +300,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     demonBurnSource: null, demonBurnTickAt: 0,
     redBurnUntil: 0, redBurnDps: 0, redBurnSource: null, redBurnTickAt: 0,
     itemSpeedUntil: 0, itemSpeedFactor: 0,
-    cds: { q: 0, w: 0, e: 0, r: 0 }, cdTotals: { q: 1, w: 1, e: 1, r: 1 }, atkCd: 0, atkAnim: 0, atkAnimAngle: 0, castAnim: 0,
+    cds: { q: 0, w: 0, e: 0, r: 0 }, cdTotals: { q: 1, w: 1, e: 1, r: 1 }, atkCd: 0, atkAnim: 0, atkAnimAngle: 0, atkFaceAngle: initFacing, atkFaceTimer: 0, castAnim: 0,
     slowUntil: 0, slowFactor: 0, stunUntil: 0, healCutUntil: 0,
     blueBuffUntil: 0, redBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99,
     dashTime: 0, dashVx: 0, dashVy: 0, empowered: false, dashHitDone: false, trainHpBonus: 0,

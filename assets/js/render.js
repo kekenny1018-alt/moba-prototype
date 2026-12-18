@@ -87,12 +87,13 @@ function drawBar(x, y, w, h, ratio, color, now, noLowFlash) {
         g.addColorStop(color.length > 1 ? i / (color.length - 1) : 0, color[i]);
       ctx.fillStyle = g;
     } else ctx.fillStyle = color;
-    var fw = Math.max(h, w * r);
-    roundRect(x - w / 2, y, fw, h, h / 2); ctx.fill();
+    var fw = Math.max(1, w * r);
+    var rad = Math.min(h / 2, fw / 2);
+    roundRect(x - w / 2, y, fw, h, rad); ctx.fill();
     if (now != null && !noLowFlash && r < 0.3) {
       var pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(now / 150);
       ctx.fillStyle = "rgba(255,255,255," + (0.08 + 0.16 * pulse) + ")";
-      roundRect(x - w / 2, y, fw, h, h / 2); ctx.fill();
+      roundRect(x - w / 2, y, fw, h, rad); ctx.fill();
       ctx.strokeStyle = "rgba(255,255,255," + (0.45 + 0.5 * pulse) + ")";
       ctx.lineWidth = 1.6;
       roundRect(x - w / 2 - 1.5, y - 1.5, w + 3, h + 3, h / 2 + 1); ctx.stroke();
@@ -104,30 +105,56 @@ function drawBar(x, y, w, h, ratio, color, now, noLowFlash) {
    （呼叫端依此順序呼叫）；LOW_FX 且 100 刻度 >40 條時改每 200 抽稀。
    小兵/野怪無刻度無數字，塔/主堡維持剩餘血量數字（drawStructureHpNumber）。 */
 function drawHeroHpTicks(x, y, w, h, maxHp) {
-  if (!(maxHp > 100)) return;
-  var count = Math.ceil(maxHp / 100) - 1;
-  var step = (LOW_FX && count > 40) ? 200 : 100;
+  if (!(maxHp > 250)) return;
+  var step = maxHp < 1000 ? 250 : 500;
   ctx.lineCap = "butt";
   for (var v = step; v < maxHp; v += step) {
-    var tx = x - w / 2 + w * (v / maxHp);
-    ctx.strokeStyle = "rgba(255,255,255,.34)"; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(tx, y + h * 0.18); ctx.lineTo(tx, y + h * 0.82); ctx.stroke();
-    ctx.strokeStyle = "rgba(15,23,42,.48)"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(tx, y + h * 0.18); ctx.lineTo(tx, y + h * 0.82); ctx.stroke();
+    var tx = Math.round(x - w / 2 + w * (v / maxHp)) + 0.5;
+    var isMajor = v % 1000 === 0;
+    ctx.strokeStyle = isMajor ? "rgba(4,8,16,.88)" : "rgba(6,12,22,.62)";
+    ctx.lineWidth = isMajor ? 1.4 : 1;
+    ctx.beginPath();
+    ctx.moveTo(tx, y);
+    ctx.lineTo(tx, y + (isMajor ? h : h * 0.72));
+    ctx.stroke();
   }
 }
-/* 任務三十二英雄低血白閃（原 drawBar 內邏輯抽出）：在血量/護盾/刻度
-   之後繪製，半透明白填充＋白閃邊框，陣營色不變。 */
+/* 任務六十四：嚴格等比例低血白閃（僅 hp>0 保留 1px 極細殘血線，移除舊 Math.max(h, w*r) 虛胖問題） */
 function drawHeroLowHpFlash(x, y, w, h, ratio, now) {
   var r = clamp(ratio, 0, 1);
   if (!(r > 0 && r < 0.3)) return;
   var pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(now / 150);
-  var fw = Math.max(h, w * r);
+  var fw = Math.max(1, w * r);
   ctx.fillStyle = "rgba(255,255,255," + (0.08 + 0.16 * pulse) + ")";
-  roundRect(x - w / 2, y, fw, h, h / 2); ctx.fill();
+  ctx.fillRect(x - w / 2, y, fw, h);
   ctx.strokeStyle = "rgba(255,255,255," + (0.45 + 0.5 * pulse) + ")";
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(x - w / 2 - 1.2, y - 1.2, w + 2.4, h + 2.4);
+}
+function drawLevelHexBadge(cx, cy, r, level) {
+  ctx.save();
+  ctx.beginPath();
+  for (var i = 0; i < 6; i++) {
+    var a = -Math.PI / 2 + i * Math.PI / 3;
+    var px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  var bg = ctx.createRadialGradient(cx, cy - r * 0.25, 1, cx, cy, r);
+  bg.addColorStop(0, "#1e293b");
+  bg.addColorStop(1, "#090d16");
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.strokeStyle = "#facc15";
   ctx.lineWidth = 1.6;
-  roundRect(x - w / 2 - 1.5, y - 1.5, w + 3, h + 3, h / 2 + 1); ctx.stroke();
+  ctx.stroke();
+  ctx.font = "900 10.5px 'PingFang TC','Microsoft JhengHei',sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#fef3c7";
+  ctx.fillText(String(level), cx, cy + 0.6);
+  ctx.textBaseline = "alphabetic";
+  ctx.restore();
 }
 /* 任務三十一：剩餘血量整數數字僅防禦塔/主堡（英雄僅刻度、小兵野怪皆無）；
    血條中央 9.5px 粗白字＋黑描邊，LOW_FX 無陰影濾鏡。 */
@@ -884,12 +911,18 @@ function getPropSprite(file) {
   return (entry.state === "ready" && entry.canvas) ? entry : null;
 }
 
+function heroWeaponAngle(h) {
+  if (h && (h.atkFaceTimer || 0) > 0 && typeof h.atkFaceAngle === "number" && isFinite(h.atkFaceAngle))
+    return h.atkFaceAngle;
+  return h.facing;
+}
+
 function heroPropAngle(h, isBack) {
   if (!isBack && h.archetype === "samus") {
     return h.samusBeam ? h.samusBeam.angle
-      : (h.samusChargingQ && h.samusChargeAngle != null ? h.samusChargeAngle : h.facing);
+      : (h.samusChargingQ && h.samusChargeAngle != null ? h.samusChargeAngle : heroWeaponAngle(h));
   }
-  return h.facing;
+  return isBack ? h.facing : heroWeaponAngle(h);
 }
 
 function heroPropFlipY(h, angle) {
@@ -903,7 +936,7 @@ function heroFaceFlipX(h) {
   var arch = ARCHETYPES[h.archetype];
   var baseDir = (arch && arch.faceDir) ? arch.faceDir : 0;   // 1=原圖朝右、-1=原圖朝左、0=不翻轉
   if (!baseDir) return 1;
-  var cf = Math.cos(h.facing);
+  var cf = Math.cos(heroWeaponAngle(h));
   if (cf < -0.08) h._faceDirCur = -1;
   else if (cf > 0.08) h._faceDirCur = 1;
   var wantDir = h._faceDirCur || (cf < 0 ? -1 : 1);
@@ -1322,33 +1355,34 @@ function drawHeroVectorBody(h, col, now) {
     ctx.moveTo(fx * 2 - 12, -15); ctx.lineTo(fx * 2, -30); ctx.lineTo(fx * 2 + 12, -15);
     ctx.closePath(); ctx.fill();
   }
-  // 武器（遠程：弓；近戰：劍與盾），普攻時有揮擊/拉弓動畫
-  var wx = fx * 24, wy = -4 + fy * 18;
+  // 武器（遠程：弓/法杖/傘/腕砲/雷射槍於普攻拉打時短暫朝向 atkFaceAngle；近戰：劍與盾），普攻時有揮擊/拉弓動畫
+  var wAng = heroWeaponAngle(h), wfx = Math.cos(wAng), wfy = Math.sin(wAng);
+  var wx = wfx * 24, wy = -4 + wfy * 18;
   var swing = h.atkAnim > 0 ? Math.sin((0.26 - h.atkAnim) / 0.26 * Math.PI) : 0;
   if (h.archetype === "ranged") {
     var pull = swing * 7;
     ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 4.5; ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.arc(wx + fx * pull * 0.4, wy + fy * pull * 0.4, 18, h.facing - 1.15, h.facing + 1.15);
+    ctx.arc(wx + wfx * pull * 0.4, wy + wfy * pull * 0.4, 18, wAng - 1.15, wAng + 1.15);
     ctx.stroke();
     ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 1.6;
-    var a1 = h.facing - 1.15, a2 = h.facing + 1.15;
+    var a1 = wAng - 1.15, a2 = wAng + 1.15;
     ctx.beginPath();
     ctx.moveTo(wx + Math.cos(a1) * 18, wy + Math.sin(a1) * 18);
-    ctx.lineTo(wx - fx * pull, wy - fy * pull);
+    ctx.lineTo(wx - wfx * pull, wy - wfy * pull);
     ctx.lineTo(wx + Math.cos(a2) * 18, wy + Math.sin(a2) * 18);
     ctx.stroke();
     if (swing > 0.25) {
       ctx.strokeStyle = col.light; ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(wx - fx * pull, wy - fy * pull);
-      ctx.lineTo(wx + fx * 26, wy + fy * 26);
+      ctx.moveTo(wx - wfx * pull, wy - wfy * pull);
+      ctx.lineTo(wx + wfx * 26, wy + wfy * 26);
       ctx.stroke();
     }
   } else if (h.archetype === "mage") {
     // 法杖：杖身 + 發光寶珠，普攻時寶珠閃爍
-    var staffAng = h.facing + 0.35 - swing * 0.7;
-    var shx = fy * 14, shy = -fx * 14 - 2;
+    var staffAng = wAng + 0.35 - swing * 0.7;
+    var shx = wfy * 14, shy = -wfx * 14 - 2;
     ctx.strokeStyle = "#6d4c2f"; ctx.lineWidth = 5; ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(shx - Math.cos(staffAng) * 14, shy - Math.sin(staffAng) * 14);
     ctx.lineTo(shx + Math.cos(staffAng) * 34, shy + Math.sin(staffAng) * 34); ctx.stroke();
@@ -1380,8 +1414,8 @@ function drawHeroVectorBody(h, col, now) {
     });
   } else if (h.archetype === "peach") {
     // 飄浮傘：傘柄＋粉金傘面，普攻時傘面朝前揮動（任務二十七移除強化普攻發光）
-    var umbAng = h.facing + 0.3 - swing * 0.8;
-    var uhX = fy * 13, uhY = -fx * 13 - 2;
+    var umbAng = wAng + 0.3 - swing * 0.8;
+    var uhX = wfy * 13, uhY = -wfx * 13 - 2;
     ctx.strokeStyle = "#b45309"; ctx.lineWidth = 4.5; ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(uhX - Math.cos(umbAng) * 12, uhY - Math.sin(umbAng) * 12);
     ctx.lineTo(uhX + Math.cos(umbAng) * 30, uhY + Math.sin(umbAng) * 30); ctx.stroke();
@@ -1398,9 +1432,9 @@ function drawHeroVectorBody(h, col, now) {
     // 腕砲：深色砲管＋橘色環＋青色砲口；蓄能時砲口青球放大、滿蓄白脈動圈，
     // 強化普攻時砲口青光、雷射發射時砲口白熱
     var cannonAng = h.samusBeam ? h.samusBeam.angle
-      : (h.samusChargingQ && h.samusChargeAngle != null ? h.samusChargeAngle : h.facing);
+      : (h.samusChargingQ && h.samusChargeAngle != null ? h.samusChargeAngle : wAng);
     var cfx = Math.cos(cannonAng), cfy = Math.sin(cannonAng);
-    var cbX = fy * 15, cbY = -fx * 15 - 2;
+    var cbX = cfy * 15, cbY = -cfx * 15 - 2;
     ctx.strokeStyle = "#334155"; ctx.lineWidth = 13; ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(cbX, cbY);
     ctx.lineTo(cbX + cfx * 30, cbY + cfy * 30); ctx.stroke();
@@ -1428,15 +1462,15 @@ function drawHeroVectorBody(h, col, now) {
     }
   } else if (h.archetype === "fox") {
     // 雷射槍：深色槍身＋橘色環＋青色槍口，三連武裝/連射時槍口放大發光
-    var gunX = fy * 15, gunY = -fx * 15 - 2;
+    var gunX = wfy * 15, gunY = -wfx * 15 - 2;
     ctx.strokeStyle = "#334155"; ctx.lineWidth = 10; ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(gunX, gunY);
-    ctx.lineTo(gunX + fx * 28, gunY + fy * 28); ctx.stroke();
+    ctx.lineTo(gunX + wfx * 28, gunY + wfy * 28); ctx.stroke();
     ctx.strokeStyle = "#fb923c"; ctx.lineWidth = 10;
     ctx.beginPath();
-    ctx.moveTo(gunX + fx * 16, gunY + fy * 16);
-    ctx.lineTo(gunX + fx * 21, gunY + fy * 21); ctx.stroke();
-    var gunTipX = gunX + fx * 32, gunTipY = gunY + fy * 32;
+    ctx.moveTo(gunX + wfx * 16, gunY + wfy * 16);
+    ctx.lineTo(gunX + wfx * 21, gunY + wfy * 21); ctx.stroke();
+    var gunTipX = gunX + wfx * 32, gunTipY = gunY + wfy * 32;
     var foxGlowR = (h.foxTripleShots || 0) > 0 ? 9 + Math.sin(now / 80) * 2 : 5.5;
     ctx.shadowColor = "#38bdf8"; ctx.shadowBlur = LOW_FX ? 0 : 16;
     ctx.fillStyle = "#38bdf8";
@@ -1447,10 +1481,10 @@ function drawHeroVectorBody(h, col, now) {
     if (swing > 0.25) {
       ctx.strokeStyle = "#fb923c"; ctx.lineWidth = 4; ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(gunTipX, gunTipY);
-      ctx.lineTo(gunTipX + fx * 24, gunTipY + fy * 24); ctx.stroke();
+      ctx.lineTo(gunTipX + wfx * 24, gunTipY + wfy * 24); ctx.stroke();
       ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(gunTipX, gunTipY);
-      ctx.lineTo(gunTipX + fx * 24, gunTipY + fy * 24); ctx.stroke();
+      ctx.lineTo(gunTipX + wfx * 24, gunTipY + wfy * 24); ctx.stroke();
     }
   } else if (h.archetype === "sheik") {
     // 影刃短刀＋指間飛針：普攻/影舞時主手掃過前方，針尖紫青發光
@@ -1843,57 +1877,101 @@ function drawHero(h, now) {
     ctx.closePath(); ctx.stroke();
     ctx.restore();
   }
-  // 名稱與血魔條
-  ctx.font = "900 14.5px 'PingFang TC','Microsoft JhengHei',sans-serif";
+  // 任務六十四：仿《傳說對決》頭頂 HUD（左側六角等級徽章 + 長方條血條/細魔量條 + 名稱置中）
+  var barW = 78, hpH = 8, mpH = 3.5, gapH = 1, totH = hpH + gapH + mpH;
+  var barX = h.x - 32, barCx = barX + barW / 2;
+  var hpY = h.y - 54, mpY = hpY + hpH + gapH;
+
+  // 角色名稱水平置中於血條正上方
+  ctx.font = "900 13.5px 'PingFang TC','Microsoft JhengHei',sans-serif";
   ctx.textAlign = "center";
-  var label = "Lv." + h.level + " " + h.name;
-  var tw = ctx.measureText(label).width;
-  ctx.fillStyle = "rgba(4,12,22,.66)";
-  roundRect(h.x - tw / 2 - 8, h.y - 78, tw + 16, 21, 10); ctx.fill();
-  ctx.fillStyle = h.isPlayer ? "#bfe6ff" : "#ffd3da";
-  ctx.fillText(label, h.x, h.y - 63);
-  // 任務十八：我方英雄綠漸層、敵方紅漸層，低血仍保留陣營色（白閃提示）；
-  // 任務三十二順序：血量→護盾→每 100 統一刻度→低血白閃（英雄不顯示數字）
-  drawBar(h.x, h.y - 52, 72, 9, h.hp / h.maxHp, hpBarColor(h.team, "hero"), now, true);
-  if (h.shield > 0 && G.time < h.shieldUntil) {
-    ctx.fillStyle = "rgba(224,242,254,.95)";   // 護盾段青白淺藍 #e0f2fe
-    var shieldStart = 72 * clamp(h.hp / h.maxHp, 0, 1);
-    var sw = Math.min(72 * clamp(h.shield / h.maxHp, 0, 1), 72 - shieldStart);
-    if (sw > 0) { roundRect(h.x - 36 + shieldStart, h.y - 52, sw, 9, 4); ctx.fill(); }
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(4,10,18,.90)";
+  ctx.strokeText(h.name, barCx, hpY - 6);
+  ctx.fillStyle = h.isPlayer ? "#e0f2fe" : "#ffe4e6";
+  ctx.fillText(h.name, barCx, hpY - 6);
+
+  // 統一深色長方外框與底軌
+  ctx.fillStyle = "rgba(4,10,18,.92)";
+  ctx.fillRect(barX - 1.5, hpY - 1.5, barW + 3, totH + 3);
+  ctx.strokeStyle = "rgba(255,255,255,.16)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(barX - 1.5, hpY - 1.5, barW + 3, totH + 3);
+  ctx.fillStyle = "rgba(15,23,42,.92)";
+  ctx.fillRect(barX, hpY, barW, hpH);
+  ctx.fillRect(barX, mpY, barW, mpH);
+
+  // 血量填充（嚴格按 hp / maxHp 等比例；僅 hp > 0 時保留 1px 極細殘血線）
+  var hpRatio = h.maxHp > 0 ? clamp(h.hp / h.maxHp, 0, 1) : 0;
+  var hpW = h.hp > 0 ? Math.max(1, barW * hpRatio) : 0;
+  var hpCols = hpBarColor(h.team, "hero");
+  if (hpW > 0) {
+    if (hpCols && typeof hpCols !== "string") {
+      var hpg = ctx.createLinearGradient(barX, hpY, barX + barW, hpY);
+      for (var hci = 0; hci < hpCols.length; hci++)
+        hpg.addColorStop(hpCols.length > 1 ? hci / (hpCols.length - 1) : 0, hpCols[hci]);
+      ctx.fillStyle = hpg;
+    } else ctx.fillStyle = hpCols;
+    ctx.fillRect(barX, hpY, hpW, hpH);
+    ctx.fillStyle = "rgba(255,255,255,.20)";
+    ctx.fillRect(barX, hpY, hpW, 1.5);
   }
-  // 任務三十六魔法護盾段（紫色，接在通用護盾之後）＋死神無敵/涅槃光圈
-  if (h.magicShield > 0 && G.time < (h.magicShieldUntil || 0)) {
+
+  // 通用護盾與魔法護盾（疊加於血條右端）
+  var genShield = (h.shield > 0 && G.time < h.shieldUntil) ? h.shield : 0;
+  var sw = genShield > 0 ? Math.min(barW, barW * (genShield / Math.max(1, h.maxHp))) : 0;
+  if (sw > 0) {
+    var sx = (hpW + sw <= barW) ? (barX + hpW) : (barX + barW - sw);
+    ctx.fillStyle = "rgba(224,242,254,.95)";
+    ctx.fillRect(sx, hpY, sw, hpH);
+  }
+  var magShield = (h.magicShield > 0 && G.time < (h.magicShieldUntil || 0)) ? h.magicShield : 0;
+  var msw = magShield > 0 ? Math.min(barW, barW * (magShield / Math.max(1, h.maxHp))) : 0;
+  if (msw > 0) {
+    var msx = (hpW + sw + msw <= barW) ? (barX + hpW + sw) : (barX + barW - msw);
     ctx.fillStyle = "rgba(192,132,252,.95)";
-    var genShield = (h.shield > 0 && G.time < h.shieldUntil) ? h.shield : 0;
-    var mStart = 72 * clamp((h.hp + genShield) / h.maxHp, 0, 1);
-    var msw = Math.min(72 * clamp(h.magicShield / h.maxHp, 0, 1), 72 - mStart);
-    if (msw > 0) { roundRect(h.x - 36 + mStart, h.y - 52, msw, 9, 4); ctx.fill(); }
+    ctx.fillRect(msx, hpY, msw, hpH);
   }
+
   if (G.time < (h.itemInvincibleUntil || 0) || G.time < (h.nirvanaUntil || 0)) {
     ctx.strokeStyle = G.time < (h.nirvanaUntil || 0)
       ? "rgba(249,168,212,.95)" : "rgba(192,132,252,.95)";
     ctx.lineWidth = 3.5;
     ctx.beginPath(); ctx.arc(h.x, h.y - 8, 42, 0, Math.PI * 2); ctx.stroke();
     ctx.font = "20px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(G.time < (h.nirvanaUntil || 0) ? "🪷" : "💀", h.x, h.y - 86);
+    ctx.fillText(G.time < (h.nirvanaUntil || 0) ? "🪷" : "💀", barCx, hpY - 24);
   }
-  drawHeroHpTicks(h.x, h.y - 52, 72, 9, h.maxHp);
-  drawHeroLowHpFlash(h.x, h.y - 52, 72, 9, h.hp / h.maxHp, now);
-  drawBar(h.x, h.y - 40, 72, 5.5, h.mp / h.maxMp, "#3b82f6");   // 魔力藍不變
+  drawHeroHpTicks(barCx, hpY, barW, hpH, h.maxHp);
+  drawHeroLowHpFlash(barCx, hpY, barW, hpH, hpRatio, now);
+
+  // 細魔量條
+  var mpRatio = h.maxMp > 0 ? clamp(h.mp / h.maxMp, 0, 1) : 0;
+  var mpW = h.mp > 0 ? Math.max(1, barW * mpRatio) : 0;
+  if (mpW > 0) {
+    var mpg = ctx.createLinearGradient(barX, mpY, barX + barW, mpY);
+    mpg.addColorStop(0, "#2563eb");
+    mpg.addColorStop(1, "#38bdf8");
+    ctx.fillStyle = mpg;
+    ctx.fillRect(barX, mpY, mpW, mpH);
+  }
+
+  // 左側深底金邊六角形等級徽章
+  drawLevelHexBadge(barX - 5, hpY + totH / 2, 9.5, h.level);
+
   if (isStunned(h)) {
     ctx.font = "23px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("💫", h.x, h.y - 86);
+    ctx.fillText("💫", barCx, hpY - 24);
   }
-  drawUnitStatus(h, now, 92);   // 任務二十六：奇諾比奧盾光環/睡眠 Zzz/中毒氣泡
+  drawUnitStatus(h, now, 86);   // 任務二十六：奇諾比奧盾光環/睡眠 Zzz/中毒氣泡
   if (lockTower && h.isPlayer) {
     ctx.font = "900 17px 'PingFang TC','Microsoft JhengHei',sans-serif";
     ctx.textAlign = "center";
     var warn = "被塔鎖定";   // 任務十七：純文案，無倍率數字
     var ww = ctx.measureText(warn).width;
     ctx.fillStyle = "rgba(120,12,28,.88)";
-    roundRect(h.x - ww / 2 - 10, h.y - 118, ww + 20, 27, 12); ctx.fill();
+    roundRect(barCx - ww / 2 - 10, hpY - 56, ww + 20, 27, 12); ctx.fill();
     ctx.fillStyle = "#ffe4e6";
-    ctx.fillText(warn, h.x, h.y - 99);
+    ctx.fillText(warn, barCx, hpY - 37);
   }
   if ((G.time < (h.blueBuffUntil || 0) || G.time < (h.redBuffUntil || 0)) && !h.isPlayer) {
     var bStr = "";
@@ -1902,7 +1980,7 @@ function drawHero(h, now) {
     ctx.font = "900 12.5px 'PingFang TC','Microsoft JhengHei',sans-serif";
     ctx.textAlign = "center";
     ctx.fillStyle = "#e2e8f0";
-    ctx.fillText(bStr.trim(), h.x, h.y - 86);
+    ctx.fillText(bStr.trim(), barCx, hpY - 24);
   }
 }
 /* 任務十森喜鋼預警：E 矩形槌擊警戒框（任務十三鎖定 ox/oy/angle，任務二十四 136x112 依前搖進度填滿）、
