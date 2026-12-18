@@ -571,7 +571,7 @@ function damage(target, amount, source, opts) {
         return m.alive && m.team === source.team && dist(m, target) <= structureRange(target) + 30;
       });
       if (!hasAllyMinion) dealt *= 0.25;
-      // 任務四十六：英雄對建築單次總傷害上限（主傷害+附傷同時間點合併計，無兵線時同步 x0.25）
+      // 任務四十六/四十七：英雄對建築單次總傷害上限（TOWER_HERO_HIT_CAP = 外塔 1/8，主傷害+附傷同時間點合併計，無兵線時同步 x0.25）
       var capBase = hasAllyMinion ? TOWER_HERO_HIT_CAP : TOWER_HERO_HIT_CAP * 0.25;
       if (source._structCapAt !== G.time || source._structCapTarget !== target) {
         source._structCapAt = G.time;

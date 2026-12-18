@@ -197,10 +197,12 @@ function newGameState(diffKey, heroId) {
 
 function makeHero(team, archetype, x, y, isPlayer) {
   var arch = ARCHETYPES[archetype];
+  var initFacing = team === "blue" ? LANE.angle : LANE.angle + Math.PI;
   return {
     kind: "hero", team: team, archetype: archetype,
     name: team === "blue" ? arch.blueName : arch.redName, isPlayer: !!isPlayer,
-    x: x, y: y, r: 24, facing: team === "blue" ? LANE.angle : LANE.angle + Math.PI,   // 任務十四：出生朝向沿兵線主軸
+    x: x, y: y, r: 24, facing: initFacing,   // 任務十四：出生朝向沿兵線主軸
+    spriteFlipX: Math.cos(initFacing) > 0 ? -1 : 1,
     level: 1, xp: 0, xpNext: xpToNext(1), gold: 500,
     skillPoints: 1, skillRanks: { q: 0, w: 0, e: 0, r: 0 },   // 任務二十：開局 1 點三選一，死亡不重置
     fountainHealCutUntil: 0,   // 任務二十：泉水雷射禁療到期時間

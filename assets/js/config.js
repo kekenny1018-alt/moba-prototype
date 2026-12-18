@@ -113,6 +113,6 @@ var RECALL_DUR = 3.0, RECOVERY_CD = 45, RECOVERY_DUR = 5.0, RECOVERY_RATIO = 0.1
 var FLICKER_CD = 75, FLICKER_DIST = 96;
 var BLUE_BUFF_RESPAWN = 70;
 var TOWER_HP_OUTER = 4000, TOWER_HP_INNER = 4500, NEXUS_HP = 5200;
-var TOWER_HERO_HIT_CAP = 270;   // 任務四十六：英雄對防禦塔/主堡單次總傷害上限（無兵線時同步 x0.25 = 67.5）
+var TOWER_HERO_HIT_CAP = TOWER_HP_OUTER / 8;   // 任務四十七：英雄對防禦塔/主堡單次總傷害上限改為外塔血量 1/8（目前 4000/8 = 500；無兵線時同步 x0.25 = 125）
 var PARTICLE_CAP_DESKTOP = 120, PARTICLE_CAP_PHONE = 75;
 initLane(200, 1400, 2800, 200);   // 任務十五：左下->右上斜向，len≈2863.56、angle≈-24.78°

@@ -711,6 +711,171 @@ function drawMonster(mon, now) {
   drawBar(mon.x, mon.y - 68, 92, 10, mon.hp / mon.maxHp, hpBarColor(mon.team || "neutral", "monster"), now);   // 任務十八：中立野怪琥珀 #f59e0b
   drawUnitStatus(mon, now, 112);
 }
+/* ===== 任務四十七：英雄 2D 精靈圖快取、透明邊裁切與微動態 ===== */
+var HERO_SPRITES = {};
+var HERO_SPRITE_MAX_DIM = 256;
+
+function bakeHeroSprite(entry) {
+  var img = entry.img;
+  var iw = img ? (img.naturalWidth || img.width || 0) : 0;
+  var ih = img ? (img.naturalHeight || img.height || 0) : 0;
+  if (iw <= 0 || ih <= 0 || typeof document === "undefined") {
+    entry.state = "error";
+    entry.img = null;
+    return;
+  }
+  var srcX = 0, srcY = 0, srcW = iw, srcH = ih, trimmed = false;
+  try {
+    var scanMax = 320;
+    var sc = Math.min(1, scanMax / Math.max(iw, ih));
+    var sw = Math.max(1, Math.round(iw * sc));
+    var sh = Math.max(1, Math.round(ih * sc));
+    var scanCv = document.createElement("canvas");
+    scanCv.width = sw; scanCv.height = sh;
+    var sctx = scanCv.getContext("2d");
+    sctx.drawImage(img, 0, 0, sw, sh);
+    var data = sctx.getImageData(0, 0, sw, sh).data;
+    var minX = sw, minY = sh, maxX = -1, maxY = -1;
+    for (var y = 0; y < sh; y++) {
+      var row = y * sw * 4;
+      for (var x = 0; x < sw; x++) {
+        if (data[row + x * 4 + 3] > 16) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX >= minX && maxY >= minY) {
+      minX = Math.max(0, minX - 2);
+      minY = Math.max(0, minY - 2);
+      maxX = Math.min(sw - 1, maxX + 2);
+      maxY = Math.min(sh - 1, maxY + 2);
+      srcX = Math.floor(minX / sc);
+      srcY = Math.floor(minY / sc);
+      srcW = Math.max(1, Math.min(iw - srcX, Math.ceil((maxX - minX + 1) / sc)));
+      srcH = Math.max(1, Math.min(ih - srcY, Math.ceil((maxY - minY + 1) / sc)));
+      trimmed = true;
+    }
+  } catch (e) {
+    // file:// 本機開啟時 getImageData 可能觸發 SecurityError，靜默退回原圖尺寸
+    srcX = 0; srcY = 0; srcW = iw; srcH = ih; trimmed = false;
+  }
+
+  var scale = Math.min(1, HERO_SPRITE_MAX_DIM / Math.max(srcW, srcH));
+  var cw = Math.max(1, Math.round(srcW * scale));
+  var ch = Math.max(1, Math.round(srcH * scale));
+  var c = document.createElement("canvas");
+  c.width = cw; c.height = ch;
+  var cctx = c.getContext("2d");
+  cctx.imageSmoothingEnabled = true;
+  cctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, cw, ch);
+
+  // 純白受擊閃光剪影（僅用 source-atop，不依賴 getImageData，file:// 亦可正常運作）
+  var fc = document.createElement("canvas");
+  fc.width = cw; fc.height = ch;
+  var fctx = fc.getContext("2d");
+  fctx.drawImage(c, 0, 0);
+  fctx.globalCompositeOperation = "source-atop";
+  fctx.fillStyle = "#ffffff";
+  fctx.fillRect(0, 0, cw, ch);
+  fctx.globalCompositeOperation = "source-over";
+
+  entry.canvas = c;
+  entry.flashCanvas = fc;
+  entry.w = cw;
+  entry.h = ch;
+  entry.trimmed = trimmed;
+  entry.state = "ready";
+}
+
+function getHeroSprite(archId) {
+  if (!archId || typeof Image === "undefined") return null;
+  var entry = HERO_SPRITES[archId];
+  if (!entry) {
+    entry = { state: "loading", img: null, canvas: null, flashCanvas: null, w: 0, h: 0, trimmed: false };
+    HERO_SPRITES[archId] = entry;
+    var img = new Image();
+    entry.img = img;
+    img.onload = function () { bakeHeroSprite(entry); };
+    img.onerror = function () { entry.state = "error"; entry.img = null; };
+    img.src = "assets/img/heroes/" + archId + ".png";
+  }
+  return (entry.state === "ready" && entry.canvas) ? entry : null;
+}
+
+function heroSpriteSize(sp, archetype) {
+  var isBig = archetype === "tank" || archetype === "kong";
+  if (sp.trimmed) {
+    var maxH = isBig ? 76 : 70;
+    var maxW = isBig ? 80 : 72;
+    var sc = Math.min(maxW / sp.w, maxH / sp.h);
+    return { w: sp.w * sc, h: sp.h * sc };
+  }
+  var baseH = isBig ? 86 : 80;
+  return { w: baseH * (sp.w / sp.h), h: baseH };
+}
+
+function drawHeroSprite(h, sp, now) {
+  var cf = Math.cos(h.facing);
+  if (cf > 0.12) h.spriteFlipX = -1;
+  else if (cf < -0.12) h.spriteFlipX = 1;
+  var flipX = h.spriteFlipX || (cf > 0 ? -1 : 1);
+  var sz = heroSpriteSize(sp, h.archetype);
+  var drawW = sz.w, drawH = sz.h;
+
+  var hop = 0, tilt = 0, sx = flipX, sy = 1;
+  if (h.moving) {
+    hop = Math.abs(Math.sin(h.walkPhase)) * 4.5;
+    tilt = Math.sin(h.walkPhase) * 0.065 * flipX;
+  } else {
+    var breath = Math.sin(now / 520 + (h.team === "red" ? 1.7 : 0));
+    sx = flipX * (1 - breath * 0.014);
+    sy = 1 + breath * 0.028;
+  }
+  var lungeX = 0, lungeY = 0;
+  if (h.atkAnim > 0) {
+    var swing = Math.sin(clamp(h.atkAnim / 0.22, 0, 1) * Math.PI);
+    lungeX = Math.cos(h.facing) * swing * 4.5;
+    lungeY = Math.sin(h.facing) * swing * 3.0;
+  }
+
+  ctx.save();
+  ctx.translate(lungeX, 22 - hop + lungeY);
+  if (tilt) ctx.rotate(tilt);
+  ctx.scale(sx, sy);
+  ctx.drawImage(sp.canvas, -drawW / 2, -drawH, drawW, drawH);
+  if (h.flash > 0 && sp.flashCanvas) {
+    var hfa = clamp(h.flash / 0.085, 0, 1);
+    var prevAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = prevAlpha * hfa * (h.flashCrit ? 0.92 : 0.80);
+    ctx.drawImage(sp.flashCanvas, -drawW / 2, -drawH, drawW, drawH);
+    ctx.globalAlpha = prevAlpha;
+  }
+  ctx.restore();
+
+  if (h.flash > 0) {
+    var fa = clamp(h.flash / 0.085, 0, 1);
+    var cy = 22 - hop - drawH * 0.48;
+    var rr = Math.max(26, Math.min(34, drawH * 0.44));
+    if (h.flashCrit) {
+      var cg = ctx.createRadialGradient(lungeX, cy, 4, lungeX, cy, rr + 6);
+      cg.addColorStop(0, "rgba(253,224,71," + (fa * 0.42).toFixed(3) + ")");
+      cg.addColorStop(1, "rgba(253,224,71,0)");
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.arc(lungeX, cy, rr + 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(253,224,71," + (fa * 0.96).toFixed(3) + ")";
+      ctx.lineWidth = 3.8;
+      ctx.beginPath(); ctx.arc(lungeX, cy, rr, 0, Math.PI * 2); ctx.stroke();
+    } else {
+      ctx.strokeStyle = "rgba(255,255,255," + (fa * 0.78).toFixed(3) + ")";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(lungeX, cy, rr, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+}
+
 function drawHero(h, now) {
   if (!h.alive) return;
   var col = TEAM[h.team];
@@ -843,9 +1008,13 @@ function drawHero(h, now) {
     ctx.strokeStyle = "rgba(255,70,94,.95)"; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 42 + Math.sin(now / 130) * 4, 16, 0, 0, Math.PI * 2); ctx.stroke();
   }
-  ctx.save(); ctx.translate(h.x, h.y - bob);
+  var heroSp = getHeroSprite(h.archetype);
+  ctx.save(); ctx.translate(h.x, h.y - (heroSp ? flyLift : bob));
   if (typeof sheikIsStealthed === "function" && sheikIsStealthed(h))
     ctx.globalAlpha = 0.35;   // 任務三十四：隱匿本體 35% 半透明暗影輪廓
+  if (heroSp) {
+    drawHeroSprite(h, heroSp, now);
+  } else {
   var fx = Math.cos(h.facing), fy = Math.sin(h.facing);
   // 披風（刺客深紫暗影，隊伍辨識靠腳下圈與名條）
   ctx.fillStyle = h.archetype === "assassin" ? "#2e1065"
@@ -1303,6 +1472,7 @@ function drawHero(h, now) {
     ctx.lineTo(hx + Math.cos(swordAng) * 44, hy + Math.sin(swordAng) * 44);
     ctx.stroke();
   }
+  }
   // 任務十二：蓄力進度弧（金色，滿圈 = 2.55 倍，任務四十三；蓄滿亮金橘脈動）
   if (h.kongChargingQ) {
     var cr = clamp(h.kongChargeTime / (h.kongMaxCharge || 1.4), 0, 1);
@@ -1333,7 +1503,7 @@ function drawHero(h, now) {
     ctx.fillStyle = "rgba(125,211,252,.4)";
     ctx.beginPath(); ctx.arc(0, -4, 27, 0, Math.PI * 2); ctx.fill();
   }
-  if (h.flash > 0) {
+  if (!heroSp && h.flash > 0) {
     var hfa = clamp(h.flash / 0.085, 0, 1);
     var hfg = ctx.createRadialGradient(0, -4, 2, 0, -4, 31);
     hfg.addColorStop(0, "rgba(255,255,255," + (hfa * 0.80).toFixed(3) + ")");
@@ -1937,17 +2107,30 @@ function render(now) {
       ctx.restore(); ctx.globalAlpha = 1;
     } else if (a.kind === "heroAfterimage") {
       var haiP = clamp(a.t / a.dur, 0, 1);
-      var haiCol = a.color || TEAM[a.team].main;
-      ctx.save();
-      ctx.translate(a.x, a.y - 6); ctx.rotate(a.angle || 0);
-      ctx.globalAlpha = 0.48 * (1 - haiP);
-      ctx.fillStyle = haiCol;
-      ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(9, -12, 10.5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-      ctx.globalAlpha = 1;
+      var asp = a.archetype ? getHeroSprite(a.archetype) : null;
+      if (asp) {
+        var asz = heroSpriteSize(asp, a.archetype);
+        var aFlip = Math.cos(a.angle || 0) > 0 ? -1 : 1;
+        ctx.save();
+        ctx.translate(a.x, a.y + 22);
+        ctx.scale(aFlip, 1);
+        ctx.globalAlpha = 0.38 * (1 - haiP);
+        ctx.drawImage(asp.flashCanvas || asp.canvas, -asz.w / 2, -asz.h, asz.w, asz.h);
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      } else {
+        var haiCol = a.color || TEAM[a.team].main;
+        ctx.save();
+        ctx.translate(a.x, a.y - 6); ctx.rotate(a.angle || 0);
+        ctx.globalAlpha = 0.48 * (1 - haiP);
+        ctx.fillStyle = haiCol;
+        ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(9, -12, 10.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
     } else if (a.kind === "ring") {
       var rp = clamp(a.t / a.dur, 0, 1);
       var rr = Math.max(4, a.r * rp);
