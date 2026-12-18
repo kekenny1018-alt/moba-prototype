@@ -570,21 +570,8 @@
     padding: 4px 11px; border-radius: 999px; font-size: 14px; font-weight: 900; color: #ffd97a;
     background: rgba(8,18,34,.75); border: 1px solid rgba(255,217,122,.42);
   }
-  .aov-view-toggle {
-    display: inline-flex; padding: 2px; border-radius: 10px;
-    background: rgba(8,18,34,.78); border: 1px solid rgba(130,176,225,.3);
-  }
-  .aov-vbtn {
-    min-width: 64px; height: 30px; padding: 0 12px; border: none; border-radius: 8px;
-    background: transparent; color: #9ec0e6; font-family: inherit; font-size: 13px; font-weight: 800;
-    cursor: pointer; touch-action: manipulation;
-  }
-  .aov-vbtn.sel {
-    background: linear-gradient(180deg, rgba(58,108,166,.78), rgba(34,72,118,.88));
-    color: #fff4d2; box-shadow: inset 0 0 0 1px rgba(245,197,66,.55);
-  }
   .aov-close-btn {
-    width: 36px; height: 36px; border-radius: 10px; padding: 0;
+    position: relative; z-index: 2; width: 36px; height: 36px; border-radius: 10px; padding: 0;
     display: flex; align-items: center; justify-content: center;
     background: rgba(28,44,68,.75); border: 1.5px solid rgba(235,196,105,.65);
     color: #f6e0a8; font-family: inherit; font-size: 17px; font-weight: 900;
@@ -619,19 +606,7 @@
   .aov-shop-center {
     min-width: 0; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 10px;
   }
-  #shopGrid.view-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  #shopGrid.view-tree {
-    position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px 16px; align-items: start;
-  }
-  .aov-tree-col { display: flex; flex-direction: column; gap: 7px; min-width: 0; z-index: 1; }
-  .aov-tree-hdr {
-    font-size: 11.5px; font-weight: 900; color: #93b8dc; text-align: center;
-    padding-bottom: 3px; border-bottom: 1px solid rgba(130,176,225,.2);
-  }
-  .aov-tree-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: visible; }
-  .aov-tree-line { fill: none; stroke: rgba(148,184,220,.26); stroke-width: 1.6; }
-  .aov-tree-line.hi { stroke: #f5c542; stroke-width: 2.4; filter: drop-shadow(0 0 4px rgba(245,197,66,.55)); }
+  #shopGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 
   .aov-card {
     position: relative; z-index: 1; width: 100%; min-width: 0;
@@ -642,7 +617,6 @@
   }
   .aov-card.cant { opacity: .66; }
   .aov-card.owned { border-color: rgba(74,222,128,.55); background: rgba(22,58,48,.58); }
-  .aov-card.rel { border-color: rgba(245,197,66,.52); background: rgba(44,64,96,.86); }
   .aov-card.sel {
     border-color: #f5c542; background: rgba(54,74,104,.94);
     box-shadow: 0 0 0 1px rgba(253,230,138,.85), 0 0 12px rgba(245,197,66,.32);
@@ -687,6 +661,9 @@
     color: #cfe4fa; background: rgba(255,255,255,.05); border: 1px solid rgba(130,176,225,.2);
   }
   .aov-passive b { color: #ffd97a; }
+  .aov-unique-note {
+    margin-top: 6px; font-size: 11px; font-weight: 800; color: #f6d57a; opacity: .92;
+  }
   .aov-recipe-sec { margin-top: 8px; }
   .aov-recipe-lbl { font-size: 11px; font-weight: 800; color: #8fb8df; margin-bottom: 4px; }
   .aov-recipe-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
@@ -950,13 +927,11 @@
   :where(html.layout-phone) .aov-shop-top { height: 38px; padding: 0 10px; }
   :where(html.layout-phone) .aov-shop-title { font-size: 15px; }
   :where(html.layout-phone) .aov-gold-pill { font-size: 12px; padding: 2px 8px; }
-  :where(html.layout-phone) .aov-vbtn { min-width: 52px; height: 24px; font-size: 11.5px; padding: 0 8px; }
-  :where(html.layout-phone) .aov-close-btn { width: 30px; height: 30px; font-size: 14px; border-radius: 8px; }
+  :where(html.layout-phone) .aov-close-btn { width: 32px; height: 32px; font-size: 15px; border-radius: 8px; }
   :where(html.layout-phone) .aov-shop-main { grid-template-columns: 74px minmax(0, 1fr) 196px; }
   :where(html.layout-phone) .shopTab { min-height: 36px; font-size: 12px; padding: 0 4px; }
   :where(html.layout-phone) .aov-shop-center { padding: 7px; }
-  :where(html.layout-phone) #shopGrid.view-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  :where(html.layout-phone) #shopGrid.view-tree { gap: 8px 10px; }
+  :where(html.layout-phone) #shopGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   :where(html.layout-phone) .aov-card { padding: 5px 6px; gap: 6px; border-radius: 8px; }
   :where(html.layout-phone) .aov-ico { width: 32px; height: 32px; font-size: 17px; border-radius: 7px; }
   :where(html.layout-phone) .aov-nm { font-size: 11.5px; }

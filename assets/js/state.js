@@ -40,15 +40,26 @@ function recalcHeroItems(h) {
   // 任務三十六新屬性欄位（暴傷/固定穿透/韌性/總法強%）
   h.bonusCritDmg = 0; h.flatArmorPen = 0; h.flatMagicPen = 0;
   h.bonusTenacity = 0; h.apPct = 0;
-  h.items.forEach(function (id) { var it = itemById(id); if (it) it.apply(h); });
+  // 任務五十二：基礎屬性可疊加，唯一被動（applyUnique 與 bootsSpeed）同名僅生效一次
+  var seenUnique = {};
+  var maxBootsSpeed = 0;
+  h.items.forEach(function (id) {
+    var it = itemById(id);
+    if (!it) return;
+    if (it.apply) it.apply(h);
+    if (it.bootsSpeed && it.bootsSpeed > maxBootsSpeed) maxBootsSpeed = it.bootsSpeed;
+    if (it.applyUnique && !seenUnique[it.id]) {
+      seenUnique[it.id] = true;
+      it.applyUnique(h);
+    }
+  });
+  h.bonusSpeedFlat += maxBootsSpeed;
   refreshHero(h, true);
 }
-/* 任務十九：實際購買（玩家 buyItem 與 AI aiBuy 共用）。大裝不可重複持有；
-   散件可重複買（雙長劍合成需要）。扣折抵後 cost、由大到小 splice 消耗
-   散件、推入新裝、recalcHeroItems。回傳 info，失敗回 null。 */
+/* 任務五十二：實際購買（玩家 buyItem 與 AI aiBuy 共用）。解除大裝重複購買限制，
+   基礎屬性可疊加、唯一被動由 recalcHeroItems 與 combat 僅生效一次。 */
 function purchaseItem(h, item) {
   if (!h || !item) return null;
-  if (item.tier === 2 && h.items.indexOf(item.id) >= 0) return null;
   var info = getItemPurchaseInfo(h, item);
   if (!info.canBuy) return null;
   h.gold -= info.cost;
@@ -59,7 +70,7 @@ function purchaseItem(h, item) {
   return info;
 }
 function sellItemPrice(item) {
-  return item ? Math.floor(item.price * ITEM_SELL_RATIO) : 0;
+  return item ? Math.floor(item.price * ITEM_SELL_RATIO + 1e-9) : 0;
 }
 /* 任務五十一：賣裝機制（以單位/陣營陣列單位為對象，維持 5v5 擴充彈性） */
 function sellItem(h, slotIndex) {
