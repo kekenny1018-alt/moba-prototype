@@ -211,6 +211,7 @@ function newGameState(diffKey, heroId) {
     mode: "menu",            // menu | playing | paused | shop | train | info | ended
     training: false, train: null,
     online: false, onlineRole: "offline",
+    _nextNetId: 1,
     diff: DIFFS[diffKey] || DIFFS.normal,
     diffKey: diffKey || "normal",
     heroId: ARCHETYPES[heroId] ? heroId : "ranged",
@@ -548,7 +549,7 @@ function gainXp(h, amt) {
       feed("你升到 " + h.level + " 級，獲得 1 技能點（點技能左上金色 + 升級）");
       updateSkillRankUI();
     } else {
-      aiSpendSkillPoints(h);   // AI 升級立即自動點技（6/11/16 優先大招）
+      if (!(G && G.online)) aiSpendSkillPoints(h);   // AI 升級立即自動點技（線上對戰紅隊由玩家自選，不自動點）
       if (h.level % 3 === 0) feed("敵方英雄升到 " + h.level + " 級");
     }
   }
@@ -585,6 +586,7 @@ function spawnWave() {
                : { hp: 1120, ad: 21, range: 52, r: 26, speed: 78, gold: 95, xp: 125 };
       var sp = lanePoint(spawnS + pushSign * (i % 3) * 34, laneOff);
       G.minions.push({
+        id: "m" + (++G._nextNetId),
         kind: "minion", type: type, team: team,
         x: sp.x, y: sp.y,
         laneOff: laneOff, r: base.r,
