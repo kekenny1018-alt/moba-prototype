@@ -1524,6 +1524,7 @@ function startGame(diffKey, heroId, aiHeroId, modeKey) {
   G.training = (modeKey || selectedMode) === "training";
   G.train = G.training ? trainSettings : null;
   G.mode = "playing";
+  lastTs = performance.now();
   hideOverlays();
   closeMatchInfo();   // 任務十七：新局自動關閉戰況彈窗
   endAim(false);
@@ -1555,6 +1556,7 @@ function startOnlineGame(localTeam, blueArch, redArch, seed) {
   G.time = 0;
   G.renderAlpha = 1;
   lockstepAccum = 0;
+  lastTs = performance.now();
   G.online = true;
   G.onlineRole = myTeam === "blue" ? "host" : "client";
   G.training = false;
@@ -2468,8 +2470,11 @@ function stepOnlineLockstep(renderDt) {
   var hz = NET.lockstepHz || (typeof LOCKSTEP_HZ !== "undefined" ? LOCKSTEP_HZ : 30);
   var stepDt = 1 / hz;
   var delay = typeof NET.inputDelay === "number" ? NET.inputDelay : 3;
-  lockstepAccum = Math.min(stepDt * 4, lockstepAccum + renderDt);
-  if (NET.bufferedReadyCount(G.tick) >= 2) lockstepAccum += stepDt * 0.35;
+  // 任務五十九：嚴格依實際經過時間累積，避免正常 INPUT_DELAY 緩衝被誤判成落後而加速到 1.5 倍速
+  lockstepAccum = Math.min(stepDt * 3, lockstepAccum + renderDt);
+  if (NET.bufferedReadyCount(G.tick) >= delay + 2) {
+    lockstepAccum = Math.min(stepDt * 3, lockstepAccum + renderDt * 0.25);
+  }
   while (NET.sentUpTo < (G.tick || 0) + delay) {
     emitLocalLockstepTurn(NET.sentUpTo + 1);
   }
@@ -2606,7 +2611,8 @@ var frameCount = 0;
 function loop(ts) {
   requestAnimationFrame(loop);
   frameCount++;
-  var dt = Math.min(0.033, Math.max(0, (ts - lastTs) / 1000));
+  var rawDt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+  var dt = Math.min(0.033, rawDt);
   lastTs = ts;
   if (!G) return;
 
@@ -2622,7 +2628,7 @@ function loop(ts) {
   }
   var onlineActive = !!(G.online && typeof NET !== "undefined" && NET.isOnline() && G.mode !== "menu" && G.mode !== "ended");
   if (G.mode === "playing" || onlineActive) {
-    if (onlineActive) stepOnlineLockstep(dt);
+    if (onlineActive) stepOnlineLockstep(rawDt);
     else update(dt);
   }
   else if (G.mode === "ended" || G.mode === "menu") updateFx(dt);
@@ -2819,6 +2825,8 @@ window.MOBA_DEBUG = {
   buffDuration: BUFF_DURATION, buffRespawn: BUFF_RESPAWN,
   smallCampRespawn: SMALL_CAMP_RESPAWN, jungleLeashRange: JUNGLE_LEASH_RANGE,
   DIFFS: DIFFS, towerHeroHitCap: TOWER_HERO_HIT_CAP,
+  towerMinionDmgMul: TOWER_MINION_DMG_MUL, towerNoMinionMul: TOWER_NO_MINION_MUL,
+  jungleLeashHealRate: JUNGLE_LEASH_HEAL_RATE,
   towerBaseDmg: TOWER_BASE_DMG, towerDmgPerMin: TOWER_DMG_PER_MIN,
   heroSprites: HERO_SPRITES, getHeroSprite: getHeroSprite,
   heroProps: HERO_PROPS, heroPropsConfig: HERO_PROPS_CONFIG, getPropSprite: getPropSprite,

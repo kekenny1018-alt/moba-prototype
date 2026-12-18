@@ -1006,49 +1006,49 @@
   :where(html.layout-tablet) #versionTag { right: calc(300px + var(--safe-right)); }
   :where(html.layout-tablet) .train-quick-btn { top: calc(110px + var(--safe-top)); height: 34px; min-width: 88px; font-size: 12.5px; }
   :where(html.layout-tablet) #killBanner { top: calc(56px + var(--safe-top)); }
-  :where(html.layout-tablet) #joy { width: 132px; height: 132px; z-index: 12;
-      left: calc(16px + var(--safe-left));
-      bottom: calc(16px + var(--safe-bottom)); }
-  :where(html.layout-tablet) #joyKnob { width: 56px; height: 56px; }
+  :where(html.layout-tablet) #joy { width: 156px; height: 156px; z-index: 12;
+      left: calc(30px + var(--safe-left));
+      bottom: calc(30px + var(--safe-bottom)); }
+  :where(html.layout-tablet) #joyKnob { width: 66px; height: 66px; }
   :where(html.layout-tablet) #joy.floating-idle { opacity: .30; }
   :where(html.layout-tablet) #joy.floating-active { opacity: .95; }
-  :where(html.layout-tablet) #skills { width: 260px; height: 264px; z-index: 13;
-      right: calc(12px + var(--safe-right));
-      bottom: calc(12px + var(--safe-bottom)); }
-  :where(html.layout-tablet) .skillBtn .icon { font-size: 24px; }
-  :where(html.layout-tablet) .skillBtn .key { font-size: 9.5px; }
-  :where(html.layout-tablet) .skillBtn .cost { font-size: 9px; bottom: 22px; }
-  :where(html.layout-tablet) .skillBtn .sk-tag { font-size: 9px; bottom: 11px; }
-  :where(html.layout-tablet) .skillBtn .cdText { font-size: 23px; }
-  :where(html.layout-tablet) #btnR .cdText { font-size: 24px; }
-  :where(html.layout-tablet) .skillBtn .skill-rank-dots i { width: 5px; height: 5px; }
+  :where(html.layout-tablet) #skills { width: 324px; height: 328px; z-index: 13;
+      right: calc(38px + var(--safe-right));
+      bottom: calc(34px + var(--safe-bottom)); }
+  :where(html.layout-tablet) .skillBtn .icon { font-size: 30px; }
+  :where(html.layout-tablet) .skillBtn .key { font-size: 11px; }
+  :where(html.layout-tablet) .skillBtn .cost { font-size: 10.5px; bottom: 26px; }
+  :where(html.layout-tablet) .skillBtn .sk-tag { font-size: 10.5px; bottom: 13px; }
+  :where(html.layout-tablet) .skillBtn .cdText { font-size: 28px; }
+  :where(html.layout-tablet) #btnR .cdText { font-size: 30px; }
+  :where(html.layout-tablet) .skillBtn .skill-rank-dots i { width: 6px; height: 6px; }
     /* 鎖定態分層：key 頂部、鎖頭/Lv6 中上、魔力中下、短標籤底部、圓點最底，互不重疊 */
-  :where(html.layout-tablet) .skillBtn.skill-locked .icon { opacity: .28; transform: translateY(-9px); }
-  :where(html.layout-tablet) .skillBtn .skill-lock { align-items: flex-start; padding-top: 15px; font-size: 12px; }
-  :where(html.layout-tablet) .skillBtn.skill-locked .cost { bottom: 21px; }
-  :where(html.layout-tablet) .skillBtn.skill-locked .sk-tag { bottom: 9px; }
-  :where(html.layout-tablet) #btnAtk { width: 82px; height: 82px; right: 0; bottom: 0; }
-  :where(html.layout-tablet) #btnAtk .icon { font-size: 36px; }
-  :where(html.layout-tablet) #btnQ { width: 64px; height: 64px; right: 137px; bottom: 1px; }
-  :where(html.layout-tablet) #btnW { width: 64px; height: 64px; right: 125px; bottom: 68px; }
-  :where(html.layout-tablet) #btnE { width: 64px; height: 64px; right: 73px; bottom: 120px; }
-  :where(html.layout-tablet) #btnR { width: 66px; height: 66px; right: 7px; bottom: 139px; }
-  :where(html.layout-tablet) #btnR .icon { font-size: 27px; }
-  :where(html.layout-tablet) .skill-up-hex { width: 44px; height: 44px; }
-  :where(html.layout-tablet) .skill-up-hex::before { inset: 7px; }
-  :where(html.layout-tablet) .skill-up-hex[data-up="r"]::after { inset: 4px; }
-  :where(html.layout-tablet) .skill-up-hex[data-up="q"] { right: 213px; bottom: 7px; }
-  :where(html.layout-tablet) .skill-up-hex[data-up="w"] { right: 194px; bottom: 108px; }
-  :where(html.layout-tablet) .skill-up-hex[data-up="e"] { right: 117px; bottom: 188px; }
-  :where(html.layout-tablet) .skill-up-hex[data-up="r"] { right: 17px; bottom: 217px; }
-  :where(html.layout-tablet) #utilBar { left: auto; right: calc(286px + var(--safe-right)); transform: none; bottom: calc(14px + var(--safe-bottom)); gap: 10px; }
-  :where(html.layout-tablet) .util-btn { width: 46px; height: 46px; }
-  :where(html.layout-tablet) .util-btn .util-icon { font-size: 18px; }
-  :where(html.layout-tablet) .util-btn .util-label { font-size: 9.5px; }
-  :where(html.layout-tablet) .util-btn .util-cd-text { font-size: 17px; }
-  :where(html.layout-tablet) #statusBar { left: auto; right: calc(285px + var(--safe-right)); transform: none; bottom: calc(68px + var(--safe-bottom)); max-width: 160px; gap: 5px; }
-  :where(html.layout-tablet) .status-cell { width: 28px; height: 28px; }
-  :where(html.layout-tablet) .status-cell .st-icon { font-size: 15px; }
+  :where(html.layout-tablet) .skillBtn.skill-locked .icon { opacity: .28; transform: translateY(-10px); }
+  :where(html.layout-tablet) .skillBtn .skill-lock { align-items: flex-start; padding-top: 18px; font-size: 14px; }
+  :where(html.layout-tablet) .skillBtn.skill-locked .cost { bottom: 25px; }
+  :where(html.layout-tablet) .skillBtn.skill-locked .sk-tag { bottom: 12px; }
+  :where(html.layout-tablet) #btnAtk { width: 100px; height: 100px; right: 0; bottom: 0; }
+  :where(html.layout-tablet) #btnAtk .icon { font-size: 44px; }
+  :where(html.layout-tablet) #btnQ { width: 78px; height: 78px; right: 183px; bottom: 2px; }
+  :where(html.layout-tablet) #btnW { width: 78px; height: 78px; right: 160px; bottom: 97px; }
+  :where(html.layout-tablet) #btnE { width: 78px; height: 78px; right: 97px; bottom: 160px; }
+  :where(html.layout-tablet) #btnR { width: 82px; height: 82px; right: 9px; bottom: 181px; }
+  :where(html.layout-tablet) #btnR .icon { font-size: 34px; }
+  :where(html.layout-tablet) .skill-up-hex { width: 52px; height: 52px; }
+  :where(html.layout-tablet) .skill-up-hex::before { inset: 8px; }
+  :where(html.layout-tablet) .skill-up-hex[data-up="r"]::after { inset: 5px; }
+  :where(html.layout-tablet) .skill-up-hex[data-up="q"] { right: 266px; bottom: 14px; }
+  :where(html.layout-tablet) .skill-up-hex[data-up="w"] { right: 239px; bottom: 148px; }
+  :where(html.layout-tablet) .skill-up-hex[data-up="e"] { right: 148px; bottom: 239px; }
+  :where(html.layout-tablet) .skill-up-hex[data-up="r"] { right: 24px; bottom: 274px; }
+  :where(html.layout-tablet) #utilBar { left: auto; right: calc(370px + var(--safe-right)); transform: none; bottom: calc(34px + var(--safe-bottom)); gap: 10px; }
+  :where(html.layout-tablet) .util-btn { width: 56px; height: 56px; }
+  :where(html.layout-tablet) .util-btn .util-icon { font-size: 22px; }
+  :where(html.layout-tablet) .util-btn .util-label { font-size: 11px; }
+  :where(html.layout-tablet) .util-btn .util-cd-text { font-size: 21px; }
+  :where(html.layout-tablet) #statusBar { left: auto; right: calc(370px + var(--safe-right)); transform: none; bottom: calc(98px + var(--safe-bottom)); max-width: 190px; gap: 6px; }
+  :where(html.layout-tablet) .status-cell { width: 32px; height: 32px; }
+  :where(html.layout-tablet) .status-cell .st-icon { font-size: 17px; }
   /* /:where(html.layout-tablet) */
   :where(html.layout-tablet) #deskHint { display: none; }
   }
@@ -1116,6 +1116,16 @@
   html.layout-phone .skillBtn.skill-locked .sk-tag { bottom: 10px; }
   html.layout-phone .util-btn .util-icon { font-size: 17px; }
   html.layout-phone .util-btn .util-label { font-size: 9px; }
+
+  /* 任務五十九：平板觸控（pointer:coarse）技能與三鍵內部排版配合放大後尺寸（不動 layout-phone） */
+  html.layout-tablet .skillBtn[data-skill] .icon { transform: translateY(-15px); }
+  html.layout-tablet .skillBtn .cost { bottom: 25px; }
+  html.layout-tablet .skillBtn .sk-tag { bottom: 12px; }
+  html.layout-tablet .skillBtn .skill-lock { align-items: flex-start; padding-top: 13px; }
+  html.layout-tablet .skillBtn.skill-locked .cost { bottom: 25px; }
+  html.layout-tablet .skillBtn.skill-locked .sk-tag { bottom: 12px; }
+  html.layout-tablet .util-btn .util-icon { font-size: 23px; }
+  html.layout-tablet .util-btn .util-label { font-size: 11px; }
 
   /* ---------- 任務五十五：線上 1v1 大廳與連線 Ping 指示 ---------- */
   .hidden { display: none !important; }

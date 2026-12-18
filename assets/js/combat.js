@@ -573,8 +573,8 @@ function damage(target, amount, source, opts) {
   // 任務八一：建築（tower/nexus，本專案 kind 無 "structure"）免疫爆擊——
   // 爆擊倍率 1.55（任務四十五基礎暴傷）已在 basicAttack 烘進 amount，故在此除回並清除跳字旗標；
   // 強化普攻（1.30）與拆塔加成（1.15/1.25）等技能/狀態倍率保留。
-  // 任務八二：無兵硬拆減傷——英雄打建築時，建築中心射程+30（塔 340 / 主堡 325）內
-  // 無存活己方小兵 → 最終傷害 x0.25；有至少 1 隻 → x1.0。小兵/塔自身傷害不受影響。
+  // 任務八二/五十九：無兵硬拆減傷——英雄打建築時，建築中心射程+30（塔 340 / 主堡 325）內
+  // 無存活己方小兵 → 最終傷害 x0.10（有兵時的 1/10）；有至少 1 隻 → x1.0。小兵/塔自身傷害不受影響。
   if (target.kind === "tower" || target.kind === "nexus") {
     if (opts.crit) {
       dealt /= (source && source.kind === "hero") ? heroStats(source).critDmg : 1.55;
@@ -585,9 +585,9 @@ function damage(target, amount, source, opts) {
         // 任務十二：坦塔半徑依建築射程（塔 340 / 主堡 325），與 AI hasMinionTank 一致
         return m.alive && m.team === source.team && dist(m, target) <= structureRange(target) + 30;
       });
-      if (!hasAllyMinion) dealt *= 0.25;
-      // 任務四十六/四十七：英雄對建築單次總傷害上限（TOWER_HERO_HIT_CAP = 外塔 1/8，主傷害+附傷同時間點合併計，無兵線時同步 x0.25）
-      var capBase = hasAllyMinion ? TOWER_HERO_HIT_CAP : TOWER_HERO_HIT_CAP * 0.25;
+      if (!hasAllyMinion) dealt *= TOWER_NO_MINION_MUL;
+      // 任務四十六/四十七/五十九：英雄對建築單次總傷害上限（TOWER_HERO_HIT_CAP = 外塔 1/8，主傷害+附傷同時間點合併計，無兵線時同步 x0.10）
+      var capBase = hasAllyMinion ? TOWER_HERO_HIT_CAP : TOWER_HERO_HIT_CAP * TOWER_NO_MINION_MUL;
       if (source._structCapAt !== G.time || source._structCapTarget !== target) {
         source._structCapAt = G.time;
         source._structCapTarget = target;
@@ -1177,13 +1177,12 @@ function updateTower(t, dt) {
     else { t.stackTarget = target; t.stackCount = 0; }
     t.stackLast = G.time;
     var mul = towerStackMul(t, target);
-    // 任務二十：對英雄基礎傷 x1.25（主堡再 x1.15）；對小兵維持原式
-    // （含主堡 1.10x、小兵 1.3x）完全不動。第 3 發起（stacks>=2）對英雄
-    // 每發額外 round(maxHp*5%) 真傷（無視物防，updateProjectiles 結算）。
+    // 任務二十/五十九：對英雄基礎傷 x1.25（主堡再 x1.15）；對小兵採用 TOWER_MINION_DMG_MUL（0.56，原 1.3）。
+    // 第 3 發起（stacks>=2）對英雄每發額外 round(maxHp*5%) 真傷（無視物防，updateProjectiles 結算）。
     var baseDmg = TOWER_BASE_DMG + G.time / 60 * TOWER_DMG_PER_MIN;
     var dmg = target.kind === "hero"
       ? baseDmg * 1.25 * (t.kind === "nexus" ? 1.15 : 1) * mul
-      : baseDmg * (t.kind === "nexus" ? 1.10 : 1) * 1.3 * mul;
+      : baseDmg * (t.kind === "nexus" ? 1.10 : 1) * TOWER_MINION_DMG_MUL * mul;
     G.projectiles.push({ kind: "tower", team: t.team, source: t, target: target,
       x: t.x, y: t.y - 62, speed: 560, dmg: dmg,
       towerTrueDmg: (target.kind === "hero" && t.stackCount >= 2)
@@ -1255,7 +1254,7 @@ function updateMonster(mon, dt) {
     if (distXY(mon.x, mon.y, mon.homeX, mon.homeY) > 8) {
       moveToward(mon, mon.homeX, mon.homeY, dt, 185);
     } else mon.moving = false;
-    mon.hp = Math.min(mon.maxHp, mon.hp + mon.maxHp * 0.22 * dt);
+    mon.hp = Math.min(mon.maxHp, mon.hp + mon.maxHp * JUNGLE_LEASH_HEAL_RATE * dt);
     return;
   }
   var speed = (mon.speed || 110) * (G.time < mon.slowUntil ? 1 - mon.slowFactor : 1);
