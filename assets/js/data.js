@@ -124,36 +124,37 @@ var ARCHETYPES = {
     }
   },
   mage: {
-    id: "mage", role: "遠程法師", blueName: "蒼藍秘法師", redName: "緋紅秘法師", icon: "🔮",
+    // 任務六十八：秘法師(mage)重做為「莉安格」（永久被動疊 AP、Q 延遲法陣、W 暈眩法球、E 破盾反噬、R 超遠轟炸）
+    id: "mage", role: "爆發法師", blueName: "蒼藍莉安格", redName: "緋紅莉安格", icon: "✨",
     hp: 660, hpGrowth: 136, mp: 430, mpGrowth: 48, ad: 36, adGrowth: 3, ap: 62, apGrowth: 8.6,
     atkSpd: 0.85, speed: 204, range: 240, armor: 0.06, armorGrowth: 0.010, mr: 0.05, mrGrowth: 0.009, dashDist: 150, basicType: "magic",
-    passive: { name: "秘法共鳴", icon: "🔮", desc: "技能命中敵方英雄時（冷卻 3 秒）回復 5% 最大魔力，並獲得移速 +12%（持續 1.5 秒）。" },
+    passive: { name: "秘法蓄積", icon: "✨", desc: "技能命中敵方英雄永久獲得 +2 法術強度（同一發技能對單一目標最多觸發 1 次）；擊殺敵方英雄額外永久獲得 +5 法術強度。" },
     skills: {
-      q: { name: "奧術飛彈", icon: "🔮", cd: 4.6, mana: 46, aim: "line", aimLength: 415,
-           desc: "射出貫穿的奧術飛彈，法術傷害路徑上所有敵人（吃法術強度）。" },
-      w: { name: "霜凍新星", icon: "❄️", cd: 9.8, mana: 56, aim: "area", aimRadius: 150, castRange: 350,
-           desc: "在瞄準處引爆霜凍：法術傷害並緩速 45%；中心範圍敵人被定身 0.9 秒。" },
-      e: { name: "秘法閃現", icon: "✨", cd: 9.2, mana: 50, aim: "dash",
-           desc: "朝瞄準方向短距離閃現（約 150 距離）並獲得護盾，精準拉開或追擊。" },
-      r: { name: "星隕天罰", icon: "🌟", cd: 42,  mana: 100, aim: "area", aimRadius: 180, castRange: 420,
-           desc: "在瞄準落點降下星隕，短暫延遲後大範圍法術爆發（吃法術強度）。" }
+      q: { name: "星芒衝擊", icon: "✨", cd: 4.5, mana: 40, aim: "area", aimRadius: 95, castRange: 420,
+           desc: "指定圓形區域（最遠 420、半徑 95），經 0.55 秒地面法陣預警後降下星芒，造成 90 + 0.72 法術強度魔法傷害。" },
+      w: { name: "曜光法球", icon: "🔮", cd: 8.0, mana: 50, aim: "line", aimLength: 440, aimRadius: 85,
+           desc: "朝指定方向擲出曜光法球（最遠 440），命中敵方單位或抵達終點爆開半徑 85，造成 75 + 0.55 法術強度魔法傷害並暈眩 0.90 秒。" },
+      e: { name: "秘能反噬", icon: "🛡️", cd: 11.0, mana: 45, aim: "self", aimRadius: 155,
+           desc: "無硬直立即獲得 85 + 0.55 法術強度護盾（持續 3 秒）；若護盾在期間內被擊破，立即於周圍半徑 155 爆發 95 + 0.68 法術強度魔法傷害並緩速 20%（1.2 秒）。" },
+      r: { name: "終焉天罰", icon: "💥", cd: 42,  mana: 90, aim: "area", aimRadius: 155, castRange: 650,
+           desc: "超遠距離（650）指定半徑 155 圓形區域，經 0.85 秒擴散圓環預警後轟炸，造成 220 + 1.15 法術強度魔法傷害。" }
     }
   },
   tank: {
-    // 任務六十七：守護者(tank)重做為鉤子角「布里克」，保留坦裝定位與既有 tank 代號
+    // 任務六十七/六十八：守護者(tank)重做為鉤子角「布里克」，Q 312、E 近身暈眩、R 135
     id: "tank", role: "開戰鉤手", blueName: "蒼藍布里克", redName: "緋紅布里克", icon: "🪝",
     hp: 840, hpGrowth: 92, mp: 330, mpGrowth: 34, ad: 46, adGrowth: 5.0, ap: 30, apGrowth: 4,
     atkSpd: 0.88, speed: 207, range: 80, armor: 0.17, armorGrowth: 0.003, mr: 0.14, mrGrowth: 0.003, dashDist: 140, basicType: "phys",
     passive: { name: "能量力場", icon: "⚡", desc: "生命值低於 30% 時（冷卻 35 秒），自動獲得 100 + 18% 最大生命護盾（持續 3.5 秒）。" },
     skills: {
-      q: { name: "重力鐵鉤", icon: "🪝", cd: 9.5,  mana: 55, aim: "line", aimLength: 390,
-           desc: "朝指定方向發射直線飛爪（最遠 390），命中第一個敵方單位造成 85 + 0.65 攻擊力 + 0.55 法術強度魔法傷害，將其拉回身前並暈眩 0.85 秒。" },
+      q: { name: "重力鐵鉤", icon: "🪝", cd: 9.5,  mana: 55, aim: "line", aimLength: 312,
+           desc: "朝指定方向發射直線飛爪（最遠 312，出鉤至收回期間鎖定移動），命中第一個敵方單位造成 85 + 0.65 攻擊力 + 0.55 法術強度魔法傷害，將其拉回身前並暈眩 0.85 秒。" },
       w: { name: "超頻推進", icon: "⚡", cd: 10.5, mana: 35, aim: "self", aimRadius: 110,
            desc: "無硬直立即超頻：移速 +10% 並獲得 80 + 8% 最大生命護盾，持續 2.5 秒。" },
-      e: { name: "震地重擊", icon: "💥", cd: 7.5,  mana: 35, aim: "area", aimRadius: 80, castRange: 155,
-           desc: "鎖定前方區域（距離 155、半徑 80），0.22 秒短暫蓄力後重擊地面，造成 70 + 0.65 攻擊力物理傷害並擊飛 0.75 秒。" },
-      r: { name: "磁力漩渦", icon: "🌀", cd: 42,   mana: 85, aim: "fan", aimRadius: 270,
-           desc: "獲得 100 + 8% 最大生命護盾並朝指定方向吟唱 1.8 秒（鎖移動，硬控可中斷）：在前方 60° 扇形（半徑 270）每 0.3 秒造成 34 + 0.24 法術強度 + 0.15 攻擊力魔法傷害、持續暈眩壓制並緩慢拉向自身。" }
+      e: { name: "震地重擊", icon: "💥", cd: 7.5,  mana: 35, aim: "line", aimLength: 55, aimRadius: 90,
+           desc: "朝前方近身範圍（前方 55 處、半徑 90）經 0.22 秒蓄力後重擊地面，造成 70 + 0.65 攻擊力物理傷害並暈眩 0.85 秒。" },
+      r: { name: "磁力漩渦", icon: "🌀", cd: 42,   mana: 85, aim: "fan", aimRadius: 135,
+           desc: "獲得 100 + 8% 最大生命護盾並經 0.45 秒起手預警後進入 1.8 秒吟唱（鎖移動，硬控可中斷）：在前方 60° 扇形（半徑 135）每 0.3 秒造成 34 + 0.24 法術強度 + 0.15 攻擊力魔法傷害、持續暈眩壓制並緩慢拉向自身。" }
     }
   },
   assassin: {
@@ -288,7 +289,7 @@ function isRangedLike(h) { return h.archetype === "ranged" || h.archetype === "m
 var SKILL_TAGS = {
   ranged: { q: "強化", w: "破甲", e: "位移", r: "爆發" },   // 任務九普攻核心
   melee:  { q: "傷害", w: "護盾", e: "位移", r: "爆發" },
-  mage:   { q: "傷害", w: "控制", e: "位移", r: "爆發" },
+  mage:   { q: "法陣", w: "眩暈", e: "反噬", r: "轟炸" },   // 任務六十八莉安格重做
   tank:   { q: "飛爪", w: "加速", e: "擊飛", r: "漩渦" },   // 任務六十七布里克重做
   assassin: { q: "旋風", w: "護盾", e: "靈體", r: "封殺" },   // 任務六十六影刃犽凝重做
   kong: { q: "蓄力", w: "位移", e: "暈眩", r: "支援" },

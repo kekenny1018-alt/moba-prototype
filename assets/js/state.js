@@ -343,7 +343,8 @@ function makeHero(team, archetype, x, y, isPlayer) {
     sheikArmorShredUntil: 0, sheikArmorShredPct: 0, meleeRWindup: null,
     castLockTimer: 0, castLockTotal: 0,
     yoneAtkCount: 0, yoneQStacks: 0, yoneQStackUntil: 0, yoneE: null, yoneRWindup: null,
-    recoveryMpRate: 0, brickEWindup: null, brickRChannel: null,
+    recoveryMpRate: 0, brickEWindup: null, brickRChannel: null, brickHookActive: false,
+    magePermAp: 0, mageEShieldUntil: 0, mageEBacklashDmg: 0, mageECastId: 0, _skillCastSeq: 0,
     sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     alive: true, respawn: 0, flash: 0, flashCrit: false,
@@ -366,7 +367,7 @@ function heroStats(h) {
   // 任務二十：成長步長 lvStep=(level-1)*0.72（Lv1 不變、Lv18 共 12.24 步，
   // 比舊 Lv12 的 11 步高約 11%，保留任務十九裝備差距不被基礎屬性蓋過）
   var lvStep = (h.level - 1) * 0.72;
-  var apNow = (arch.ap + arch.apGrowth * lvStep + h.bonusAp) * d.skillMul *
+  var apNow = (arch.ap + arch.apGrowth * lvStep + h.bonusAp + (h.magePermAp || 0)) * d.skillMul *
     (1 + (h.apPct || 0));   // 任務三十六皇冠：總法強 +30%
   // 極寒：法強 10% 轉雙防（百分點），各上限 22%（任務三十七收斂）
   var extremeDef = hasItem(h, "extreme_cold") ? Math.min(0.22, apNow * 0.0010) : 0;
@@ -488,7 +489,8 @@ function resetPassiveState(h) {
   h.sheikArmorShredUntil = 0; h.sheikArmorShredPct = 0; h.meleeRWindup = null;
   h.castLockTimer = 0; h.castLockTotal = 0;
   h.yoneAtkCount = 0; h.yoneQStacks = 0; h.yoneQStackUntil = 0; h.yoneE = null; h.yoneRWindup = null;
-  h.brickEWindup = null; h.brickRChannel = null;
+  h.brickEWindup = null; h.brickRChannel = null; h.brickHookActive = false;
+  h.mageEShieldUntil = 0; h.mageEBacklashDmg = 0;
   if (h.archetype === "sheik") h.dashTime = 0;
   // 任務三十六：死亡/復活清裝備疊層與暫態；死神/涅槃冷卻與 reviveCount 跨死亡保留不清零
   h.steelStacks = 0; h.steelUntil = 0; h.omniArmed = false;

@@ -1873,6 +1873,12 @@ function drawHero(h, now) {
     ctx.fillStyle = "rgba(125,211,252,.4)";
     ctx.beginPath(); ctx.arc(0, -4, 27, 0, Math.PI * 2); ctx.fill();
   }
+  if (h.archetype === "mage" && G.time < (h.mageEShieldUntil || 0) && (h.shield || 0) > 0) {
+    ctx.strokeStyle = "rgba(232,121,249,.92)"; ctx.lineWidth = 3.2;
+    ctx.setLineDash([8, 6]); ctx.lineDashOffset = -now / 32;
+    ctx.beginPath(); ctx.arc(0, -4, 34, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
   if (!heroSp && h.flash > 0) {
     var hfa = clamp(h.flash / 0.085, 0, 1);
     var hfg = ctx.createRadialGradient(0, -4, 2, 0, -4, 31);
@@ -2095,16 +2101,31 @@ function drawKongTelegraphs(now) {
     if (h.archetype === "tank" && h.brickRChannel) {
       var ch = h.brickRChannel, ha = ch.halfArc || (Math.PI / 6);
       ctx.save();
-      ctx.fillStyle = h.team === "red" ? "rgba(251,113,133,.20)" : "rgba(56,189,248,.22)";
-      ctx.beginPath(); ctx.moveTo(h.x, h.y);
-      ctx.arc(h.x, h.y, ch.r, ch.angle - ha, ch.angle + ha); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = "#7dd3fc"; ctx.lineWidth = 3.5; ctx.stroke();
-      var pullWave = 1 - ((now / 420) % 1);
-      ctx.strokeStyle = "rgba(253,224,71,.75)"; ctx.lineWidth = 2.6;
-      ctx.beginPath(); ctx.arc(h.x, h.y, Math.max(24, ch.r * pullWave), ch.angle - ha, ch.angle + ha); ctx.stroke();
-      var pullWave2 = 1 - (((now / 420) + 0.5) % 1);
-      ctx.strokeStyle = "rgba(125,211,252,.65)"; ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.arc(h.x, h.y, Math.max(24, ch.r * pullWave2), ch.angle - ha, ch.angle + ha); ctx.stroke();
+      if (ch.t < (ch.windupDur || 0)) {
+        var wp = clamp(ch.t / Math.max(0.01, ch.windupDur), 0, 1);
+        ctx.fillStyle = "rgba(251,146,60,.18)";
+        ctx.beginPath(); ctx.moveTo(h.x, h.y);
+        ctx.arc(h.x, h.y, ch.r, ch.angle - ha, ch.angle + ha); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "rgba(250,204,21,.34)";
+        ctx.beginPath(); ctx.moveTo(h.x, h.y);
+        ctx.arc(h.x, h.y, ch.r * wp, ch.angle - ha, ch.angle + ha); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = h.team === "red" ? "#ff465e" : "#fde047"; ctx.lineWidth = 3.2;
+        ctx.setLineDash([10, 6]);
+        ctx.beginPath(); ctx.moveTo(h.x, h.y);
+        ctx.arc(h.x, h.y, ch.r, ch.angle - ha, ch.angle + ha); ctx.closePath(); ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = h.team === "red" ? "rgba(251,113,133,.20)" : "rgba(56,189,248,.22)";
+        ctx.beginPath(); ctx.moveTo(h.x, h.y);
+        ctx.arc(h.x, h.y, ch.r, ch.angle - ha, ch.angle + ha); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "#7dd3fc"; ctx.lineWidth = 3.5; ctx.stroke();
+        var pullWave = 1 - ((now / 420) % 1);
+        ctx.strokeStyle = "rgba(253,224,71,.75)"; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(h.x, h.y, Math.max(24, ch.r * pullWave), ch.angle - ha, ch.angle + ha); ctx.stroke();
+        var pullWave2 = 1 - (((now / 420) + 0.5) % 1);
+        ctx.strokeStyle = "rgba(125,211,252,.65)"; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(h.x, h.y, Math.max(24, ch.r * pullWave2), ch.angle - ha, ch.angle + ha); ctx.stroke();
+      }
       ctx.restore();
     }
     if (h.archetype !== "kong") return;
@@ -2347,16 +2368,6 @@ function drawAimIndicator(now) {
       ctx.fillText("🚀", tx, ty - areaR - 14);
     } else circle(p.x, p.y, castRange, true);
     circle(tx, ty, areaR, false);
-    if (p.archetype === "mage" && aiming.key === "w") {
-      // 霜凍新星中心定身圈
-      ctx.strokeStyle = "#a5f3fc"; ctx.lineWidth = 3;
-      ctx.setLineDash([7, 6]);
-      ctx.beginPath(); ctx.arc(tx, ty, 96, 0, Math.PI * 2); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.font = "900 14px 'PingFang TC','Microsoft JhengHei',sans-serif";
-      ctx.textAlign = "center"; ctx.fillStyle = "#cffafe";
-      ctx.fillText("中心定身", tx, ty - 106);
-    }
     ctx.strokeStyle = edge; ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(tx - 26, ty); ctx.lineTo(tx + 26, ty);
@@ -2435,17 +2446,33 @@ function render(now) {
     if (a.kind === "meteor" && !a.fired) {
       var ratio = clamp(a.t / a.dur, 0, 1);
       var mg = ctx.createRadialGradient(a.x, a.y, 4, a.x, a.y, a.r);
-      mg.addColorStop(0, a.team === "red" ? "rgba(255,70,94,.34)" : "rgba(56,189,248,.34)");
-      mg.addColorStop(1, a.team === "red" ? "rgba(255,50,70,.12)" : "rgba(56,189,248,.12)");
+      mg.addColorStop(0, a.team === "red" ? "rgba(255,70,94,.36)" : "rgba(232,121,249,.34)");
+      mg.addColorStop(1, a.team === "red" ? "rgba(255,50,70,.12)" : "rgba(168,85,247,.12)");
       ctx.fillStyle = mg;
       ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = a.team === "red" ? "rgba(255,50,70,.36)" : "rgba(56,189,248,.36)";
+      ctx.fillStyle = a.team === "red" ? "rgba(255,50,70,.34)" : "rgba(232,121,249,.32)";
       ctx.beginPath(); ctx.arc(a.x, a.y, a.r * ratio, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = a.team === "red" ? "#ff465e" : "#38bdf8";
+      ctx.strokeStyle = a.team === "red" ? "#ff465e" : "#e879f9";
       ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "#fde047"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(a.x, a.y, Math.max(4, a.r * ratio), 0, Math.PI * 2); ctx.stroke();
       ctx.font = "30px sans-serif"; ctx.textAlign = "center";
-      ctx.fillText(a.icon || "☄️", a.x, a.y - a.r * (1 - ratio) - 26);
+      ctx.fillText(a.icon || "💥", a.x, a.y - a.r * (1 - ratio) - 26);
+    } else if (a.kind === "lianggeQ" && !a.fired) {
+      var lq = clamp(a.t / Math.max(0.01, a.dur), 0, 1);
+      ctx.save();
+      ctx.fillStyle = "rgba(192,132,252,.18)";
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(232,121,249,.32)";
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r * lq, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#e879f9"; ctx.lineWidth = 3;
+      ctx.setLineDash([10, 6]); ctx.lineDashOffset = -now / 28;
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "#fde047"; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(a.x, a.y, a.r * lq, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
     } else if (a.kind === "slash") {
       var prog = clamp(a.t / a.dur, 0, 1);
       var arc = a.arc || 2.1;
@@ -2956,6 +2983,18 @@ function render(now) {
       ctx.closePath(); ctx.fill();
       ctx.fillStyle = "#ffffff";
       ctx.beginPath(); ctx.arc(16, 0, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+    if (p.kind === "lianggeOrb") {
+      ctx.save();
+      ctx.shadowColor = "#e879f9"; ctx.shadowBlur = LOW_FX ? 0 : 18;
+      ctx.fillStyle = "rgba(232,121,249,.45)";
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * 1.25, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#f5d0fe";
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * 0.85, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * 0.42, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       return;
     }

@@ -538,6 +538,11 @@ function updateStatusBar() {
       add(3, "yoneQ", "🌪️", "st-cyan", "旋風就緒", p.yoneQStackUntil || 0);
     if (p.archetype === "assassin" && p.yoneE)
       add(2, "yoneE", "👻", "st-magenta", "靈魂解放", now + Math.max(0, p.yoneE.dur - p.yoneE.t));
+    if (p.archetype === "mage") {
+      var permAp = Math.round(p.magePermAp || 0);
+      list.push({ pri: 3, id: "mageAp", icon: "✨", cls: "st-gold",
+                  label: "秘法蓄積 +" + permAp + " AP", sec: "+" + permAp });
+    }
     if ((p.speedBuffUntil || 0) - now > 0.2)
       add(9, "speed", "⚡", "st-cyan", "加速", p.speedBuffUntil || 0);
     // 任務三十四希克煙霧：區分隱匿中/現形中，顯示煙霧剩餘秒數
@@ -1772,7 +1777,7 @@ function updateSkillButtons(archId) {
     var hex = document.querySelector('.skill-up-hex[data-up="' + k + '"]');
     if (hex) hex.setAttribute("aria-label", "升級 " + k.toUpperCase() + " 技能 " + d.name);
   });
-  $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "🔮", tank: "🛡️", assassin: "🥷", kong: "🦍", peach: "👑", samus: "🔫", fox: "🦊", sheik: "🥷" }[archId] || "⚔️";
+  $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "✨", tank: "🪝", assassin: "⚔️", kong: "🦍", peach: "👑", samus: "🔫", fox: "🦊", sheik: "🥷" }[archId] || "⚔️";
 }
 function hideOverlays() {
   ["menuOverlay", "homeHelpOverlay", "pauseOverlay", "shopOverlay", "endOverlay", "trainOverlay", "matchInfoOverlay"].forEach(function (id) {
@@ -2585,7 +2590,7 @@ function readLocalMoveVector() {
 function updatePlayer(dt) {
   var p = G.player;
   if (!p.alive || isStunned(p) || isSleeping(p)) { input.moving = false; p.moving = false; return; }
-  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || p.yoneRWindup || p.brickEWindup || p.brickRChannel || (p.castLockTimer || 0) > 0 || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }
+  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || p.yoneRWindup || p.brickEWindup || p.brickRChannel || p.brickHookActive || (p.castLockTimer || 0) > 0 || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }
   var mv = readLocalMoveVector();
   input.moving = mv.moving;
   if (input.moving && p.recallActive) interruptRecall(p);   // 任務二十四：主動移動中斷回城
@@ -2666,7 +2671,7 @@ function stepHeroByTurn(h, frame, dt) {
     }
   }
   if (!h.alive || isStunned(h) || isSleeping(h) ||
-      kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || (h.castLockTimer || 0) > 0 || G.time < (h.nirvanaUntil || 0)) {
+      kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || h.brickHookActive || (h.castLockTimer || 0) > 0 || G.time < (h.nirvanaUntil || 0)) {
     h.moving = false;
     return;
   }
@@ -2759,7 +2764,7 @@ function emitLocalLockstepTurn(targetTick) {
   if (typeof NET === "undefined" || !NET.isOnline() || !G) return;
   var p = G.player;
   var canAct = !!(p && p.alive && !isStunned(p) && !isSleeping(p) &&
-    !kongLocked(p) && !p.peachChannelR && !p.samusBeam && !p.meleeRWindup && !p.yoneRWindup && !p.brickEWindup && !p.brickRChannel && (p.castLockTimer || 0) <= 0 && G.time >= (p.nirvanaUntil || 0));
+    !kongLocked(p) && !p.peachChannelR && !p.samusBeam && !p.meleeRWindup && !p.yoneRWindup && !p.brickEWindup && !p.brickRChannel && !p.brickHookActive && (p.castLockTimer || 0) <= 0 && G.time >= (p.nirvanaUntil || 0));
   var mx = 0, my = 0, facing = null;
   if (canAct) {
     var mv = readLocalMoveVector();

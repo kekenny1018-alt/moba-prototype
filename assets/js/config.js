@@ -173,7 +173,7 @@ var JUNGLE_CAMPS = (function () {
 var SKILL_CAST_LOCKS = {
   "ranged:q": 0,    "ranged:w": 0.15, "ranged:e": 0,    "ranged:r": 0,
   "melee:q":  0.15, "melee:w":  0.08, "melee:e":  0,    "melee:r":  0,
-  "mage:q":   0.15, "mage:w":   0.16, "mage:e":   0,    "mage:r":   0.30,
+  "mage:q":   0.14, "mage:w":   0.15, "mage:e":   0,    "mage:r":   0.28,
   "tank:q":   0.16, "tank:w":   0,    "tank:e":   0,    "tank:r":   0,
   "assassin:q": 0.14, "assassin:w": 0.16, "assassin:e": 0, "assassin:r": 0,
   "kong:q":   0,    "kong:w":   0,    "kong:e":   0,    "kong:r":   0,

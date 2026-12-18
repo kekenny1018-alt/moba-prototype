@@ -154,7 +154,7 @@ function findEnemyWarningThreat(h) {
   for (var i = 0; i < G.aoes.length; i++) {
     var a = G.aoes[i];
     if (a.team !== enemyTeam || a.fired) continue;
-    if ((a.kind === "meteor" || a.kind === "samusBomb") &&
+    if ((a.kind === "meteor" || a.kind === "samusBomb" || a.kind === "lianggeQ") &&
         distXY(a.x, a.y, h.x, h.y) <= (a.r || 95) + 18)
       return { x: a.x, y: a.y, r: a.r || 95, isUlt: a.kind === "meteor" };
   }
@@ -169,11 +169,11 @@ function findEnemyWarningThreat(h) {
       return { x: o.x, y: o.y, r: 260, isUlt: true };
     if (o.meleeRWindup && dist(o, h) <= (o.meleeRWindup.radius || 190) + 28)
       return { x: o.x, y: o.y, r: (o.meleeRWindup.radius || 190), isUlt: true };
-    if (o.brickEWindup && distXY(o.brickEWindup.x, o.brickEWindup.y, h.x, h.y) <= (o.brickEWindup.r || 80) + 24)
-      return { x: o.brickEWindup.x, y: o.brickEWindup.y, r: (o.brickEWindup.r || 80) + 12, isUlt: false };
-    if (o.brickRChannel && dist(o, h) <= (o.brickRChannel.r || 270) + 24 &&
+    if (o.brickEWindup && distXY(o.brickEWindup.x, o.brickEWindup.y, h.x, h.y) <= (o.brickEWindup.r || 90) + 24)
+      return { x: o.brickEWindup.x, y: o.brickEWindup.y, r: (o.brickEWindup.r || 90) + 12, isUlt: false };
+    if (o.brickRChannel && dist(o, h) <= (o.brickRChannel.r || 135) + 24 &&
         Math.abs(angDiff(safeAngleTo(o, h, o.brickRChannel.angle), o.brickRChannel.angle)) <= (o.brickRChannel.halfArc || Math.PI / 6) + 0.2)
-      return { x: o.x, y: o.y, r: (o.brickRChannel.r || 270), isUlt: true };
+      return { x: o.x, y: o.y, r: (o.brickRChannel.r || 135), isUlt: true };
     if (o.yoneRWindup) {
       var yw = o.yoneRWindup, yCos = Math.cos(yw.angle), ySin = Math.sin(yw.angle);
       var ydx = h.x - yw.ox, ydy = h.y - yw.oy;
@@ -238,7 +238,7 @@ function updateAI(h, dt) {
   if (G.training && G.train.aiMode !== "normal") { h.moving = false; return; }  // 木樁/關閉
   if (h.recallActive) { h.moving = false; return; }   // 任務二十四：AI 回城吟唱原地站定，被打斷後下幀走路撤退
   if (h.peachChannelR) { h.moving = false; return; }   // 任務二十六：碧姬 R 吟唱鎖移動
-  if (h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || (h.castLockTimer || 0) > 0) { h.moving = false; return; }   // 任務六十五/六十六/六十七：前搖/引導與施法硬直鎖移動
+  if (h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || h.brickHookActive || (h.castLockTimer || 0) > 0) { h.moving = false; return; }   // 任務六十五/六十六/六十七/六十八：前搖/引導/出鉤與施法硬直鎖移動
   ai.think -= dt;
   var hpRatio = h.hp / h.maxHp;
   var myNexus = nexusOf(h.team);
@@ -403,11 +403,11 @@ function updateAI(h, dt) {
       var dashKey = (arch === "kong" || arch === "samus" || arch === "fox" || arch === "sheik" || arch === "tank") ? "w" : "e";
       if (arch === "assassin" && h.yoneE) {
         tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
-      } else if ((diff.dashDodge || hpRatio < criticalHp) && h.cds[dashKey] <= 0 && h.mp >= skillDef(h, dashKey).mana && foe.alive && dist(h, knownFoe) < 340)
+      } else if (arch !== "mage" && (diff.dashDodge || hpRatio < criticalHp) && h.cds[dashKey] <= 0 && h.mp >= skillDef(h, dashKey).mana && foe.alive && dist(h, knownFoe) < 340)
         tryAiCast(dashKey, { angle: Math.atan2(myFountain.y - h.y, myFountain.x - h.x), x: myFountain.x, y: myFountain.y });
-      if ((arch === "peach" || arch === "fox") && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
+      if ((arch === "peach" || arch === "fox" || arch === "mage") && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
         tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
-      if (arch !== "assassin" && arch !== "ranged" && arch !== "kong" && arch !== "peach" && arch !== "samus" && arch !== "fox" && arch !== "sheik" && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana &&
+      if (arch !== "assassin" && arch !== "ranged" && arch !== "kong" && arch !== "peach" && arch !== "samus" && arch !== "fox" && arch !== "sheik" && arch !== "mage" && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana &&
           ((foe.alive && dist(h, knownFoe) < 230) || nearestEnemyUnit(h, 200, false) || arch === "tank"))
         tryAiCast("w", { angle: Math.atan2(knownFoe.y - h.y, knownFoe.x - h.x), x: knownFoe.x, y: knownFoe.y });
     } else if (!towerRetreat && !foeStealthed && !foeInFountainBan && foe.alive &&
@@ -616,15 +616,16 @@ function updateAI(h, dt) {
         if (dP < 150 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && Math.random() < 0.8)
           tryAiCast("e", { angle: Math.atan2(h.y - knownFoe.y, h.x - knownFoe.x), x: h.x, y: h.y });
       } else if (!noHeroAggro && arch === "mage") {
-        if (dP < ARCHETYPES.mage.range && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
-          tryAiCast("e", { angle: Math.atan2(h.y - knownFoe.y, h.x - knownFoe.x), x: h.x, y: h.y });
-        else if (dP < 420 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
-            (foe.hp / foe.maxHp < 0.6 || (dP < 270 && hpRatio > 0.55)))
+        // 任務六十八莉安格 AI：R 超遠轟炸 -> W 暈眩法球 -> Q 星芒法陣 -> E 護盾反噬
+        if (dP <= 640 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
+            (foe.hp / foe.maxHp < 0.65 || isStunned(foe) || (dP <= 420 && hpRatio > 0.50)))
           tryAiCast("r", aimAtPlayer());
-        else if (dP < 415 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.88)
-          tryAiCast("q", aimAtPlayer());
-        if (dP < 330 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.85)
+        else if (dP <= 430 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.88)
           tryAiCast("w", aimAtPlayer());
+        else if (dP <= 415 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.90)
+          tryAiCast("q", aimAtPlayer());
+        if ((dP < 240 || hpRatio < 0.72) && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
+          tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
       } else if (!noHeroAggro && arch === "assassin") {
         if (h.yoneE && (hpRatio < 0.35 || !foe.alive || towerDanger))
           tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
@@ -721,13 +722,13 @@ function updateAI(h, dt) {
             Math.random() < 0.9)
           tryAiCast("q", aimAtPlayer());
       } else if (!noHeroAggro && arch === "tank") {
-        // 任務六十七布里克 AI：無小兵擋線出 Q 飛爪 -> E 震地擊飛 -> R 60°磁力漩渦 -> W 超頻加速護盾
-        if (dP <= 245 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
+        // 任務六十七/六十八布里克 AI：無小兵擋線出 Q 飛爪(312) -> E 近身暈眩 -> R 60°磁力漩渦(135) -> W 超頻加速護盾
+        if (dP <= 130 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
             (foe.hp / foe.maxHp < 0.72 || isStunned(foe)))
           tryAiCast("r", aimAtPlayer());
-        else if (dP <= 165 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
+        else if (dP <= 135 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
           tryAiCast("e", aimAtPlayer());
-        else if (dP >= 110 && dP <= 385 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana) {
+        else if (dP >= 90 && dP <= 310 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana) {
           var hAng = Math.atan2(knownFoe.y - h.y, knownFoe.x - h.x);
           var hCos = Math.cos(hAng), hSin = Math.sin(hAng);
           var hookBlocked = G.minions.some(function (m) {
@@ -774,11 +775,7 @@ function updateAI(h, dt) {
               dist(m, foeTower) <= structureRange(foeTower) + 30;
           }))
         tryAiCast("q", { angle: h.facing, x: h.x, y: h.y });
-      if (waveNear.length >= 4 && arch === "mage" && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana) {
-        var cx2 = 0, cy2 = 0;
-        waveNear.forEach(function (m) { cx2 += m.x; cy2 += m.y; });
-        tryAiCast("w", { angle: h.facing, x: cx2 / waveNear.length, y: cy2 / waveNear.length });
-      } else if (waveNear.length >= 4 && arch === "melee" &&
+      if (waveNear.length >= 4 && arch === "melee" &&
           h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana &&
           waveNear.some(function (m) { return dist(h, m) < (skillDef(h, 'w').aimRadius || 145); }))
         tryAiCast("w", { angle: h.facing, x: h.x, y: h.y });
@@ -791,7 +788,7 @@ function updateAI(h, dt) {
           var escKey = (arch === "kong" || arch === "samus" || arch === "fox" || arch === "sheik" || arch === "tank") ? "w" : "e";
           if (arch === "assassin" && h.yoneE) {
             tryAiCast("e", { angle: awayWarn, x: h.x, y: h.y });
-          } else if (diff.dashDodge && h.cds[escKey] <= 0 && h.mp >= skillDef(h, escKey).mana) {
+          } else if (arch !== "mage" && diff.dashDodge && h.cds[escKey] <= 0 && h.mp >= skillDef(h, escKey).mana) {
             tryAiCast(escKey, { angle: awayWarn, x: h.x, y: h.y });
           } else {
             ai.tx = clamp(warnThreat.x + Math.cos(awayWarn) * (warnThreat.r + 65), 120, WORLD.w - 120);
