@@ -167,6 +167,8 @@ function findEnemyWarningThreat(h) {
       return { x: o.kongWindup.ox, y: o.kongWindup.oy, r: 120, isUlt: false };
     if (o.peachChannelR && dist(o, h) <= 275)
       return { x: o.x, y: o.y, r: 260, isUlt: true };
+    if (o.meleeRWindup && dist(o, h) <= (o.meleeRWindup.radius || 190) + 28)
+      return { x: o.x, y: o.y, r: (o.meleeRWindup.radius || 190), isUlt: true };
     if (o.foxSquadron && o.foxSquadron.waves < 15) {
       var sq = o.foxSquadron, seg = sq.segments[sq.waves];
       var midD = (seg[0] + seg[1]) * 0.5;
@@ -223,6 +225,7 @@ function updateAI(h, dt) {
   if (G.training && G.train.aiMode !== "normal") { h.moving = false; return; }  // 木樁/關閉
   if (h.recallActive) { h.moving = false; return; }   // 任務二十四：AI 回城吟唱原地站定，被打斷後下幀走路撤退
   if (h.peachChannelR) { h.moving = false; return; }   // 任務二十六：碧姬 R 吟唱鎖移動
+  if (h.meleeRWindup) { h.moving = false; return; }   // 任務六十五：劍士 R 起手前搖鎖移動
   ai.think -= dt;
   var hpRatio = h.hp / h.maxHp;
   var myNexus = nexusOf(h.team);
@@ -387,7 +390,7 @@ function updateAI(h, dt) {
       var dashKey = (arch === "assassin" || arch === "kong" || arch === "samus" || arch === "fox" || arch === "sheik") ? "w" : "e";
       if ((diff.dashDodge || hpRatio < criticalHp) && h.cds[dashKey] <= 0 && h.mp >= skillDef(h, dashKey).mana && foe.alive && dist(h, knownFoe) < 340)
         tryAiCast(dashKey, { angle: Math.atan2(myFountain.y - h.y, myFountain.x - h.x), x: myFountain.x, y: myFountain.y });
-      if ((arch === "peach" || arch === "fox" || arch === "sheik") && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
+      if ((arch === "peach" || arch === "fox") && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
         tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
       if (arch !== "assassin" && arch !== "ranged" && arch !== "kong" && arch !== "peach" && arch !== "samus" && arch !== "fox" && arch !== "sheik" && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana &&
           ((foe.alive && dist(h, knownFoe) < 230) || nearestEnemyUnit(h, 200, false) || arch === "tank"))
@@ -487,7 +490,7 @@ function updateAI(h, dt) {
         (!foe.alive || pHpRatio >= 0.45) && dist(h, foeTower) < structureRange(foeTower) + 120;
       if (playerNear && !preferTowerNow && !foeInFountainBan && (hpRatio > 0.4 || execIntent || ai.state === "chase")) {
         var away = Math.atan2(h.y - knownFoe.y, h.x - knownFoe.x);
-        var want = arch === "mage" ? 202 : (arch === "samus" ? 192 : (arch === "ranged" ? 188 : (arch === "fox" ? 185 : (arch === "peach" ? 182 : (arch === "sheik" ? 78 : (arch === "tank" ? 68 : 62))))));
+        var want = arch === "mage" ? 222 : (arch === "samus" ? 214 : (arch === "ranged" ? 210 : (arch === "fox" ? 205 : (arch === "peach" ? 202 : (arch === "sheik" ? 78 : (arch === "tank" ? 68 : 62))))));
         if (ai.state === "chase") want = Math.min(want, aiRange * 0.82);
         if (foeStealthed) want = Math.max(want, 175);
         var kiteMul = Math.max(0.2, diff.kiteChance || 0.55);
@@ -608,8 +611,8 @@ function updateAI(h, dt) {
         if (dP < 330 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.85)
           tryAiCast("w", aimAtPlayer());
       } else if (!noHeroAggro && arch === "assassin") {
-        if (dP < 215 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
-            (foe.hp / foe.maxHp < 0.38 || (dP < 150 && foe.hp / foe.maxHp < 0.55)))
+        if (dP < 310 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
+            (foe.hp / foe.maxHp < 0.38 || (dP < 200 && foe.hp / foe.maxHp < 0.55)))
           tryAiCast("r", aimAtPlayer());
         else if (dP < 132 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
           tryAiCast("e", aimAtPlayer());
@@ -687,21 +690,18 @@ function updateAI(h, dt) {
       } else if (!noHeroAggro && arch === "sheik") {
         var sheikStacks = sheikMarkStacks(h, foe);
         var sheikExec = foe.hp / foe.maxHp < 0.65 || sheikStacks >= 2;
-        if (hpRatio < 0.45 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
-          tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
-        else if (dP <= 290 && sheikExec && h.cds.r <= 0 &&
-                 h.mp >= skillDef(h,'r').mana &&
-                 (sheikStacks >= 2 || foe.hp / foe.maxHp < 0.45))
+        if (dP <= 290 && sheikExec && h.cds.r <= 0 &&
+            h.mp >= skillDef(h,'r').mana &&
+            (sheikStacks >= 2 || foe.hp / foe.maxHp < 0.45))
           tryAiCast("r", aimAtPlayer());
         else if (dP > 100 && dP <= 330 && sheikExec && !towerDanger &&
                  h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
           tryAiCast("w", aimAtPlayer());
+        if (dP <= 355 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
+          tryAiCast("e", aimAtPlayer());
         if (dP <= 320 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
             Math.random() < 0.9)
           tryAiCast("q", aimAtPlayer());
-        if (dP <= 210 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana &&
-            (hpRatio < 0.6 || (h.cds.q > 1 && h.cds.w > 1 && sheikStacks === 0)))
-          tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
       } else if (!noHeroAggro && arch === "tank") {
         if (dP < 200 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
             (hpRatio < 0.72 || foe.hp / foe.maxHp < 0.55))

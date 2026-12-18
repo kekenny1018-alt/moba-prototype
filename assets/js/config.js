@@ -96,11 +96,11 @@ var DIFFS = {
   hard:   { label: "困難", hpMul: 1, adMul: 1, skillMul: 1, goldMul: 1,
             react: 0.22, reactMin: 0.18, reactMax: 0.26, comboDelay: 0.16,
             aimErr: 0.06, dodgeChance: 0.75, dashDodge: true,  aaHesitate: 0.00,
-            kiteChance: 0.85, retreatBonus: 0.00, execP: 0.30, execMe: 0.32, samusCharge: 1.05 },
+            kiteChance: 0.85, retreatBonus: 0.00, execP: 0.30, execMe: 0.32, samusCharge: 0.95 },
   expert: { label: "地獄", hpMul: 1, adMul: 1, skillMul: 1, goldMul: 1,
             react: 0.12, reactMin: 0.10, reactMax: 0.15, comboDelay: 0.05,
             aimErr: 0.025, dodgeChance: 0.94, dashDodge: true, aaHesitate: 0.00,
-            kiteChance: 1.00, retreatBonus: -0.04, execP: 0.38, execMe: 0.24, samusCharge: 1.25 }
+            kiteChance: 1.00, retreatBonus: -0.04, execP: 0.38, execMe: 0.24, samusCharge: 1.10 }
 };
 
 var KONG_MAX_HOLD = 2.4;

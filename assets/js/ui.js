@@ -528,10 +528,12 @@ function updateStatusBar() {
     add(3, "rec", "💚", "st-green", "恢復中", p.recoveryUntil || 0);
     add(4, "super", "🛡️", "st-gold", "霸體", p.kongSuperArmorUntil || 0);
     add(5, "break", "🎯", "st-red", "破甲", p.armorBreakUntil || 0);
+    add(5, "shred", "💣", "st-magenta", "破防", p.sheikArmorShredUntil || 0);
     add(6, "healcut", "🩸", "st-darkred", "重傷", p.healCutUntil || 0);
     add(7, "slow", "❄️", "st-magenta", "緩速", p.slowUntil || 0);
     add(8, "core", "🏹", "st-gold", "遊俠核心強化",
         Math.max(p.rapidUntil || 0, p.overloadUntil || 0));
+    add(8, "foxSpd", "🦊", "st-gold", "連攜攻速", p.foxAtkSpdUntil || 0);
     if ((p.speedBuffUntil || 0) - now > 0.2)
       add(9, "speed", "⚡", "st-cyan", "加速", p.speedBuffUntil || 0);
     // 任務三十四希克煙霧：區分隱匿中/現形中，顯示煙霧剩餘秒數
@@ -2545,7 +2547,7 @@ function readLocalMoveVector() {
 function updatePlayer(dt) {
   var p = G.player;
   if (!p.alive || isStunned(p) || isSleeping(p)) { input.moving = false; p.moving = false; return; }
-  if (kongLocked(p) || p.peachChannelR || p.samusBeam || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }   // 任務三十六涅槃鎖移動   // E 前搖/R 發射器/碧姬吟唱/薩姆斯雷射鎖移動；蓄力/蓄能可慢移
+  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }   // 任務三十六涅槃鎖移動   // E 前搖/R 發射器/碧姬吟唱/薩姆斯雷射/劍士R前搖鎖移動；蓄力/蓄能可慢移
   var mv = readLocalMoveVector();
   input.moving = mv.moving;
   if (input.moving && p.recallActive) interruptRecall(p);   // 任務二十四：主動移動中斷回城
@@ -2626,7 +2628,7 @@ function stepHeroByTurn(h, frame, dt) {
     }
   }
   if (!h.alive || isStunned(h) || isSleeping(h) ||
-      kongLocked(h) || h.peachChannelR || h.samusBeam || G.time < (h.nirvanaUntil || 0)) {
+      kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || G.time < (h.nirvanaUntil || 0)) {
     h.moving = false;
     return;
   }
@@ -2719,7 +2721,7 @@ function emitLocalLockstepTurn(targetTick) {
   if (typeof NET === "undefined" || !NET.isOnline() || !G) return;
   var p = G.player;
   var canAct = !!(p && p.alive && !isStunned(p) && !isSleeping(p) &&
-    !kongLocked(p) && !p.peachChannelR && !p.samusBeam && G.time >= (p.nirvanaUntil || 0));
+    !kongLocked(p) && !p.peachChannelR && !p.samusBeam && !p.meleeRWindup && G.time >= (p.nirvanaUntil || 0));
   var mx = 0, my = 0, facing = null;
   if (canAct) {
     var mv = readLocalMoveVector();

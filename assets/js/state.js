@@ -328,18 +328,19 @@ function makeHero(team, archetype, x, y, isPlayer) {
     peachPassiveCd: 0, peachDash: null, peachChannelR: null,
     // 任務二十八薩姆斯：被動冷卻/強化普攻（死亡重置）、Q 蓄能（獨立於森喜鋼）、R 雷射狀態
     samusPassiveCd: 0, samusEmpoweredAtk: false, samusEmpoweredUntil: 0,
-    samusChargingQ: false, samusChargeTime: 0, samusHoldTime: 0, samusMaxCharge: 1.4,
-    samusChargeAngle: null, samusFullNotified: false, samusBeam: null, samusMissileSide: 1,   // 任務二十九：E 側弧左右交替
+    samusChargingQ: false, samusChargeTime: 0, samusHoldTime: 0, samusMaxCharge: 1.1,
+    samusChargeAngle: null, samusFullNotified: false, samusBeam: null, samusMissileSide: 1,   // 任務二十九：E 側弧左右交替；任務六十五：蓄力 1.4->1.1
     // 任務三十二火狐：被動連攜窗/內建冷卻、Q 三連、W 幻影、E 反射罩、R 編隊（死亡/復活重置）
-    foxComboUntil: 0, foxPassiveCd: 0,
+    foxComboUntil: 0, foxPassiveCd: 0, foxAtkSpdUntil: 0, foxReflectPct: 0, foxTripleRank: 1,
     foxTripleShots: 0, foxTripleTimer: 0, foxTripleActive: false,
     foxTripleTarget: null, foxTripleAngle: null, foxTripleRankMul: 1,
     foxDash: null, foxShieldUntil: 0, foxSquadron: null,
-    // 任務三十三希克：影針印記表（目標 uid -> {stacks,until,target}，上限 4/4.5s）、
-    // Q 連射佇列、W/R 突進狀態（死亡/復活重置；煙霧區存 G.aoes kind sheikSmoke）
+    // 任務三十三希克：影針印記表（目標 uid -> {stacks,until,target}，上限 6/4.5s）、
+    // Q 連射佇列、W/R 突進狀態（死亡/復活重置；任務六十五 E 改炸裂丸減物防）
     sheikMarks: {}, sheikQShots: 0, sheikQTimer: 0, sheikQAngle: 0,
     sheikQRm: 1, sheikQAd: 0, sheikQCounts: null, sheikDash: null, sheikRush: null,
-    stealthed: false, sheikStealthUntil: 0,   // 任務三十四：煙內隱匿/現形至 sheikStealthUntil
+    stealthed: false, sheikStealthUntil: 0,
+    sheikArmorShredUntil: 0, sheikArmorShredPct: 0, meleeRWindup: null,
     sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     alive: true, respawn: 0, flash: 0, flashCrit: false,
@@ -385,6 +386,8 @@ function heroStats(h) {
       skillAtkBonus += 0.03 * Math.min(5, h.rangedStacks || 0);
     if (h.archetype === "fox" && G.time < (h.foxShieldUntil || 0))
       skillAtkBonus += 0.24;
+    if (h.archetype === "fox" && G.time < (h.foxAtkSpdUntil || 0))
+      skillAtkBonus += 0.30;
   }
   // 任務三十六生命法杖：每 10% 魔吸轉 3% 冷卻（比例換算、上限 +12%）
   var lifeCdr = hasItem(h, "life_staff") ? Math.min(0.12, (h.spellVamp || 0) * 0.3) : 0;
@@ -411,9 +414,9 @@ function heroStats(h) {
             distXY(h.x, h.y, a.x, a.y) <= a.r;
         })) ? 0.14 : 0)) +
       (h.bonusSpeedFlat || 0)) *
-      ((h.archetype === "kong" && h.kongChargingQ) ? 0.30 :
+      ((h.archetype === "kong" && h.kongChargingQ) ? 0.65 :
        ((h.archetype === "samus" && h.samusChargingQ)
-         ? ((h.samusChargeTime || 0) >= (h.samusMaxCharge || 1.4) ? 0.75 : 0.80) : 1)),   // 任務二十九：薩姆斯蓄能移速 0.80x、蓄滿待機 0.75x
+         ? ((h.samusChargeTime || 0) >= (h.samusMaxCharge || 1.1) ? 0.75 : 0.80) : 1)),   // 任務六十五：森喜鋼蓄力減速減半(0.30->0.65)、薩姆斯蓄能 1.1s
     range: arch.range +
       ((typeof G !== "undefined" && G && G.time < (h.overloadUntil || 0)) ? 35 : 0),
     armor: Math.min(0.50, arch.armor + (arch.armorGrowth || 0) * lvStep + h.bonusArmor + extremeDef),
@@ -469,7 +472,7 @@ function resetPassiveState(h) {
   h.peachPassiveCd = 0;   // 任務二十六/二十七：死亡/復活重置碧姬被動冷卻
   h.samusPassiveCd = 0; h.samusEmpoweredAtk = false; h.samusEmpoweredUntil = 0;   // 任務二十八：死亡/復活重置薩姆斯被動
   // 任務三十二：死亡/復活重置火狐被動與全部技能暫態（連攜/三連/幻影/反射罩/編隊不跨死亡）
-  h.foxComboUntil = 0; h.foxPassiveCd = 0;
+  h.foxComboUntil = 0; h.foxPassiveCd = 0; h.foxAtkSpdUntil = 0; h.foxReflectPct = 0; h.foxTripleRank = 1;
   h.foxTripleShots = 0; h.foxTripleTimer = 0; h.foxTripleActive = false;
   h.foxTripleTarget = null; h.foxTripleAngle = null; h.foxTripleRankMul = 1;
   h.foxDash = null; h.foxShieldUntil = 0; h.foxSquadron = null;
@@ -478,6 +481,7 @@ function resetPassiveState(h) {
   h.sheikMarks = {}; h.sheikQShots = 0; h.sheikQTimer = 0;
   h.sheikQCounts = null; h.sheikDash = null; h.sheikRush = null;
   h.stealthed = false; h.sheikStealthUntil = 0;   // 任務三十四：死亡/復活清隱匿與現形計時
+  h.sheikArmorShredUntil = 0; h.sheikArmorShredPct = 0; h.meleeRWindup = null;
   if (h.archetype === "sheik") h.dashTime = 0;
   // 任務三十六：死亡/復活清裝備疊層與暫態；死神/涅槃冷卻與 reviveCount 跨死亡保留不清零
   h.steelStacks = 0; h.steelUntil = 0; h.omniArmed = false;
