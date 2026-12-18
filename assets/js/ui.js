@@ -1969,7 +1969,9 @@ window.MOBA_DEBUG = {
   recallDur: RECALL_DUR, recoveryCd: RECOVERY_CD, flickerCd: FLICKER_CD,
   flickerDist: FLICKER_DIST, blueBuffRespawn: BLUE_BUFF_RESPAWN,
   DIFFS: DIFFS, towerHeroHitCap: TOWER_HERO_HIT_CAP,
+  towerBaseDmg: TOWER_BASE_DMG, towerDmgPerMin: TOWER_DMG_PER_MIN,
   heroSprites: HERO_SPRITES, getHeroSprite: getHeroSprite,
+  heroProps: HERO_PROPS, heroPropsConfig: HERO_PROPS_CONFIG, getPropSprite: getPropSprite,
   get selectedAiHeroId() { return selectedAiHeroId; },
   selectHero: function (id) {
     selectedHero = id;

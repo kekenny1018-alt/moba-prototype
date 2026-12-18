@@ -1132,7 +1132,7 @@ function updateTower(t, dt) {
     // 任務二十：對英雄基礎傷 x1.25（主堡再 x1.15）；對小兵維持原式
     // （含主堡 1.10x、小兵 1.3x）完全不動。第 3 發起（stacks>=2）對英雄
     // 每發額外 round(maxHp*5%) 真傷（無視物防，updateProjectiles 結算）。
-    var baseDmg = 105 + G.time / 60 * 7;
+    var baseDmg = TOWER_BASE_DMG + G.time / 60 * TOWER_DMG_PER_MIN;
     var dmg = target.kind === "hero"
       ? baseDmg * 1.25 * (t.kind === "nexus" ? 1.15 : 1) * mul
       : baseDmg * (t.kind === "nexus" ? 1.10 : 1) * 1.3 * mul;
@@ -1534,6 +1534,7 @@ function kongReleaseCharge(h) {
   var ratio = clamp(h.kongChargeTime / (h.kongMaxCharge || 1.4), 0, 1);
   h.kongChargedAtkReady = true; h.kongChargeRatio = ratio;
   h.kongHoldTime = 0;
+  h.castAnim = 0.24;
   kongStartCooldown(h);   // 任務十七：所有放開路徑統一在此進冷卻（吃 CDR/train cdMul）
   addParticles(h.x, h.y - 10, 20, "#fbbf24", 210, 0.45, 5);
   if (h.isPlayer) sfx("cast");   // 任務十七：放開不顯示倍率文字
@@ -1599,6 +1600,7 @@ function samusReleaseCharge(h, aimAngle) {
     : (h.samusChargeAngle != null ? h.samusChargeAngle : samusQAim(h).angle);
   h.samusChargeAngle = null; h.samusHoldTime = 0; h.samusFullNotified = false;
   h.facing = angle;
+  h.castAnim = 0.24;
   samusStartCooldown(h);   // 所有放開路徑統一進冷卻（吃 CDR/train cdMul）
   var s = heroStats(h), rm = skillRankMul(h, "q");
   G.projectiles.push({ kind: "samusCharge", team: h.team, source: h, target: null,
@@ -1664,6 +1666,7 @@ function castSkill(h, key, aim) {
   var rm = skillRankMul(h, key);   // 任務二十：本招傷害/護盾/附傷等級倍率
   aim = aim || (key === "e" && arch === "kong" ? kongEAim(h) : smartAim(h));   // 薩姆斯 Q 已於上方蓄能入口處理
   if (arch === "sheik") sheikReveal(h);   // 任務三十四：煙內放技現形 0.75s，之後仍在煙內再隱匿
+  h.castAnim = 0.24;
 
   if (key === "q" && arch === "fox") {
     // 雷射三連（任務三十二）：武裝下次普攻 0.22 秒內 3 發（basicAttack 啟動、
@@ -2591,6 +2594,7 @@ function updateHeroCommon(h, dt) {
   h.flash = Math.max(0, h.flash - dt);
   h.atkCd -= dt;
   h.atkAnim = Math.max(0, (h.atkAnim || 0) - dt);
+  h.castAnim = Math.max(0, (h.castAnim || 0) - dt);
   ["q", "w", "e", "r"].forEach(function (k) { h.cds[k] = Math.max(0, h.cds[k] - dt); });
   h.peachPassiveCd = Math.max(0, (h.peachPassiveCd || 0) - dt);   // 任務二十六/二十七碧姬被動冷卻 4.5s
   h.samusPassiveCd = Math.max(0, (h.samusPassiveCd || 0) - dt);   // 任務二十八薩姆斯被動冷卻 3.5s

@@ -202,7 +202,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     kind: "hero", team: team, archetype: archetype,
     name: team === "blue" ? arch.blueName : arch.redName, isPlayer: !!isPlayer,
     x: x, y: y, r: 24, facing: initFacing,   // 任務十四：出生朝向沿兵線主軸
-    spriteFlipX: Math.cos(initFacing) > 0 ? -1 : 1,
+    propFlipY: Math.cos(initFacing) < 0 ? -1 : 1,
     level: 1, xp: 0, xpNext: xpToNext(1), gold: 500,
     skillPoints: 1, skillRanks: { q: 0, w: 0, e: 0, r: 0 },   // 任務二十：開局 1 點三選一，死亡不重置
     fountainHealCutUntil: 0,   // 任務二十：泉水雷射禁療到期時間
@@ -228,7 +228,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     flameTickAt: 0, demonBurnUntil: 0, demonBurnDps: 0,
     demonBurnSource: null, demonBurnTickAt: 0,
     itemSpeedUntil: 0, itemSpeedFactor: 0,
-    cds: { q: 0, w: 0, e: 0, r: 0 }, atkCd: 0, atkAnim: 0, atkAnimAngle: 0,
+    cds: { q: 0, w: 0, e: 0, r: 0 }, atkCd: 0, atkAnim: 0, atkAnimAngle: 0, castAnim: 0,
     slowUntil: 0, slowFactor: 0, stunUntil: 0, healCutUntil: 0,
     blueBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99,
     dashTime: 0, dashVx: 0, dashVy: 0, empowered: false, dashHitDone: false, trainHpBonus: 0,

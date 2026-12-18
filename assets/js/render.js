@@ -711,11 +711,34 @@ function drawMonster(mon, now) {
   drawBar(mon.x, mon.y - 68, 92, 10, mon.hp / mon.maxHp, hpBarColor(mon.team || "neutral", "monster"), now);   // 任務十八：中立野怪琥珀 #f59e0b
   drawUnitStatus(mon, now, 112);
 }
-/* ===== 任務四十七：英雄 2D 精靈圖快取、透明邊裁切與微動態 ===== */
+/* ===== 任務四十八：圓形大亂鬥頭像棋子框 ＋ 前後旋轉配件掛載 ===== */
 var HERO_SPRITES = {};
 var HERO_SPRITE_MAX_DIM = 256;
+var HERO_PROPS = {};
+var HERO_PROP_MAX_DIM = 192;
 
-function bakeHeroSprite(entry) {
+// 可擴充配件映射設定：未來新增角色只需補設定與 assets/img/props/<file>
+var HERO_PROPS_CONFIG = {
+  fox: {
+    front: { file: "fox_gun.png", w: 36, h: 24, attachX: 16, offsetY: 6, ax: 0.22, ay: 0.45, rotOffset: 0, motion: "recoil" },
+    back:  { file: "fox_tail.png", w: 44, h: 21, attachX: -18, offsetY: 4, ax: 0.88, ay: 0.45, rotOffset: 0, swayAmp: 0.18 }
+  },
+  samus: {
+    front: { file: "samus_cannon.png", w: 42, h: 21, attachX: 14, offsetY: 5, ax: 0.16, ay: 0.50, rotOffset: 0, motion: "recoil" }
+  },
+  peach: {
+    front: { file: "peach_parasol.png", w: 42, h: 42, attachX: 16, offsetY: 2, ax: 0.36, ay: 0.78, rotOffset: 0.35, motion: "lunge" }
+  },
+  sheik: {
+    front: { file: "sheik_hand.png", w: 44, h: 16, attachX: 14, offsetY: 6, ax: 0.15, ay: 0.52, rotOffset: 0, motion: "lunge" },
+    back:  { file: "sheik_scarf.png", w: 50, h: 14, attachX: -16, offsetY: 2, ax: 0.90, ay: 0.48, rotOffset: 0, swayAmp: 0.22 }
+  },
+  kong: {
+    front: { file: "kong_arm.png", w: 46, h: 24, attachX: 15, offsetY: 6, ax: 0.14, ay: 0.52, rotOffset: 0, motion: "lunge" }
+  }
+};
+
+function bakeOffscreenImage(entry, maxDim, withFlash) {
   var img = entry.img;
   var iw = img ? (img.naturalWidth || img.width || 0) : 0;
   var ih = img ? (img.naturalHeight || img.height || 0) : 0;
@@ -724,69 +747,30 @@ function bakeHeroSprite(entry) {
     entry.img = null;
     return;
   }
-  var srcX = 0, srcY = 0, srcW = iw, srcH = ih, trimmed = false;
-  try {
-    var scanMax = 320;
-    var sc = Math.min(1, scanMax / Math.max(iw, ih));
-    var sw = Math.max(1, Math.round(iw * sc));
-    var sh = Math.max(1, Math.round(ih * sc));
-    var scanCv = document.createElement("canvas");
-    scanCv.width = sw; scanCv.height = sh;
-    var sctx = scanCv.getContext("2d");
-    sctx.drawImage(img, 0, 0, sw, sh);
-    var data = sctx.getImageData(0, 0, sw, sh).data;
-    var minX = sw, minY = sh, maxX = -1, maxY = -1;
-    for (var y = 0; y < sh; y++) {
-      var row = y * sw * 4;
-      for (var x = 0; x < sw; x++) {
-        if (data[row + x * 4 + 3] > 16) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-      }
-    }
-    if (maxX >= minX && maxY >= minY) {
-      minX = Math.max(0, minX - 2);
-      minY = Math.max(0, minY - 2);
-      maxX = Math.min(sw - 1, maxX + 2);
-      maxY = Math.min(sh - 1, maxY + 2);
-      srcX = Math.floor(minX / sc);
-      srcY = Math.floor(minY / sc);
-      srcW = Math.max(1, Math.min(iw - srcX, Math.ceil((maxX - minX + 1) / sc)));
-      srcH = Math.max(1, Math.min(ih - srcY, Math.ceil((maxY - minY + 1) / sc)));
-      trimmed = true;
-    }
-  } catch (e) {
-    // file:// 本機開啟時 getImageData 可能觸發 SecurityError，靜默退回原圖尺寸
-    srcX = 0; srcY = 0; srcW = iw; srcH = ih; trimmed = false;
-  }
-
-  var scale = Math.min(1, HERO_SPRITE_MAX_DIM / Math.max(srcW, srcH));
-  var cw = Math.max(1, Math.round(srcW * scale));
-  var ch = Math.max(1, Math.round(srcH * scale));
+  var scale = Math.min(1, maxDim / Math.max(iw, ih));
+  var cw = Math.max(1, Math.round(iw * scale));
+  var ch = Math.max(1, Math.round(ih * scale));
   var c = document.createElement("canvas");
   c.width = cw; c.height = ch;
   var cctx = c.getContext("2d");
   cctx.imageSmoothingEnabled = true;
-  cctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, cw, ch);
+  cctx.drawImage(img, 0, 0, cw, ch);
 
-  // 純白受擊閃光剪影（僅用 source-atop，不依賴 getImageData，file:// 亦可正常運作）
-  var fc = document.createElement("canvas");
-  fc.width = cw; fc.height = ch;
-  var fctx = fc.getContext("2d");
-  fctx.drawImage(c, 0, 0);
-  fctx.globalCompositeOperation = "source-atop";
-  fctx.fillStyle = "#ffffff";
-  fctx.fillRect(0, 0, cw, ch);
-  fctx.globalCompositeOperation = "source-over";
+  if (withFlash) {
+    var fc = document.createElement("canvas");
+    fc.width = cw; fc.height = ch;
+    var fctx = fc.getContext("2d");
+    fctx.drawImage(c, 0, 0);
+    fctx.globalCompositeOperation = "source-atop";
+    fctx.fillStyle = "#ffffff";
+    fctx.fillRect(0, 0, cw, ch);
+    fctx.globalCompositeOperation = "source-over";
+    entry.flashCanvas = fc;
+  }
 
   entry.canvas = c;
-  entry.flashCanvas = fc;
   entry.w = cw;
   entry.h = ch;
-  entry.trimmed = trimmed;
   entry.state = "ready";
 }
 
@@ -794,86 +778,156 @@ function getHeroSprite(archId) {
   if (!archId || typeof Image === "undefined") return null;
   var entry = HERO_SPRITES[archId];
   if (!entry) {
-    entry = { state: "loading", img: null, canvas: null, flashCanvas: null, w: 0, h: 0, trimmed: false };
+    entry = { state: "loading", img: null, canvas: null, flashCanvas: null, w: 0, h: 0 };
     HERO_SPRITES[archId] = entry;
     var img = new Image();
     entry.img = img;
-    img.onload = function () { bakeHeroSprite(entry); };
+    img.onload = function () { bakeOffscreenImage(entry, HERO_SPRITE_MAX_DIM, true); };
     img.onerror = function () { entry.state = "error"; entry.img = null; };
     img.src = "assets/img/heroes/" + archId + ".png";
   }
   return (entry.state === "ready" && entry.canvas) ? entry : null;
 }
 
-function heroSpriteSize(sp, archetype) {
-  var isBig = archetype === "tank" || archetype === "kong";
-  if (sp.trimmed) {
-    var maxH = isBig ? 76 : 70;
-    var maxW = isBig ? 80 : 72;
-    var sc = Math.min(maxW / sp.w, maxH / sp.h);
-    return { w: sp.w * sc, h: sp.h * sc };
+function getPropSprite(file) {
+  if (!file || typeof Image === "undefined") return null;
+  var entry = HERO_PROPS[file];
+  if (!entry) {
+    entry = { state: "loading", img: null, canvas: null, w: 0, h: 0 };
+    HERO_PROPS[file] = entry;
+    var img = new Image();
+    entry.img = img;
+    img.onload = function () { bakeOffscreenImage(entry, HERO_PROP_MAX_DIM, false); };
+    img.onerror = function () { entry.state = "error"; entry.img = null; };
+    img.src = "assets/img/props/" + file;
   }
-  var baseH = isBig ? 86 : 80;
-  return { w: baseH * (sp.w / sp.h), h: baseH };
+  return (entry.state === "ready" && entry.canvas) ? entry : null;
 }
 
-function drawHeroSprite(h, sp, now) {
-  var cf = Math.cos(h.facing);
-  if (cf > 0.12) h.spriteFlipX = -1;
-  else if (cf < -0.12) h.spriteFlipX = 1;
-  var flipX = h.spriteFlipX || (cf > 0 ? -1 : 1);
-  var sz = heroSpriteSize(sp, h.archetype);
-  var drawW = sz.w, drawH = sz.h;
+function drawHeroProp(h, propCfg, isBack, now) {
+  var psp = propCfg && propCfg.file ? getPropSprite(propCfg.file) : null;
+  if (!psp) return;
 
-  var hop = 0, tilt = 0, sx = flipX, sy = 1;
-  if (h.moving) {
-    hop = Math.abs(Math.sin(h.walkPhase)) * 4.5;
-    tilt = Math.sin(h.walkPhase) * 0.065 * flipX;
-  } else {
-    var breath = Math.sin(now / 520 + (h.team === "red" ? 1.7 : 0));
-    sx = flipX * (1 - breath * 0.014);
-    sy = 1 + breath * 0.028;
-  }
-  var lungeX = 0, lungeY = 0;
-  if (h.atkAnim > 0) {
-    var swing = Math.sin(clamp(h.atkAnim / 0.22, 0, 1) * Math.PI);
-    lungeX = Math.cos(h.facing) * swing * 4.5;
-    lungeY = Math.sin(h.facing) * swing * 3.0;
-  }
+  // 朝左半側 (cos < 0) 自動垂直翻轉，避免武器／身體配件上下顛倒
+  var cf = Math.cos(h.facing);
+  if (cf < -0.08) h.propFlipY = -1;
+  else if (cf > 0.08) h.propFlipY = 1;
+  var flipY = h.propFlipY || (cf < 0 ? -1 : 1);
 
   ctx.save();
-  ctx.translate(lungeX, 22 - hop + lungeY);
-  if (tilt) ctx.rotate(tilt);
-  ctx.scale(sx, sy);
-  ctx.drawImage(sp.canvas, -drawW / 2, -drawH, drawW, drawH);
-  if (h.flash > 0 && sp.flashCanvas) {
+  ctx.translate(0, -4);
+  ctx.rotate(h.facing);
+  ctx.scale(1, flipY);
+
+  if (isBack) {
+    var sway = h.moving
+      ? Math.sin(h.walkPhase * 1.15) * (propCfg.swayAmp || 0.18)
+      : Math.sin(now / 420 + (h.team === "red" ? 1.7 : 0)) * 0.05;
+    ctx.translate(propCfg.attachX || -16, propCfg.offsetY || 0);
+    if (propCfg.rotOffset || sway) ctx.rotate((propCfg.rotOffset || 0) + sway);
+  } else {
+    var aT = Math.max(h.atkAnim || 0, h.castAnim || 0);
+    var pulse = aT > 0 ? Math.sin(clamp(aT / 0.24, 0, 1) * Math.PI) : 0;
+    var kick = propCfg.motion === "recoil" ? -pulse * 6.5 : pulse * 9.0;
+    var pitch = propCfg.motion === "recoil" ? -pulse * 0.10 : pulse * 0.12;
+    ctx.translate((propCfg.attachX || 14) + kick, propCfg.offsetY || 0);
+    if (propCfg.rotOffset || pitch) ctx.rotate((propCfg.rotOffset || 0) + pitch);
+  }
+
+  ctx.drawImage(psp.canvas, -propCfg.w * propCfg.ax, -propCfg.h * propCfg.ay, propCfg.w, propCfg.h);
+  ctx.restore();
+}
+
+function drawHeroToken(h, sp, now) {
+  var col = TEAM[h.team];
+  var cy = -4;
+  var tokenR = (h.archetype === "tank" || h.archetype === "kong") ? 26 : 24;
+  var propsCfg = HERO_PROPS_CONFIG[h.archetype];
+
+  // 1. 後配件（尾巴／圍巾，繪製在頭像下層、反方向）
+  if (propsCfg && propsCfg.back) drawHeroProp(h, propsCfg.back, true, now);
+
+  // 2. 棋子下方柔和陰影
+  var sg = ctx.createRadialGradient(0, cy + tokenR + 1, 2, 0, cy + tokenR + 1, tokenR + 4);
+  sg.addColorStop(0, "rgba(0,0,0,.38)");
+  sg.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = sg;
+  ctx.beginPath(); ctx.ellipse(0, cy + tokenR + 1, tokenR + 2, 8, 0, 0, Math.PI * 2); ctx.fill();
+
+  // 3. 圓形裁切正向頭像（cover 填滿置中，永不旋轉／不倒立）
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, cy, tokenR, 0, Math.PI * 2);
+  ctx.clip();
+
+  ctx.fillStyle = h.team === "blue" ? "#0f2942" : "#3a0d1b";
+  ctx.fillRect(-tokenR, cy - tokenR, tokenR * 2, tokenR * 2);
+
+  var coverD = tokenR * 2.08;
+  var sc = Math.max(coverD / sp.w, coverD / sp.h);
+  var dw = sp.w * sc, dh = sp.h * sc;
+  ctx.drawImage(sp.canvas, -dw / 2, cy - dh / 2, dw, dh);
+
+  if (h.flash > 0) {
     var hfa = clamp(h.flash / 0.085, 0, 1);
-    var prevAlpha = ctx.globalAlpha;
-    ctx.globalAlpha = prevAlpha * hfa * (h.flashCrit ? 0.92 : 0.80);
-    ctx.drawImage(sp.flashCanvas, -drawW / 2, -drawH, drawW, drawH);
-    ctx.globalAlpha = prevAlpha;
+    ctx.fillStyle = "rgba(255,255,255," + (hfa * (h.flashCrit ? 0.78 : 0.62)).toFixed(3) + ")";
+    ctx.fillRect(-tokenR, cy - tokenR, tokenR * 2, tokenR * 2);
   }
   ctx.restore();
 
+  // 4. 雙層陣營色環外框 ＋ 受擊／暴擊外緣回饋
+  ctx.strokeStyle = "rgba(5,12,24,.88)";
+  ctx.lineWidth = 5.4;
+  ctx.beginPath(); ctx.arc(0, cy, tokenR + 1.8, 0, Math.PI * 2); ctx.stroke();
+
+  ctx.strokeStyle = col.main;
+  ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.arc(0, cy, tokenR + 1.4, 0, Math.PI * 2); ctx.stroke();
+
+  ctx.strokeStyle = col.light;
+  ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.arc(0, cy, tokenR - 0.6, 0, Math.PI * 2); ctx.stroke();
+
   if (h.flash > 0) {
     var fa = clamp(h.flash / 0.085, 0, 1);
-    var cy = 22 - hop - drawH * 0.48;
-    var rr = Math.max(26, Math.min(34, drawH * 0.44));
     if (h.flashCrit) {
-      var cg = ctx.createRadialGradient(lungeX, cy, 4, lungeX, cy, rr + 6);
+      var cg = ctx.createRadialGradient(0, cy, tokenR * 0.6, 0, cy, tokenR + 12);
       cg.addColorStop(0, "rgba(253,224,71," + (fa * 0.42).toFixed(3) + ")");
       cg.addColorStop(1, "rgba(253,224,71,0)");
       ctx.fillStyle = cg;
-      ctx.beginPath(); ctx.arc(lungeX, cy, rr + 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, cy, tokenR + 12, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = "rgba(253,224,71," + (fa * 0.96).toFixed(3) + ")";
-      ctx.lineWidth = 3.8;
-      ctx.beginPath(); ctx.arc(lungeX, cy, rr, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 4.0;
+      ctx.beginPath(); ctx.arc(0, cy, tokenR + 3.5, 0, Math.PI * 2); ctx.stroke();
     } else {
-      ctx.strokeStyle = "rgba(255,255,255," + (fa * 0.78).toFixed(3) + ")";
-      ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.arc(lungeX, cy, rr, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255," + (fa * 0.92).toFixed(3) + ")";
+      ctx.lineWidth = 3.0;
+      ctx.beginPath(); ctx.arc(0, cy, tokenR + 2.8, 0, Math.PI * 2); ctx.stroke();
     }
   }
+
+  // 5. 外緣朝向指示光弧＋小箭頭（一目了然面向與指向技方向）
+  ctx.save();
+  ctx.translate(0, cy);
+  ctx.rotate(h.facing);
+  ctx.strokeStyle = col.light;
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(0, 0, tokenR + 5.2, -0.44, 0.44); ctx.stroke();
+
+  ctx.fillStyle = col.light;
+  ctx.strokeStyle = "rgba(5,12,24,.85)";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(tokenR + 11.5, 0);
+  ctx.lineTo(tokenR + 5.5, -4.5);
+  ctx.lineTo(tokenR + 5.5, 4.5);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+
+  // 6. 前配件（槍／臂砲／陽傘／手／拳頭，繪製在頭像上層）
+  if (propsCfg && propsCfg.front) drawHeroProp(h, propsCfg.front, false, now);
 }
 
 function drawHero(h, now) {
@@ -1013,7 +1067,7 @@ function drawHero(h, now) {
   if (typeof sheikIsStealthed === "function" && sheikIsStealthed(h))
     ctx.globalAlpha = 0.35;   // 任務三十四：隱匿本體 35% 半透明暗影輪廓
   if (heroSp) {
-    drawHeroSprite(h, heroSp, now);
+    drawHeroToken(h, heroSp, now);
   } else {
   var fx = Math.cos(h.facing), fy = Math.sin(h.facing);
   // 披風（刺客深紫暗影，隊伍辨識靠腳下圈與名條）
@@ -2109,13 +2163,22 @@ function render(now) {
       var haiP = clamp(a.t / a.dur, 0, 1);
       var asp = a.archetype ? getHeroSprite(a.archetype) : null;
       if (asp) {
-        var asz = heroSpriteSize(asp, a.archetype);
-        var aFlip = Math.cos(a.angle || 0) > 0 ? -1 : 1;
+        var ar = (a.archetype === "tank" || a.archetype === "kong") ? 26 : 24;
+        var acov = ar * 2.08;
+        var asc = Math.max(acov / asp.w, acov / asp.h);
+        var adw = asp.w * asc, adh = asp.h * asc;
         ctx.save();
-        ctx.translate(a.x, a.y + 22);
-        ctx.scale(aFlip, 1);
-        ctx.globalAlpha = 0.38 * (1 - haiP);
-        ctx.drawImage(asp.flashCanvas || asp.canvas, -asz.w / 2, -asz.h, asz.w, asz.h);
+        ctx.translate(a.x, a.y - 4);
+        ctx.globalAlpha = 0.42 * (1 - haiP);
+        ctx.beginPath(); ctx.arc(0, 0, ar, 0, Math.PI * 2); ctx.clip();
+        ctx.drawImage(asp.flashCanvas || asp.canvas, -adw / 2, -adh / 2, adw, adh);
+        ctx.restore();
+        ctx.save();
+        ctx.translate(a.x, a.y - 4);
+        ctx.globalAlpha = 0.50 * (1 - haiP);
+        ctx.strokeStyle = a.color || TEAM[a.team].main;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, 0, ar + 1, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
         ctx.globalAlpha = 1;
       } else {
