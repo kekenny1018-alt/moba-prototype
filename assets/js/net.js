@@ -54,6 +54,7 @@ var NET = window.NET = {
   remoteChecksums: {},      // keyed by tick: checksum
   desyncCount: 0,
   lastDesyncTick: -1,
+  stats: null,
   _pingTimer: 0,
   _connectTimer: 0,
   _hostRetryCount: 0,
@@ -79,6 +80,94 @@ var NET = window.NET = {
   function makeEmptyFrame() {
     return { mx: 0, my: 0, f: null, ak: 0, aa: null, am: 0, ev: null };
   }
+
+  function makeEmptyStats() {
+    return {
+      rttLast: -1,
+      rttAvg: -1,
+      rttMax: 0,
+      rttSamples: [],
+      waitFrames: 0,
+      waitEvents: 0,
+      waitMsTotal: 0,
+      waitMsMax: 0,
+      _curWaitStart: 0,
+      catchupFrames: 0,
+      renderSlowFrames: 0,
+      ticksRun: 0,
+      checksumOk: 0,
+      _lastOkTick: -1
+    };
+  }
+  NET.stats = makeEmptyStats();
+
+  NET.recordRttSample = function (ms) {
+    var v = Math.round(Number(ms) || 0);
+    if (!isFinite(v) || v <= 0) return;
+    if (!NET.stats) NET.stats = makeEmptyStats();
+    var st = NET.stats;
+    st.rttLast = v;
+    if (v > st.rttMax) st.rttMax = v;
+    st.rttSamples.push(v);
+    if (st.rttSamples.length > 15) st.rttSamples.shift();
+    var sum = 0;
+    for (var i = 0; i < st.rttSamples.length; i++) sum += st.rttSamples[i];
+    st.rttAvg = Math.round(sum / st.rttSamples.length);
+  };
+
+  NET.recordLockstepFrame = function (renderDt, stepsRun, waited, nowMs) {
+    if (!NET.stats) NET.stats = makeEmptyStats();
+    var st = NET.stats;
+    var now = (typeof nowMs === "number" && nowMs > 0) ? nowMs : Date.now();
+    if (renderDt > 0.05) st.renderSlowFrames++;
+    if (stepsRun > 0) {
+      st.ticksRun += stepsRun;
+      if (stepsRun >= 2) st.catchupFrames++;
+    }
+    if (waited) {
+      st.waitFrames++;
+      if (!st._curWaitStart) {
+        st._curWaitStart = now;
+        st.waitEvents++;
+      }
+    } else if (st._curWaitStart > 0) {
+      var dur = Math.max(0, now - st._curWaitStart);
+      st.waitMsTotal += dur;
+      if (dur > st.waitMsMax) st.waitMsMax = dur;
+      st._curWaitStart = 0;
+    }
+  };
+
+  NET.getNetStats = function () {
+    if (!NET.stats) NET.stats = makeEmptyStats();
+    var st = NET.stats;
+    var curWaitMs = st._curWaitStart > 0 ? Math.max(0, Date.now() - st._curWaitStart) : 0;
+    var waitMsTotal = st.waitMsTotal + curWaitMs;
+    var waitMsMax = Math.max(st.waitMsMax, curWaitMs);
+    var cause = "同步順暢";
+    if (NET.desyncCount > 0) cause = "同步失配";
+    else if (st.waitFrames >= 6 && (st.rttAvg >= 150 || st.rttMax >= 260)) cause = "高網路延遲";
+    else if (st.waitFrames >= 6) cause = "同步等待輸入";
+    else if (st.renderSlowFrames >= 12 && st.waitFrames < 6) cause = "本機渲染掉幀";
+    return {
+      role: NET.mode,
+      peers: NET.mode === "host" ? hostActivePeerIds().length : (NET.connected ? 1 : 0),
+      rttLast: st.rttLast,
+      rttAvg: st.rttAvg,
+      rttMax: st.rttMax,
+      waitFrames: st.waitFrames,
+      waitEvents: st.waitEvents,
+      waitMsTotal: Math.round(waitMsTotal),
+      waitMsMax: Math.round(waitMsMax),
+      catchupFrames: st.catchupFrames,
+      renderSlowFrames: st.renderSlowFrames,
+      ticksRun: st.ticksRun,
+      checksumOk: st.checksumOk,
+      desyncCount: NET.desyncCount,
+      lastDesyncTick: NET.lastDesyncTick,
+      cause: cause
+    };
+  };
 
   function makeSlotObj(slotId) {
     return {
@@ -380,6 +469,7 @@ var NET = window.NET = {
     NET.disconnectedPeers = {};
     NET.desyncCount = 0;
     NET.lastDesyncTick = -1;
+    NET.stats = makeEmptyStats();
     var humans = [];
     if (cfg && Array.isArray(cfg.slots)) {
       for (var i = 0; i < cfg.slots.length; i++) {
@@ -436,6 +526,7 @@ var NET = window.NET = {
     NET.remoteChecksums = {};
     NET.desyncCount = 0;
     NET.lastDesyncTick = -1;
+    NET.stats = makeEmptyStats();
   }
 
   function sendPingOnce() {
@@ -780,6 +871,7 @@ var NET = window.NET = {
         if (NET.conns[lp] && NET.conns[lp].open && NET.peerLatencies[lp] > maxRtt) maxRtt = NET.peerLatencies[lp];
       }
       NET.latency = maxRtt || rtt;
+      NET.recordRttSample(NET.latency);
       sendToConn(conn, { t: "rtt", ms: rtt });
       notify();
     } else if (t === "bye") {
@@ -850,6 +942,7 @@ var NET = window.NET = {
       NET.send({ t: "pong", ts: msg.ts });
     } else if (t === "rtt") {
       NET.latency = Math.max(1, Number(msg.ms) || 0);
+      NET.recordRttSample(NET.latency);
       notify();
     } else if (t === "full") {
       cleanupPeer();
@@ -957,7 +1050,13 @@ var NET = window.NET = {
     var loc = NET.localChecksums[tick];
     var rem = NET.remoteChecksums[tick];
     if (!loc || typeof rem !== "number") return true;
-    if (loc.cs === rem) return true;
+    if (loc.cs === rem) {
+      if (NET.stats && NET.stats._lastOkTick !== tick) {
+        NET.stats._lastOkTick = tick;
+        NET.stats.checksumOk++;
+      }
+      return true;
+    }
     if (NET.lastDesyncTick !== tick) {
       NET.desyncCount++;
       NET.lastDesyncTick = tick;

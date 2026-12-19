@@ -99,9 +99,17 @@
   .status-cell.st-poison { border-color: #a3e635; background: rgba(76, 29, 149, .82); }
   /* 任務十七：比分資訊改全螢幕遮罩彈窗 #matchInfoOverlay（同 shop/pause 的
      .overlay+.panel，開啟暫停）；以下 .mi-* 為彈窗內雙方戰況/出裝列樣式。 */
+  .mi-net-diag {
+    margin-bottom: 8px; padding: 5px 9px; border-radius: 8px;
+    background: rgba(15, 32, 58, .82); border: 1px solid rgba(56, 189, 248, .35);
+    color: #bae6fd; font-size: 11.5px; font-weight: 800; line-height: 1.25;
+    font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #matchInfoBody.mi-multi .mi-row + .mi-row { margin-top: 8px; padding-top: 8px; }
+  #matchInfoBody.mi-multi .mi-slot { min-height: 44px; padding: 3px 2px; }
   .mi-row + .mi-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.14); }
   .mi-head { display: flex; align-items: baseline; gap: 8px; font-size: 16px; }
-  .mi-name { font-weight: 900; color: #f8fafc; white-space: nowrap; }
+  .mi-name { font-weight: 900; color: #f8fafc; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .mi-row.blue .mi-name { color: #7dd3fc; }
   .mi-row.red .mi-name { color: #fda4af; }
   .mi-lv { color: #ffd166; font-weight: 900; }
@@ -1029,6 +1037,38 @@
   :where(html.layout-phone) .mi-full { font-size: 10.5px; }
   :where(html.layout-phone) .mi-tag { font-size: 9.5px; }
   :where(html.layout-phone) .mi-row + .mi-row { margin-top: 8px; padding-top: 8px; }
+  /* v1.1-n：手機 2v2 戰況卡壓縮列高／間距／字級，確保直向與橫向一屏完整顯示 4 人不裁切 */
+  :where(html.layout-phone) #matchInfoOverlay .panel.modalPanel {
+    width: min(96%, 760px); max-height: calc(100% - 8px);
+  }
+  :where(html.layout-phone) #matchInfoOverlay .panel-head { padding: 5px 10px 3px; }
+  :where(html.layout-phone) #matchInfoOverlay .panel-head h2 { font-size: 15px; line-height: 1.2; }
+  :where(html.layout-phone) #matchInfoOverlay .modal-close-btn { width: 32px; height: 32px; font-size: 15px; border-radius: 9px; }
+  :where(html.layout-phone) #matchInfoOverlay .panel-body { padding: 2px 10px 6px; }
+  :where(html.layout-phone) #matchInfoBody.mi-multi .mi-net-diag {
+    padding: 3px 7px; margin-bottom: 4px; font-size: 9.5px; line-height: 1.2;
+  }
+  :where(html.layout-phone) #matchInfoBody.mi-multi .mi-row + .mi-row { margin-top: 4px; padding-top: 4px; }
+  :where(html.layout-phone) #matchInfoBody.mi-multi .mi-head { font-size: 11.5px; gap: 5px; line-height: 1.15; }
+  :where(html.layout-phone) #matchInfoBody.mi-multi .mi-lv,
+  :where(html.layout-phone) #matchInfoBody.mi-multi .mi-kd { font-size: 10.5px; flex: none; }
+  :where(html.layout-phone) #matchInfoBody.mi-multi .mi-meta {
+    font-size: 9.5px; margin-top: 1px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis;
+  }
+  :where(html.layout-phone) #matchInfoBody.mi-multi .mi-items { gap: 3px; margin-top: 2px; }
+  :where(html.layout-phone) #matchInfoBody.mi-multi .mi-slot {
+    min-height: 23px; padding: 2px 3px; flex-direction: row; gap: 2px;
+    border-radius: 6px; min-width: 0; overflow: hidden;
+  }
+  :where(html.layout-phone) #matchInfoBody.mi-multi .mi-ic { font-size: 12px; line-height: 1; flex: none; }
+  :where(html.layout-phone) #matchInfoBody.mi-multi .mi-full {
+    font-size: 9px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  }
+  :where(html.layout-phone) #matchInfoBody.mi-multi .mi-tag { display: none; }
+  @media (max-width: 520px) {
+    .mi-items { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .mi-slot { min-width: 0; overflow: hidden; }
+  }
     /* 任務十六：設定面板 6–7 項在手機舞台高度內盡量一屏顯示（仍可捲動） */
   :where(html.layout-phone) #pauseOverlay h2 { font-size: 19px; margin-bottom: 2px; }
   :where(html.layout-phone) #pauseOverlay .tagline { margin-bottom: 6px; }

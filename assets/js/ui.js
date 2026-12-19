@@ -355,9 +355,32 @@ function matchRowHtml(h, label, cls, isPlayer) {
     (h.alive ? "" : " · 復活中") + "</div>" +
     '<div class="mi-items">' + slots + "</div></div>";
 }
+function formatNetDiagLine() {
+  if (typeof NET === "undefined" || typeof NET.getNetStats !== "function") return "";
+  var ns = NET.getNetStats();
+  if (!ns) return "";
+  var isSoloHost = (ns.role === "host" && NET.humanSlotIds && NET.humanSlotIds.length <= 1);
+  if (isSoloHost) {
+    return "📡 單人自訂 · 慢幀 " + ns.renderSlowFrames + " · tick " + ns.ticksRun;
+  }
+  var rttTxt = ns.rttAvg >= 0 ? ("均" + ns.rttAvg + "ms/峰" + ns.rttMax + "ms") : "--";
+  return "📡 [" + ns.cause + "] RTT " + rttTxt +
+    " · 等輸入 " + ns.waitFrames + "幀(" + ns.waitMsTotal + "ms/最長" + ns.waitMsMax + "ms)" +
+    " · 追幀 " + ns.catchupFrames +
+    " · 慢幀 " + ns.renderSlowFrames +
+    " · 失配 " + ns.desyncCount;
+}
 function renderMatchInfoModal() {
   if (!G || !G.heroes || G.heroes.length < 2) return;
+  var body = $("matchInfoBody");
+  if (!body) return;
+  var isMulti = G.heroes.length > 2;
+  body.classList.toggle("mi-multi", isMulti);
   var html = "";
+  if (G.online && typeof NET !== "undefined" && typeof NET.getNetStats === "function") {
+    var safeEsc = typeof escapeHtml === "function" ? escapeHtml : function (s) { return String(s || ""); };
+    html += '<div class="mi-net-diag" id="miNetDiag">' + safeEsc(formatNetDiagLine()) + "</div>";
+  }
   ["blue", "red"].forEach(function (team) {
     G.heroes.forEach(function (h) {
       if (h.team !== team) return;
@@ -366,7 +389,7 @@ function renderMatchInfoModal() {
       html += matchRowHtml(h, lbl, team, isMe);
     });
   });
-  $("matchInfoBody").innerHTML = html;
+  body.innerHTML = html;
 }
 function openMatchInfo() {
   if (matchInfoOpen || !G || G.mode !== "playing") return;
@@ -616,27 +639,40 @@ function updateStatusBar() {
   bar.style.display = "flex";
 }
 var netBadgeSig = "";
+var _lastMiDiagAt = 0;
 function updateNetHudBadge() {
   var el = $("netHudBadge");
   if (!el) return;
   var show = !!(G && G.online && typeof NET !== "undefined" && NET.isOnline() && G.mode !== "menu" && G.mode !== "ended");
   var txt = "";
+  var diagLine = "";
   if (show) {
+    diagLine = formatNetDiagLine();
     if (!NET.connected) {
       txt = (NET.isHost() && NET.humanSlotIds && NET.humanSlotIds.length <= 1) ? "🌐 自訂對戰" : "🔴 斷線重連中";
     }
     else if (NET.desyncCount > 0) txt = "⚠️ 同步偏差";
-    else if (NET.waitingSince && Date.now() - NET.waitingSince > 350) txt = "⏳ 等待同步…";
+    else if (NET.waitingSince && Date.now() - NET.waitingSince > 350) txt = "⏳ 等輸入…";
     else if (NET.latency >= 0) {
       var dot = NET.latency < 100 ? "🟢" : (NET.latency < 220 ? "🟡" : "🔴");
       txt = dot + " " + NET.latency + "ms";
     } else txt = "🟢 連線中";
+    if (matchInfoOpen && $("miNetDiag")) {
+      var nowDiag = Date.now();
+      if (nowDiag - _lastMiDiagAt >= 500) {
+        _lastMiDiagAt = nowDiag;
+        $("miNetDiag").textContent = diagLine;
+      }
+    }
   }
-  var sig = (show ? "1" : "0") + "|" + txt;
+  var sig = (show ? "1" : "0") + "|" + txt + "|" + (show ? diagLine : "");
   if (sig === netBadgeSig) return;
   netBadgeSig = sig;
   el.classList.toggle("hidden", !show);
-  if (show) el.textContent = txt;
+  if (show) {
+    el.textContent = txt;
+    el.title = diagLine;
+  }
 }
 var respawnBarSig = "";
 function updateRespawnBar() {
@@ -3200,11 +3236,13 @@ function stepOnlineLockstep(renderDt) {
     emitLocalLockstepTurn(NET.sentUpTo + 1);
   }
   var steps = 0;
+  var waitedThisFrame = false;
   var csInterval = typeof LOCKSTEP_CHECKSUM_INTERVAL === "number" ? LOCKSTEP_CHECKSUM_INTERVAL : 60;
   while (lockstepAccum >= stepDt && steps < 3) {
     var curTick = G.tick || 0;
     if (!NET.hasTurnReady(curTick)) {
       if (!NET.waitingSince) NET.waitingSince = Date.now();
+      waitedThisFrame = true;
       lockstepAccum = Math.min(lockstepAccum, stepDt);
       break;
     }
@@ -3221,6 +3259,9 @@ function stepOnlineLockstep(renderDt) {
     while (NET.sentUpTo < G.tick + delay) {
       emitLocalLockstepTurn(NET.sentUpTo + 1);
     }
+  }
+  if (typeof NET.recordLockstepFrame === "function") {
+    NET.recordLockstepFrame(renderDt, steps, waitedThisFrame, Date.now());
   }
   G.renderAlpha = clamp(lockstepAccum / stepDt, 0, 1);
   updateFx(renderDt);
@@ -3540,6 +3581,7 @@ window.MOBA_DEBUG = {
   getSamusMuzzleWorld: getSamusMuzzleWorld, getFoxMuzzleWorld: getFoxMuzzleWorld,
   formatCdText: formatCdText,
   NET: typeof NET !== "undefined" ? NET : null,
+  getNetStats: function () { return (typeof NET !== "undefined" && typeof NET.getNetStats === "function") ? NET.getNetStats() : null; },
   startOnlineGame: startOnlineGame,
   LOCKSTEP_HZ: LOCKSTEP_HZ, LOCKSTEP_STEP_DT: LOCKSTEP_STEP_DT,
   LOCKSTEP_INPUT_DELAY: LOCKSTEP_INPUT_DELAY, RENDER_TELEPORT_SNAP: RENDER_TELEPORT_SNAP,
