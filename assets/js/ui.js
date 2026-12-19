@@ -1464,7 +1464,9 @@ document.querySelectorAll(".skillBtn").forEach(function (btn) {
       input.atkTapPending = true;
       var atkAng = input.mouseActive ? playerAim().angle : null;
       if (!isOnlineLockstep() && G.mode === "playing" && G.player.alive) {
-        basicAttack(G.player, atkAng, atkModeName(input.atkMode));
+        var mvAtk = readLocalMoveVector();
+        triggerHeroAttackIntent(G.player, atkAng, atkModeName(input.atkMode), mvAtk.moving);
+        input.atkTapPending = false;
       }
     } else {
       startAim(btn.getAttribute("data-skill"), e.pointerType, e.pointerId, btn, e.clientX, e.clientY);
@@ -1518,7 +1520,9 @@ cv.addEventListener("pointerdown", function (e) {
   input.atkHeld = attackPressed = true;
   input.atkTapPending = true;
   if (!isOnlineLockstep() && G.mode === "playing" && G.player.alive) {
-    basicAttack(G.player, playerAim().angle);
+    var mvAtk2 = readLocalMoveVector();
+    triggerHeroAttackIntent(G.player, playerAim().angle, "auto", mvAtk2.moving);
+    input.atkTapPending = false;
   }
 });
 window.addEventListener("pointerup", function (e) {
@@ -1590,6 +1594,7 @@ window.addEventListener("keyup", function (e) {
 });
 window.addEventListener("blur", function () {
   input.keys = {}; input.atkHeld = attackPressed = false; input.atkTapPending = false; input.atkMode = 0;
+  if (!isOnlineLockstep() && G && G.player && typeof clearAtkChase === "function") clearAtkChase(G.player);
   endAim(false); resetFloatingJoy(); resetMinimapPreview();
 });
 document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
@@ -2916,12 +2921,23 @@ function readLocalMoveVector() {
 }
 function updatePlayer(dt) {
   var p = G.player;
-  if (!p.alive || isStunned(p) || isSleeping(p)) { input.moving = false; p.moving = false; return; }
-  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || p.yoneRWindup || p.brickEWindup || p.brickRChannel || p.brickHookActive || (p.castLockTimer || 0) > 0 || G.time < (p.attackLockUntil || 0) || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }
+  if (!p.alive || isStunned(p) || isSleeping(p)) {
+    if (typeof clearAtkChase === "function") clearAtkChase(p);
+    input.moving = false; p.moving = false; return;
+  }
   var mv = readLocalMoveVector();
+  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || p.yoneRWindup || p.brickEWindup || p.brickRChannel || p.brickHookActive || (p.castLockTimer || 0) > 0 || G.time < (p.attackLockUntil || 0) || G.time < (p.nirvanaUntil || 0)) {
+    if (mv.moving && typeof clearAtkChase === "function") clearAtkChase(p);
+    input.moving = false; p.moving = false; return;
+  }
+  var atkActive = !!(input.atkHeld || input.atkTapPending);
+  var atkAng = input.mouseActive ? playerAim().angle : null;
+  var atkMode = atkModeName(input.atkMode);
+  input.atkTapPending = false;
   input.moving = mv.moving;
   if (input.moving && p.recallActive) interruptRecall(p);   // 任務二十四：主動移動中斷回城
   if (input.moving) {
+    if (typeof clearAtkChase === "function") clearAtkChase(p);
     input.moveAngle = mv.angle;
     var speed = heroStats(p).speed * (G.time < p.slowUntil ? 1 - p.slowFactor : 1);
     p.x += mv.vx * speed * dt;
@@ -2929,9 +2945,15 @@ function updatePlayer(dt) {
     p.walkPhase += dt * (speed / 22);
     p.moving = true;
     if (!input.mouseActive) p.facing = input.moveAngle;
-  } else p.moving = false;
-  if (input.mouseActive) p.facing = playerAim().angle;
-  if (input.atkHeld) basicAttack(p, input.mouseActive ? playerAim().angle : null, atkModeName(input.atkMode));
+    if (atkActive) triggerHeroAttackIntent(p, atkAng, atkMode, true);
+  } else {
+    p.moving = false;
+    if (input.mouseActive) p.facing = playerAim().angle;
+    if (atkActive) triggerHeroAttackIntent(p, atkAng, atkMode, false);
+    if (p.atkChaseTarget && G.time >= (p.attackLockUntil || 0)) {
+      stepHeroAtkChase(p, dt, !!input.atkHeld);
+    }
+  }
 }
 function stepHeroByTurn(h, frame, dt) {
   if (!h || !frame) return;
@@ -2997,16 +3019,24 @@ function stepHeroByTurn(h, frame, dt) {
       }
     }
   }
-  if (!h.alive || isStunned(h) || isSleeping(h) ||
-      kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || h.brickHookActive || (h.castLockTimer || 0) > 0 || G.time < (h.attackLockUntil || 0) || G.time < (h.nirvanaUntil || 0)) {
-    h.moving = false;
-    return;
-  }
   var vx = Number(frame.mx) || 0, vy = Number(frame.my) || 0;
   var len = Math.sqrt(vx * vx + vy * vy);
   var moving = len > 0.22;
+  if (!h.alive || isStunned(h) || isSleeping(h)) {
+    if (typeof clearAtkChase === "function") clearAtkChase(h);
+    h.moving = false;
+    return;
+  }
+  if (kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || h.brickHookActive || (h.castLockTimer || 0) > 0 || G.time < (h.attackLockUntil || 0) || G.time < (h.nirvanaUntil || 0)) {
+    if (moving && typeof clearAtkChase === "function") clearAtkChase(h);
+    h.moving = false;
+    return;
+  }
+  var atkAng = (typeof frame.aa === "number" && isFinite(frame.aa)) ? frame.aa : null;
+  var atkMode = atkModeName(frame.am || 0);
   if (moving && h.recallActive) interruptRecall(h);
   if (moving) {
+    if (typeof clearAtkChase === "function") clearAtkChase(h);
     if (len > 1) { vx /= len; vy /= len; }
     var speed = heroStats(h).speed * (G.time < h.slowUntil ? 1 - h.slowFactor : 1);
     h.x += vx * speed * dt;
@@ -3014,11 +3044,15 @@ function stepHeroByTurn(h, frame, dt) {
     h.walkPhase += dt * (speed / 22);
     h.moving = true;
     h.facing = (typeof frame.f === "number" && isFinite(frame.f)) ? frame.f : Math.atan2(vy, vx);
+    if (frame.ak) triggerHeroAttackIntent(h, atkAng, atkMode, true);
   } else {
     h.moving = false;
     if (typeof frame.f === "number" && isFinite(frame.f)) h.facing = frame.f;
+    if (frame.ak) triggerHeroAttackIntent(h, atkAng, atkMode, false);
+    if (h.atkChaseTarget && G.time >= (h.attackLockUntil || 0)) {
+      stepHeroAtkChase(h, dt, !!frame.ak);
+    }
   }
-  if (frame.ak) basicAttack(h, (typeof frame.aa === "number" && isFinite(frame.aa)) ? frame.aa : null, atkModeName(frame.am || 0));
 }
 function capturePrevPositions() {
   if (!G) return;
@@ -3453,9 +3487,12 @@ window.MOBA_DEBUG = {
   towerMinionDmgMul: TOWER_MINION_DMG_MUL, towerNoMinionMul: TOWER_NO_MINION_MUL,
   jungleLeashHealRate: JUNGLE_LEASH_HEAL_RATE,
   jungleLeashGrace: (typeof JUNGLE_LEASH_GRACE === "number") ? JUNGLE_LEASH_GRACE : 1.1,
-  atkLockBase: (typeof ATK_LOCK_BASE === "number") ? ATK_LOCK_BASE : 0.14,
-  atkLockMin: (typeof ATK_LOCK_MIN === "number") ? ATK_LOCK_MIN : 0.055,
-  atkLockMax: (typeof ATK_LOCK_MAX === "number") ? ATK_LOCK_MAX : 0.20,
+  atkLockBase: (typeof ATK_LOCK_BASE === "number") ? ATK_LOCK_BASE : 0.175,
+  atkLockMin: (typeof ATK_LOCK_MIN === "number") ? ATK_LOCK_MIN : 0.175,
+  atkLockMax: (typeof ATK_LOCK_MAX === "number") ? ATK_LOCK_MAX : 0.175,
+  atkChaseExtra: (typeof ATK_CHASE_EXTRA === "number") ? ATK_CHASE_EXTRA : 180,
+  atkChaseLeash: (typeof ATK_CHASE_LEASH === "number") ? ATK_CHASE_LEASH : 270,
+  atkChaseMaxDur: (typeof ATK_CHASE_MAX_DUR === "number") ? ATK_CHASE_MAX_DUR : 1.8,
   epicConfig: (typeof EPIC_CONFIG !== "undefined") ? EPIC_CONFIG : null,
   epicPits: (typeof EPIC_PITS !== "undefined") ? EPIC_PITS : null,
   towerBaseDmg: TOWER_BASE_DMG, towerDmgPerMin: TOWER_DMG_PER_MIN,

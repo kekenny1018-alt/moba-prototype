@@ -185,11 +185,16 @@ var SKILL_CAST_LOCKS = {
   "sheik:q":  0.12, "sheik:w":  0,    "sheik:e":  0.15, "sheik:r":  0.25
 };
 
-// v1.1-j：普攻硬直／後搖（秒；隨攻速提升按比例縮短，技能與瞬移可取消後搖做走 A）
-var ATK_LOCK_BASE = 0.14;
-var ATK_LOCK_MIN = 0.055;
-var ATK_LOCK_MAX = 0.20;
+// v1.1-k：普攻硬直／後搖（秒；前後期一致固定 0.175s，技能與瞬移可取消後搖）
+var ATK_LOCK_BASE = 0.175;
+var ATK_LOCK_MIN = 0.175;
+var ATK_LOCK_MAX = 0.175;
 function calcAttackLock(atkSpd) {
-  var spd = Math.max(0.6, atkSpd || 1);
-  return clamp(ATK_LOCK_BASE / spd, ATK_LOCK_MIN, ATK_LOCK_MAX);
+  var cd = 1 / Math.max(0.4, atkSpd || 1);
+  return Math.min(ATK_LOCK_BASE, cd * 0.72);
 }
+
+// v1.1-k：無方向輸入普攻自動追擊參數（純確定性，不影響 PRNG）
+var ATK_CHASE_EXTRA = 180;     // 射程外延伸觸發追擊半徑（attackRange + 180px）
+var ATK_CHASE_LEASH = 270;     // 追擊中目標最大拉開容許距離（attackRange + 270px）
+var ATK_CHASE_MAX_DUR = 1.8;   // 單次點擊普攻最長追擊秒數（按住普攻時刷新）

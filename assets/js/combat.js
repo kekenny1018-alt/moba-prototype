@@ -496,6 +496,7 @@ function castRecall(h) {
   // AI 仍由 updateAI 的 >650 條件把關，不在泉水原地重複按
   h.recallActive = true; h.recallTimer = 0; h.recallDur = RECALL_DUR;
   h.dashTime = 0; h.moving = false;
+  if (typeof clearAtkChase === "function") clearAtkChase(h);
   addParticles(h.x, h.y + 14, 18, "#67e8f9", 130, 0.55, 4);
   if (h.isPlayer) { sfx("cast"); addText(h.x, h.y, "🌀 回城中…", "#a5f3fc", true); }
   return true;
@@ -558,6 +559,7 @@ function castFlicker(h, dirAngle) {
   h.foxDash = null;           // 任務三十二：瞬移取消火狐 W 幻影突進
   h.sheikDash = null;         // 任務三十三：瞬移取消希克 W/R 突進移動（R 斬擊計時保留）
   h.attackLockUntil = 0; h.attackLockDur = 0;   // v1.1-j：瞬移可取消普攻後搖
+  clearAtkChase(h);
   if (!h.utilCdTotals) h.utilCdTotals = { heal: RECOVERY_CD, flicker: FLICKER_CD };
   h.utilCdTotals.flicker = FLICKER_CD * utilCdMul(h);
   h.utilCds.flicker = h.utilCdTotals.flicker;
@@ -1101,6 +1103,7 @@ function killUnit(target, source, opts) {
     target.brickEWindup = null; target.brickRChannel = null; target.brickHookActive = false;
     target.castLockTimer = 0; target.castLockTotal = 0;
     target.attackLockUntil = 0; target.attackLockDur = 0;
+    clearAtkChase(target);
     target.recallActive = false; target.recallTimer = 0;   // 任務二十四：死亡清回城/恢復，utilCds 不重置
     target.recoveryUntil = 0; target.recoveryRate = 0; target.recoveryMpRate = 0;
     target.recallActive = false; target.recallTimer = 0;   // 任務二十四：死亡清回城/恢復，utilCds 不重置
@@ -1525,9 +1528,11 @@ function updateMonster(mon, dt) {
 }
 
 /* ---------- 英雄戰鬥 ---------- */
-function pickAttackTarget(h, aimAngle, targetMode) {
+function pickAttackTarget(h, aimAngle, targetMode, extraRange) {
   var mode = (targetMode === "minion" || targetMode === "tower") ? targetMode : "auto";
-  var range = heroStats(h).range;
+  var extra = (typeof extraRange === "number" && extraRange > 0) ? extraRange : 0;
+  var range = heroStats(h).range + extra;
+  var foeFountain = (extra > 0 && typeof FOUNTAIN_POS !== "undefined" && FOUNTAIN_POS) ? FOUNTAIN_POS[enemyOf(h.team)] : null;
   var candidates = [];
   G.minions.forEach(function (m) {
     if (m.alive && m.team !== h.team && (typeof canTeamSee !== "function" || canTeamSee(h.team, m))) candidates.push(m);
@@ -1546,6 +1551,7 @@ function pickAttackTarget(h, aimAngle, targetMode) {
   });
   var best = null, bestScore = 1e9;
   candidates.forEach(function (c) {
+    if (foeFountain && distXY(c.x, c.y, foeFountain.x, foeFountain.y) < FOUNTAIN_BAN_R) return;
     var d = dist(h, c) - c.r;
     var isStruct = c.kind === "tower" || c.kind === "nexus";
     if (d > range) return;
@@ -1618,19 +1624,26 @@ function knockbackUnit(h, u, distPx, angle) {
   u.x = nx; u.y = ny;
   if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); interruptBrickR(u); }   // 擊退中斷回城/碧姬吟唱/薩姆斯雷射/布里克R
 }
-function basicAttack(h, aimAngle, targetMode) {
+function basicAttack(h, aimAngle, targetMode, opts) {
   if (!h.alive || G.mode !== "playing" || isStunned(h) || isSleeping(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || h.brickHookActive || (h.castLockTimer || 0) > 0) return false;
   if (G.time < (h.nirvanaUntil || 0)) return false;   // 任務三十六涅槃吟唱不可普攻
   if (h.kongChargingQ || kongLocked(h) || h.samusChargingQ) return false;   // 蓄力/雷射中不可普攻   // 蓄力中可慢移但不可普攻；前搖/發射器亦不可（放開 Q 後才強化下次普攻）
+  var allowEmpty = !(opts && opts.allowEmpty === false);
+  var preTarget = null;
+  if (!allowEmpty) {
+    preTarget = pickAttackTarget(h, aimAngle, targetMode);
+    if (!preTarget) return false;
+  }
   interruptRecall(h);   // 任務二十四：普攻中斷回城（冷卻中按住普攻亦算出手意圖）
   if (h.atkCd > 0) return false;
+  if (allowEmpty) preTarget = pickAttackTarget(h, aimAngle, targetMode);
   if (h.archetype === "sheik") sheikReveal(h);   // 任務三十四：煙內普攻現形 0.75s
   var s = heroStats(h);
   var arch = ARCHETYPES[h.archetype];
   h.atkCd = 1 / s.atkSpd;
   var atkLock = (typeof calcAttackLock === "function")
     ? calcAttackLock(s.atkSpd)
-    : clamp(0.14 / Math.max(0.6, s.atkSpd), 0.055, 0.20);
+    : Math.min(0.175, (1 / Math.max(0.4, s.atkSpd || 1)) * 0.72);
   h.attackLockUntil = G.time + atkLock;
   h.attackLockDur = atkLock;
   h.atkAnim = clamp(0.26 / Math.max(0.8, s.atkSpd), 0.12, 0.28);
@@ -1665,7 +1678,7 @@ function basicAttack(h, aimAngle, targetMode) {
 
   if (isMeleeLike(h)) {
     // 近戰揮砍（劍士/守護者）：打前方扇形，可同時打到野怪
-    var target = pickAttackTarget(h, aimAngle, targetMode);
+    var target = preTarget;
     var a = (targetMode && targetMode !== "auto" && target)
       ? safeAngleTo(h, target, h.facing)
       : ((aimAngle !== null && aimAngle !== undefined) ? aimAngle
@@ -1745,7 +1758,7 @@ function basicAttack(h, aimAngle, targetMode) {
   // 任務三十二火狐 Q 武裝後下次普攻啟動三連：第一發立即射出，
   // 其餘 2 發由 updateHeroCommon 每 0.11 秒補射（0.22 秒內共 3 發）
   if (h.archetype === "fox" && (h.foxTripleShots || 0) > 0 && !h.foxTripleActive) {
-    var foxTarget = pickAttackTarget(h, aimAngle, targetMode);
+    var foxTarget = preTarget;
     h.foxTripleActive = true;
     h.foxTripleTimer = 0.11;
     h.foxTripleTarget = foxTarget;
@@ -1758,7 +1771,7 @@ function basicAttack(h, aimAngle, targetMode) {
   }
 
   // 遠程普攻（遊俠箭矢 / 法師法術彈 / 碧姬粉紅法術彈 / 火狐橘青雷射）
-  var target2 = pickAttackTarget(h, aimAngle, targetMode);
+  var target2 = preTarget;
   var projColor = h.archetype === "mage" ? "#c4b5fd"
     : (h.archetype === "peach" ? "#f472b6"
     : (h.archetype === "samus" ? "#38bdf8"
@@ -1792,6 +1805,96 @@ function basicAttack(h, aimAngle, targetMode) {
   }
   if (h.archetype === "fox") addParticles(shotStart.x, shotStart.y, 4, "#f87171", 110, 0.18, 2.8);
   if (h.isPlayer) beep(h.archetype === "mage" ? 980 : (h.archetype === "peach" ? 1040 : (h.archetype === "samus" ? 1120 : (h.archetype === "fox" ? 1240 : 880))), 0.07, "triangle", 0.025, 620);
+  return true;
+}
+
+/* v1.1-k：無方向輸入普攻自動追擊（純確定性，不呼叫亂數） */
+function clearAtkChase(h) {
+  if (!h) return;
+  h.atkChaseTarget = null;
+  h.atkChaseMode = "auto";
+  h.atkChaseAngle = null;
+  h.atkChaseUntil = 0;
+}
+function canHeroStartAttack(h) {
+  if (!h || !h.alive || !G || G.mode !== "playing") return false;
+  if (isStunned(h) || isSleeping(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || h.brickHookActive || (h.castLockTimer || 0) > 0) return false;
+  if (G.time < (h.nirvanaUntil || 0)) return false;
+  if (h.kongChargingQ || kongLocked(h) || h.samusChargingQ) return false;
+  return true;
+}
+function isAtkChaseTargetValid(h, t, maxExtra) {
+  if (!h || !t || !t.alive) return false;
+  if (t.kind !== "monster" && t.team === h.team) return false;
+  if ((t.kind === "tower" || t.kind === "nexus") && structureInvulnerable(t)) return false;
+  if (t.kind === "hero" && (isKongFlying(t) || sheikIsStealthed(t))) return false;
+  if (typeof canTeamSee === "function" && (t.kind === "hero" || t.kind === "minion" || t.kind === "monster") && !canTeamSee(h.team, t)) return false;
+  var foeFountain = (typeof FOUNTAIN_POS !== "undefined" && FOUNTAIN_POS) ? FOUNTAIN_POS[enemyOf(h.team)] : null;
+  if (foeFountain && distXY(t.x, t.y, foeFountain.x, foeFountain.y) < FOUNTAIN_BAN_R) return false;
+  var d = dist(h, t) - (t.r || 0);
+  var extra = (typeof maxExtra === "number" && maxExtra > 0) ? maxExtra : 0;
+  return d <= heroStats(h).range + extra;
+}
+function triggerHeroAttackIntent(h, aimAngle, targetMode, hasMoveInput) {
+  if (!canHeroStartAttack(h)) return false;
+  var mode = (targetMode === "minion" || targetMode === "tower") ? targetMode : "auto";
+  if (hasMoveInput) {
+    clearAtkChase(h);
+    return basicAttack(h, aimAngle, mode, { allowEmpty: false });
+  }
+  var inRangeTarget = pickAttackTarget(h, aimAngle, mode);
+  if (inRangeTarget) {
+    clearAtkChase(h);
+    return basicAttack(h, aimAngle, mode, { allowEmpty: true });
+  }
+  var chaseExtra = (typeof ATK_CHASE_EXTRA === "number") ? ATK_CHASE_EXTRA : 180;
+  var chaseMaxDur = (typeof ATK_CHASE_MAX_DUR === "number") ? ATK_CHASE_MAX_DUR : 1.8;
+  var chaseT = pickAttackTarget(h, aimAngle, mode, chaseExtra);
+  if (chaseT) {
+    h.atkChaseTarget = chaseT;
+    h.atkChaseMode = mode;
+    h.atkChaseAngle = (typeof aimAngle === "number" && isFinite(aimAngle)) ? aimAngle : null;
+    h.atkChaseUntil = G.time + chaseMaxDur;
+    return false;
+  }
+  clearAtkChase(h);
+  return basicAttack(h, aimAngle, mode, { allowEmpty: true });
+}
+function stepHeroAtkChase(h, dt, keepHolding) {
+  if (!h || !h.atkChaseTarget) return false;
+  var leashExtra = (typeof ATK_CHASE_LEASH === "number") ? ATK_CHASE_LEASH : 270;
+  if (!canHeroStartAttack(h) || G.time > (h.atkChaseUntil || 0) || !isAtkChaseTargetValid(h, h.atkChaseTarget, leashExtra)) {
+    clearAtkChase(h);
+    return false;
+  }
+  var inRange = pickAttackTarget(h, h.atkChaseAngle, h.atkChaseMode);
+  if (inRange) {
+    h.moving = false;
+    if (h.atkCd <= 0) {
+      var fired = basicAttack(h, h.atkChaseAngle, h.atkChaseMode, { allowEmpty: false });
+      if (fired && !keepHolding) clearAtkChase(h);
+    }
+    return true;
+  }
+  var t = h.atkChaseTarget;
+  var dx = t.x - h.x, dy = t.y - h.y;
+  var d = Math.sqrt(dx * dx + dy * dy);
+  if (d < 4) { h.moving = false; return true; }
+  var speed = heroStats(h).speed * (G.time < h.slowUntil ? 1 - h.slowFactor : 1);
+  var step = Math.min(d, speed * dt);
+  var nx = h.x + dx / d * step, ny = h.y + dy / d * step;
+  var foeFountain = (typeof FOUNTAIN_POS !== "undefined" && FOUNTAIN_POS) ? FOUNTAIN_POS[enemyOf(h.team)] : null;
+  if (foeFountain && distXY(nx, ny, foeFountain.x, foeFountain.y) < FOUNTAIN_BAN_R) {
+    clearAtkChase(h);
+    h.moving = false;
+    return false;
+  }
+  if (h.recallActive) interruptRecall(h);
+  moveToward(h, t.x, t.y, dt, speed);
+  if (dist(h, t) - (t.r || 0) <= heroStats(h).range && h.atkCd <= 0) {
+    var firedAfter = basicAttack(h, h.atkChaseAngle, h.atkChaseMode, { allowEmpty: false });
+    if (firedAfter && !keepHolding) clearAtkChase(h);
+  }
   return true;
 }
 /* 任務六十二：智慧輕點自動瞄準（統一索敵優先級：敵方英雄 > 小兵 > 野怪 > 移動方向/朝向；
@@ -1937,6 +2040,7 @@ function kongStartCharge(h) {
   if (!freeMana && h.mp < def.mana) { if (h.isPlayer) skillFail("q", "魔力不足"); return false; }
   if (!freeMana) h.mp -= def.mana;
   interruptRecall(h);   // 任務二十四：進入蓄力中斷回城
+  clearAtkChase(h);
   // 任務十七：按下只扣魔、不進冷卻（cds.q 維持 0），放開才起算
   h.kongChargingQ = true; h.kongChargeTime = 0; h.kongHoldTime = 0; h.kongFullNotified = false;
   armOmniWeapon(h);   // 任務三十六全能武器
@@ -1996,6 +2100,7 @@ function samusStartCharge(h, aimAngle) {
   if (!freeMana && h.mp < def.mana) { if (h.isPlayer) skillFail("q", "魔力不足"); return false; }
   if (!freeMana) h.mp -= def.mana;
   interruptRecall(h);   // 進入蓄能中斷回城
+  clearAtkChase(h);
   h.samusChargingQ = true; h.samusChargeTime = 0; h.samusHoldTime = 0;
   armOmniWeapon(h);   // 任務三十六全能武器
   h.samusFullNotified = false;
@@ -2119,6 +2224,7 @@ function castSkill(h, key, aim) {
   if (!freeMana && h.mp < def.mana) { if (h.isPlayer) skillFail(key, "魔力不足"); return false; }
   interruptRecall(h);   // 任務二十四：施放技能中斷回城（冷卻/魔力檢查通過、確定施放才中斷）
   h.attackLockUntil = 0; h.attackLockDur = 0;   // v1.1-j：施放技能取消普攻後搖（走 A / 技能取消）
+  clearAtkChase(h);
   if (!freeMana) h.mp -= def.mana;
   var cdMul = (h.isPlayer && G.training) ? G.train.cdMul : 1;
   var arch = h.archetype;
