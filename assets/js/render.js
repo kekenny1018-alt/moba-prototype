@@ -798,6 +798,7 @@ function drawMinion(m, now) {
 }
 function drawMonster(mon, now) {
   if (!mon) return;
+  if (mon.isEpic && typeof drawEpicMonster === "function") { drawEpicMonster(mon, now); return; }
   var ct = mon.campType || "blue";
   var isSmall = ct === "small", isRed = ct === "red";
   if (!mon.alive) {
@@ -1756,14 +1757,16 @@ function drawHeroPreviewCanvas(canvas, archId, team, now) {
   }
 }
 
-function drawHeroPortraitCanvas(canvas, archId, team, fallbackEmoji) {
+function drawHeroPortraitCanvas(canvas, archId, team, fallbackEmoji, badgeKind) {
   if (!canvas) return;
   var pctx = canvas.getContext("2d");
   if (!pctx) return;
   var cw = canvas.width || 112, ch = canvas.height || 112;
   var cx = cw * 0.5, cy = ch * 0.5;
-  var tm = team === "red" ? "red" : (team === "blue" ? "blue" : "neutral");
-  var col = TEAM[tm] || { main: "#fb923c", light: "#fed7aa", dark: "#431407" };
+  var tm = team === "red" ? "red" : (team === "blue" ? "blue" : (team === "epic" ? "epic" : "neutral"));
+  var col = TEAM[tm] || (tm === "epic"
+    ? { main: "#f59e0b", light: "#fef08a", dark: "#4c1d95" }
+    : { main: "#fb923c", light: "#fed7aa", dark: "#431407" });
   pctx.setTransform(1, 0, 0, 1, 0, 0);
   pctx.clearRect(0, 0, cw, ch);
 
@@ -1776,6 +1779,10 @@ function drawHeroPortraitCanvas(canvas, archId, team, fallbackEmoji) {
     bg.addColorStop(0, "#15406b");
     bg.addColorStop(0.7, "#0b1e36");
     bg.addColorStop(1, "#040d1a");
+  } else if (tm === "epic") {
+    bg.addColorStop(0, "#6b21a8");
+    bg.addColorStop(0.55, "#3b1742");
+    bg.addColorStop(1, "#16081e");
   } else {
     bg.addColorStop(0, "#4a2c12");
     bg.addColorStop(0.7, "#211408");
@@ -1787,7 +1794,107 @@ function drawHeroPortraitCanvas(canvas, archId, team, fallbackEmoji) {
   pctx.save();
   pctx.beginPath(); pctx.arc(cx, cy, cw * 0.5 - 1, 0, Math.PI * 2); pctx.clip();
 
-  if (archId && ARCHETYPES[archId]) {
+  if (badgeKind) {
+    pctx.save();
+    pctx.translate(cx, cy);
+    var scB = cw / 112;
+    pctx.scale(scB, scB);
+    if (badgeKind === "tower") {
+      // 防禦塔向量徽章
+      pctx.fillStyle = col.dark;
+      pctx.strokeStyle = col.light;
+      pctx.lineWidth = 3.2;
+      pctx.beginPath();
+      pctx.moveTo(-22, 34); pctx.lineTo(-16, -8); pctx.lineTo(16, -8); pctx.lineTo(22, 34);
+      pctx.closePath(); pctx.fill(); pctx.stroke();
+      pctx.fillStyle = col.main;
+      pctx.fillRect(-20, -22, 40, 16);
+      pctx.strokeRect(-20, -22, 40, 16);
+      // 城垛
+      [-18, -5, 8].forEach(function (bx) {
+        pctx.fillRect(bx, -32, 10, 10);
+        pctx.strokeRect(bx, -32, 10, 10);
+      });
+      // 發光核心縫
+      pctx.fillStyle = "#fef9c3";
+      pctx.beginPath(); pctx.arc(0, 8, 6.5, 0, Math.PI * 2); pctx.fill();
+    } else if (badgeKind === "nexus") {
+      // 主堡水晶尖塔向量徽章
+      pctx.fillStyle = col.dark;
+      pctx.strokeStyle = col.light;
+      pctx.lineWidth = 3;
+      pctx.beginPath();
+      pctx.moveTo(-30, 32); pctx.lineTo(30, 32); pctx.lineTo(22, 18); pctx.lineTo(-22, 18);
+      pctx.closePath(); pctx.fill(); pctx.stroke();
+      pctx.fillStyle = col.main;
+      pctx.beginPath();
+      pctx.moveTo(0, -38); pctx.lineTo(20, 0); pctx.lineTo(0, 26); pctx.lineTo(-20, 0);
+      pctx.closePath(); pctx.fill(); pctx.stroke();
+      pctx.fillStyle = "rgba(255,255,255,0.45)";
+      pctx.beginPath();
+      pctx.moveTo(0, -36); pctx.lineTo(10, 0); pctx.lineTo(0, 18); pctx.lineTo(-4, 0);
+      pctx.closePath(); pctx.fill();
+    } else if (badgeKind === "epic") {
+      // 遠古巨龍金紫徽章
+      pctx.fillStyle = "#fbbf24";
+      pctx.strokeStyle = "#fef9c3";
+      pctx.lineWidth = 2.6;
+      // 雙翼輪廓
+      pctx.beginPath();
+      pctx.moveTo(-6, 4); pctx.lineTo(-42, -18); pctx.lineTo(-32, 10); pctx.lineTo(-10, 14);
+      pctx.closePath(); pctx.fill(); pctx.stroke();
+      pctx.beginPath();
+      pctx.moveTo(6, 4); pctx.lineTo(42, -18); pctx.lineTo(32, 10); pctx.lineTo(10, 14);
+      pctx.closePath(); pctx.fill(); pctx.stroke();
+      // 龍首菱晶
+      pctx.fillStyle = "#fef08a";
+      pctx.beginPath();
+      pctx.moveTo(0, -32); pctx.lineTo(17, -4); pctx.lineTo(0, 28); pctx.lineTo(-17, -4);
+      pctx.closePath(); pctx.fill(); pctx.stroke();
+      pctx.fillStyle = "#7e22ce";
+      pctx.beginPath();
+      pctx.moveTo(0, -16); pctx.lineTo(7, -2); pctx.lineTo(0, 12); pctx.lineTo(-7, -2);
+      pctx.closePath(); pctx.fill();
+    } else if (badgeKind === "team_crest") {
+      // 陣營盾牌徽章
+      pctx.fillStyle = col.dark;
+      pctx.strokeStyle = col.light;
+      pctx.lineWidth = 3.2;
+      pctx.beginPath();
+      pctx.moveTo(0, -32); pctx.lineTo(26, -20); pctx.lineTo(22, 10); pctx.lineTo(0, 34);
+      pctx.lineTo(-22, 10); pctx.lineTo(-26, -20);
+      pctx.closePath(); pctx.fill(); pctx.stroke();
+      pctx.strokeStyle = "#fef08a";
+      pctx.lineWidth = 4;
+      pctx.lineCap = "round";
+      pctx.beginPath();
+      pctx.moveTo(-12, -12); pctx.lineTo(12, 12);
+      pctx.moveTo(12, -12); pctx.lineTo(-12, 12);
+      pctx.stroke();
+    } else if (badgeKind === "pit_nw" || badgeKind === "pit_se") {
+      // 野坑方位符文徽章
+      pctx.strokeStyle = "#fbbf24";
+      pctx.lineWidth = 4;
+      pctx.beginPath(); pctx.arc(0, 0, 28, 0.4, Math.PI * 2 - 0.4); pctx.stroke();
+      pctx.strokeStyle = "rgba(192,132,252,0.85)";
+      pctx.lineWidth = 2.5;
+      pctx.beginPath();
+      pctx.moveTo(0, -16); pctx.lineTo(16, 0); pctx.lineTo(0, 16); pctx.lineTo(-16, 0);
+      pctx.closePath(); pctx.stroke();
+      pctx.fillStyle = "#fef08a";
+      pctx.font = "900 18px 'PingFang TC','Microsoft JhengHei',sans-serif";
+      pctx.textAlign = "center";
+      pctx.textBaseline = "middle";
+      pctx.fillText(badgeKind === "pit_nw" ? "左上" : "右下", 0, 1);
+    } else {
+      pctx.font = "52px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+      pctx.textAlign = "center";
+      pctx.textBaseline = "middle";
+      pctx.fillStyle = "#f8fafc";
+      pctx.fillText(fallbackEmoji || "💀", 0, 2);
+    }
+    pctx.restore();
+  } else if (archId && ARCHETYPES[archId]) {
     var sp = getHeroSprite(archId);
     if (sp && sp.canvas) {
       var boxD = cw * 0.96;
@@ -1820,7 +1927,7 @@ function drawHeroPortraitCanvas(canvas, archId, team, fallbackEmoji) {
           var prevOnload = loadImg.onload;
           loadImg.onload = function () {
             if (prevOnload) prevOnload.apply(this, arguments);
-            drawHeroPortraitCanvas(canvas, archId, team, fallbackEmoji);
+            drawHeroPortraitCanvas(canvas, archId, team, fallbackEmoji, badgeKind);
           };
         }
       }
@@ -1934,6 +2041,13 @@ function drawHero(h, now) {
   // 藍／紅 Buff 光環：單 Buff 單色環＋3 顆繞行光球；雙 Buff 並存交錯顯示
   var hasBlueB = G.time < (h.blueBuffUntil || 0);
   var hasRedB = G.time < (h.redBuffUntil || 0);
+  var hasEpicB = G.time < (h.epicBuffUntil || 0);
+  if (hasEpicB) {
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.92)"; ctx.lineWidth = 3.6;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 50 + Math.sin(now / 210) * 3, 18.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(192, 132, 252, 0.65)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 21, 55 - Math.cos(now / 210) * 2.5, 20.5, 0, 0, Math.PI * 2); ctx.stroke();
+  }
   if (hasBlueB || hasRedB) {
     if (hasBlueB) {
       ctx.strokeStyle = "rgba(96,165,250,.95)"; ctx.lineWidth = 3.2;
@@ -2229,8 +2343,9 @@ function drawHero(h, now) {
     ctx.fillStyle = "#ffe4e6";
     ctx.fillText(warn, barCx, hpY - 37);
   }
-  if ((G.time < (h.blueBuffUntil || 0) || G.time < (h.redBuffUntil || 0)) && !h.isPlayer) {
+  if ((G.time < (h.blueBuffUntil || 0) || G.time < (h.redBuffUntil || 0) || G.time < (h.epicBuffUntil || 0)) && !h.isPlayer) {
     var bStr = "";
+    if (G.time < (h.epicBuffUntil || 0)) bStr += "🐉" + Math.ceil(h.epicBuffUntil - G.time) + "s ";
     if (G.time < (h.blueBuffUntil || 0)) bStr += "🔵" + Math.ceil(h.blueBuffUntil - G.time) + "s ";
     if (G.time < (h.redBuffUntil || 0)) bStr += "🔴" + Math.ceil(h.redBuffUntil - G.time) + "s";
     ctx.font = "900 12.5px 'PingFang TC','Microsoft JhengHei',sans-serif";
@@ -3052,7 +3167,7 @@ function render(now) {
   G.structures.forEach(function (st) { drawStructure(st, now); });
   (G.monsters || []).forEach(function (mon) {
     if (!mon || mon.alive) return;
-    if (mon.side === localTeam || typeof isPointVisibleToTeam !== "function" || isPointVisibleToTeam(localTeam, mon.homeX, mon.homeY)) {
+    if (mon.isEpic || mon.side === localTeam || typeof isPointVisibleToTeam !== "function" || isPointVisibleToTeam(localTeam, mon.homeX, mon.homeY)) {
       drawMonster(mon, now);
     }
   });
@@ -3588,7 +3703,7 @@ function drawMinimap() {
   });
   // 6 組野怪：藍點／紅點／小黃點，死亡轉灰＋Buff 顯示倒數（敵側未進視野不洩漏即時狀態）
   (G.monsters || []).forEach(function (mon) {
-    if (!mon) return;
+    if (!mon || mon.isEpic) return;
     var monKnown = mon.side === localTeam || typeof isPointVisibleToTeam !== "function" || isPointVisibleToTeam(localTeam, mon.homeX, mon.homeY);
     if (!monKnown) return;
     var mx = mon.homeX * sx, my = mon.homeY * sy;
@@ -3614,6 +3729,7 @@ function drawMinimap() {
       }
     }
   });
+  if (typeof drawEpicMinimap === "function") drawEpicMinimap(mmx, sx, sy, performance.now());
   G.heroes.forEach(function (h) {
     if (!h.alive) return;
     var mmStealthed = typeof sheikIsStealthed === "function" && sheikIsStealthed(h);
@@ -3623,9 +3739,9 @@ function drawMinimap() {
     mmx.globalAlpha = mmStealthed ? 0.35 : (mmBushHidden ? 0.62 : 1);
     mmx.fillStyle = TEAM[h.team].main;
     mmx.beginPath(); mmx.arc(h.x * sx, h.y * sy, 8, 0, Math.PI * 2); mmx.fill();
-    var hasBB = G.time < (h.blueBuffUntil || 0), hasRB = G.time < (h.redBuffUntil || 0);
-    mmx.strokeStyle = (hasBB && hasRB) ? "#facc15" : (hasBB ? "#60a5fa" : (hasRB ? "#f87171" : "#fff"));
-    mmx.lineWidth = (hasBB || hasRB) ? 4.2 : 3; mmx.stroke();
+    var hasBB = G.time < (h.blueBuffUntil || 0), hasRB = G.time < (h.redBuffUntil || 0), hasEB = G.time < (h.epicBuffUntil || 0);
+    mmx.strokeStyle = (hasEB || (hasBB && hasRB)) ? "#facc15" : (hasBB ? "#60a5fa" : (hasRB ? "#f87171" : "#fff"));
+    mmx.lineWidth = (hasEB || hasBB || hasRB) ? 4.2 : 3; mmx.stroke();
     mmx.globalAlpha = 1;
   });
   var s = viewScale();

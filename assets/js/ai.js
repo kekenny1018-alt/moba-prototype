@@ -401,6 +401,22 @@ function updateAI(h, dt) {
     var hasPushPriority = foeTowerAlive && !stackDanger && (allyMinionsUnderFoeTower || foeDeadPushWindow ||
       (allyWaveNearFoeTower && (dist(h, foeTower) < 780 || pHpRatio < 0.45)));
 
+    var enemyMinionsNearMyTower = G.minions.some(function (m) {
+      if (!m.alive || m.team !== enemyTeam) return false;
+      if (myTower && dist(m, myTower) < 620) return true;
+      var ms = toLaneCoord(m.x, m.y).s;
+      return (ms - LANE.midS) * ownSign > -120;
+    });
+    var laneWaveActive = G.minions.some(function (m) {
+      if (!m.alive || m.team !== enemyTeam) return false;
+      if (dist(h, m) < 760) return true;
+      return G.minions.some(function (am) {
+        return am.alive && am.team === h.team && dist(am, m) < 420;
+      });
+    });
+    var nearFoeTowerPush = foeTowerAlive && dist(h, foeTower) < 680 && allyWaveNearFoeTower;
+    var waveClearedAndSafe = !enemyMinionsNearMyTower && !laneWaveActive && !hasPushPriority && !nearFoeTowerPush;
+
     // 狀態機（嚴格依 4 層優先級 + 0.35s stateLockUntil 保護）
     if (ai.state === "retreat" || ai.state === "heal") {
       if (hpRatio > 0.85) { ai.state = "push"; ai.stateLockUntil = G.time + 0.35; }
@@ -432,46 +448,50 @@ function updateAI(h, dt) {
       }
     } else if (ai.state === "jungle") {
       var mon0 = ai.jungleTarget;
-      var monAlmostDead = !!(mon0 && mon0.alive && mon0.hp / Math.max(1, mon0.maxHp) < 0.30 && dist(h, mon0) <= aiRange + 80);
-      if (!mon0 || !mon0.alive || hpRatio < 0.45 ||
-          (hasPushPriority && !monAlmostDead) ||
-          (foe.alive && dist(knownFoe, mon0) < 320 && hpRatio < 0.72) ||
-          G.minions.some(function (m) { return m.alive && m.team === enemyTeam && myTower && dist(m, myTower) < 340; })) {
-        ai.state = "push";
+      var monHpPct = mon0 ? (mon0.hp / Math.max(1, mon0.maxHp)) : 1;
+      var monAlmostDead = !!(mon0 && mon0.alive && monHpPct < (mon0.isEpic ? 0.22 : 0.30) && dist(h, mon0) <= aiRange + 90);
+      var enemyClosing = !!(mon0 && foe.alive && dist(knownFoe, mon0) < (mon0.isEpic ? 460 : 380) && (hpRatio < 0.72 || hpRatio < pHpRatio - 0.10));
+      var towerEmergency = !!(myTower && G.minions.some(function (m) { return m.alive && m.team === enemyTeam && dist(m, myTower) < 440; }));
+      if (!mon0 || !mon0.alive || hpRatio < (mon0.isEpic ? 0.42 : 0.48) ||
+          enemyClosing || towerEmergency ||
+          (enemyMinionsNearMyTower && !monAlmostDead) ||
+          (hasPushPriority && !monAlmostDead)) {
+        ai.state = (hpRatio < retreatAt + 0.06 || (enemyClosing && hpRatio < 0.52)) ? "retreat" : "push";
         ai.jungleTarget = null;
-        ai.stateLockUntil = G.time + 0.35;
+        ai.stateLockUntil = G.time + 0.4;
       }
     } else if (G.time >= (ai.stateLockUntil || 0)) {
       ai.state = "push";
       ai.jungleTarget = null;
-      var waveSafe = !G.minions.some(function (m) {
-        return m.alive && m.team === enemyTeam && myTower && dist(m, myTower) < 360;
-      });
-      var noEnemyLaneWave = !G.minions.some(function (m) {
-        return m.alive && m.team === enemyTeam && dist(h, m) < 420;
-      });
-      var nearFoeTowerPush = foeTowerAlive && dist(h, foeTower) < 680 && allyWaveNearFoeTower;
-      if (!hasPushPriority && !nearFoeTowerPush && waveSafe && noEnemyLaneWave && hpRatio > 0.60 && h.level >= 2 && (diff.kiteChance || 0.5) >= 0.25) {
+      if (waveClearedAndSafe && hpRatio > 0.65 && h.level >= 2 && (diff.kiteChance || 0.5) >= 0.25) {
         var bestMon = null, bestMonScore = -1e9;
         var isApHero = arch === "mage" || arch === "peach" || arch === "samus";
         (G.monsters || []).forEach(function (cand) {
           if (!cand || !cand.alive) return;
           var dCand = dist(h, cand);
           if (dCand > 1250) return;
-          var ownSide = cand.side === h.team;
-          if (!ownSide && ((diff.kiteChance || 0) < 0.85 || hpRatio < 0.78)) return;
-          if (cand.campType !== "small" && (h.level < 3 || hpRatio < 0.65)) return;
-          var foeDistToCamp = foe.alive ? dist(knownFoe, cand) : 9999;
-          var playerAway = !foe.alive || foeDistToCamp > (ownSide ? 420 : 650) ||
-            (foe.hp / foe.maxHp < hpRatio - 0.25);
-          if (!playerAway) return;
-          var sc = (ownSide ? 180 : 0) - dCand * 0.25 +
-            (cand.campType === "blue" && isApHero ? 90 : 0) +
-            (cand.campType === "red" && !isApHero ? 90 : 0) +
-            (cand.campType === "small" && hpRatio < 0.75 ? 70 : 0);
+          var sc;
+          if (cand.isEpic) {
+            if (h.level < 5 || hpRatio < 0.72 || (diff.kiteChance || 0) < 0.50) return;
+            var foeToEpic = foe.alive ? dist(knownFoe, cand) : 9999;
+            if (foe.alive && foeToEpic <= 650 && pHpRatio >= 0.35) return;
+            sc = (!foe.alive ? 260 : 140) - dCand * 0.18;
+          } else {
+            var ownSide = cand.side === h.team;
+            if (!ownSide && ((diff.kiteChance || 0) < 0.85 || hpRatio < 0.78)) return;
+            if (cand.campType !== "small" && (h.level < 3 || hpRatio < 0.68)) return;
+            var foeDistToCamp = foe.alive ? dist(knownFoe, cand) : 9999;
+            var playerAway = !foe.alive || foeDistToCamp > (ownSide ? 420 : 650) ||
+              (foe.hp / foe.maxHp < hpRatio - 0.25);
+            if (!playerAway) return;
+            sc = (ownSide ? 180 : 0) - dCand * 0.25 +
+              (cand.campType === "blue" && isApHero ? 90 : 0) +
+              (cand.campType === "red" && !isApHero ? 90 : 0) +
+              (cand.campType === "small" && hpRatio < 0.75 ? 70 : 0);
+          }
           if (sc > bestMonScore) { bestMonScore = sc; bestMon = cand; }
         });
-        if (bestMon && Math.random() < 0.45) {
+        if (bestMon && Math.random() < (bestMon.isEpic ? 0.65 : 0.45)) {
           ai.state = "jungle";
           ai.jungleTarget = bestMon;
           ai.stateLockUntil = G.time + 0.5;
@@ -485,9 +505,18 @@ function updateAI(h, dt) {
       if (distXY(h.x, h.y, myFountain.x, myFountain.y) <= FOUNTAIN_R) ai.state = "heal";
     } else if (ai.state === "jungle" && ai.jungleTarget && ai.jungleTarget.alive) {
       var jt = ai.jungleTarget;
-      var mc = toLaneCoord(jt.x, jt.y);
-      var mp = lanePoint(mc.s + ownSign * (meleeLike ? 56 : 155), mc.d + (mc.d < 0 ? 22 : -22));
-      ai.tx = mp.x; ai.ty = mp.y;
+      if (jt.isEpic) {
+        var eAnchorD = meleeLike ? 60 : Math.min(145, aiRange * 0.72);
+        var eMouth = (typeof getEpicPit === "function" && G.epic)
+          ? getEpicPit(G.epic.pitIndex).mouthAngle
+          : (jt.facing || 0);
+        ai.tx = jt.homeX + Math.cos(eMouth) * eAnchorD;
+        ai.ty = jt.homeY + Math.sin(eMouth) * eAnchorD;
+      } else {
+        var hc = toLaneCoord(jt.homeX, jt.homeY);
+        var mp = lanePoint(hc.s + ownSign * (meleeLike ? 52 : Math.min(140, aiRange * 0.72)), hc.d + (hc.d < 0 ? 18 : -18));
+        ai.tx = mp.x; ai.ty = mp.y;
+      }
       if (h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
           dist(h, jt) < (meleeLike ? 175 : 460)) {
         if (tryAiCast("q", { angle: Math.atan2(jt.y - h.y, jt.x - h.x),

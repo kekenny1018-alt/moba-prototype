@@ -16,8 +16,8 @@ var BUSH_REVEAL_DUR = 1.5;
 /* ---------- 180° 點對稱雙側 C 字形史詩野坑與岩壁碰撞 ---------- */
 var EPIC_PITS = (function () {
   var defs = [
-    { id: "pit_nw", side: "nw", s: LANE.midS, d: -560, pitR: 132, wallArcR: 138, wallThickR: 26, mouthSign: 1 },
-    { id: "pit_se", side: "se", s: LANE.midS, d: 560,  pitR: 132, wallArcR: 138, wallThickR: 26, mouthSign: -1 }
+    { id: "pit_nw", side: "nw", s: LANE.midS, d: -645, pitR: 198, wallArcR: 207, wallThickR: 30, mouthSign: 1 },
+    { id: "pit_se", side: "se", s: LANE.midS, d: 645,  pitR: 198, wallArcR: 207, wallThickR: 30, mouthSign: -1 }
   ];
   return defs.map(function (p) {
     var pos = lanePoint(p.s, p.d);
@@ -37,7 +37,7 @@ var EPIC_PITS = (function () {
 
 var TERRAIN_WALLS = (function () {
   var list = [];
-  var count = 13;
+  var count = 19;
   EPIC_PITS.forEach(function (pit) {
     for (var i = 0; i < count; i++) {
       var frac = count > 1 ? i / (count - 1) : 0.5;
@@ -109,7 +109,7 @@ var BUSHES = (function () {
     // 1. 中路對線長草（左上 / 右下各 1）
     { id: "bush_mid_nw",  kind: "mid",   s: LANE.midS,       d: -182, hs: 115, hd: 38, rad: 34 },
     // 2. 龍坑口埋伏草（左上 / 右下各 1）
-    { id: "bush_pit_nw",  kind: "pit",   s: LANE.midS - 195, d: -375, hs: 72,  hd: 36, rad: 32 },
+    { id: "bush_pit_nw",  kind: "pit",   s: LANE.midS - 235, d: -385, hs: 72,  hd: 36, rad: 32 },
     // 3. 野區／外塔側翼草（藍半場 2，鏡像紅半場 2）
     { id: "bush_blue_top", kind: "flank", s: 1185,           d: -265, hs: 75,  hd: 36, rad: 32 },
     { id: "bush_blue_bot", kind: "flank", s: 1365,           d: 245,  hs: 75,  hd: 36, rad: 32 }
@@ -421,11 +421,20 @@ function drawEpicPitsStatic(c) {
       c.stroke();
     }
 
-    // 坑底微標記（提示未來史詩野怪區域）
-    c.font = "800 13px 'PingFang TC','Microsoft JhengHei',sans-serif";
-    c.textAlign = "center";
-    c.fillStyle = pit.side === "nw" ? "rgba(191, 219, 254, 0.48)" : "rgba(254, 215, 170, 0.48)";
-    c.fillText("史詩野坑", pit.x, pit.y + 5);
+    // 坑底微紋章（取代靜態文字，避免與史詩野怪本體／倒數重疊）
+    c.save();
+    c.translate(pit.x, pit.y);
+    c.strokeStyle = pit.side === "nw" ? "rgba(191, 219, 254, 0.28)" : "rgba(254, 215, 170, 0.28)";
+    c.lineWidth = 2.4;
+    c.beginPath();
+    c.moveTo(0, -22); c.lineTo(22, 0); c.lineTo(0, 22); c.lineTo(-22, 0);
+    c.closePath();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(-14, 0); c.lineTo(14, 0);
+    c.moveTo(0, -14); c.lineTo(0, 14);
+    c.stroke();
+    c.restore();
     c.restore();
   });
 }

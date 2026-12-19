@@ -610,8 +610,10 @@ function damage(target, amount, source, opts) {
         return m.alive && m.team === source.team && dist(m, target) <= structureRange(target) + 30;
       });
       if (!hasAllyMinion) dealt *= TOWER_NO_MINION_MUL;
-      // 任務四十六/四十七/五十九：英雄對建築單次總傷害上限（TOWER_HERO_HIT_CAP = 外塔 1/8，主傷害+附傷同時間點合併計，無兵線時同步 x0.10）
-      var capBase = hasAllyMinion ? TOWER_HERO_HIT_CAP : TOWER_HERO_HIT_CAP * TOWER_NO_MINION_MUL;
+      var hasEpicSiege = G.time < (source.epicBuffUntil || 0);
+      if (hasEpicSiege) dealt *= 1.25;
+      // 任務四十六/四十七/五十九：英雄對建築單次總傷害上限（TOWER_HERO_HIT_CAP = 外塔 1/8，主傷害+附傷同時間點合併計，無兵線時同步 x0.10；巨龍之力同步 x1.25）
+      var capBase = (hasAllyMinion ? TOWER_HERO_HIT_CAP : TOWER_HERO_HIT_CAP * TOWER_NO_MINION_MUL) * (hasEpicSiege ? 1.25 : 1);
       if (source._structCapAt !== G.time || source._structCapTarget !== target) {
         source._structCapAt = G.time;
         source._structCapTarget = target;
@@ -765,7 +767,7 @@ function damage(target, amount, source, opts) {
     target.lastDamagedAt = G.time;
     if (source && source.kind === "hero") target.lastHeroDamagedAt = G.time;
   }
-  if (target.kind === "monster" && source && source.kind === "hero") target.aggro = source;
+  if (target.kind === "monster" && source && source.kind === "hero") { target.aggro = source; target.leashOutTimer = 0; }
   if (source && source.kind === "hero") {
     source.dmgDealt += dealt;
     // 任務二十：泉水禁療期間吸血/法吸無效（fountainHealCutUntil）
@@ -1003,34 +1005,40 @@ function killUnit(target, source, opts) {
   addParticles(target.x, target.y, target.kind === "hero" ? 42 : 18, col, 210, 0.8, 5);
 
   if (target.kind === "monster") {
-    target.aggro = null;
-    target.respawns++;
-    target.respawnAt = G.time + (target.respawnDur || BUFF_RESPAWN);
-    var pCol = target.campType === "red" ? "#ef4444" : (target.campType === "small" ? "#4ade80" : "#60a5fa");
-    var pCol2 = target.campType === "red" ? "#fed7aa" : (target.campType === "small" ? "#bbf7d0" : "#dbeafe");
-    addParticles(target.x, target.y, target.campType === "small" ? 28 : 55, pCol, 280, 0.9, 5.5);
-    addParticles(target.x, target.y, target.campType === "small" ? 14 : 28, pCol2, 190, 0.75, 4.5);
-    if (source && source.kind === "hero") {
-      gainGold(source, target.goldValue || 130, target);
-      gainXp(source, target.xpValue || 145);
-      if (target.buffType === "blue") {
-        source.blueBuffUntil = G.time + BUFF_DURATION;
-        addText(source.x, source.y, "🔵 藍 buff！", "#7dd3fc", true);
-        announce(source.isPlayer ? "🔵 獲得藍 buff！" : "⚠️ 敵方拿到藍 buff",
-          BUFF_DURATION + " 秒內回魔大幅加快＋冷卻縮減 15%");
-        feed(source.name + " 擊殺" + target.name + "，獲得藍 buff（" + BUFF_DURATION + " 秒）");
-        sfx("level");
-      } else if (target.buffType === "red") {
-        source.redBuffUntil = G.time + BUFF_DURATION;
-        addText(source.x, source.y, "🔴 紅 buff！", "#fca5a5", true);
-        announce(source.isPlayer ? "🔴 獲得紅 buff！" : "⚠️ 敵方拿到紅 buff",
-          BUFF_DURATION + " 秒內普攻附帶緩速與真實灼燒");
-        feed(source.name + " 擊殺" + target.name + "，獲得紅 buff（" + BUFF_DURATION + " 秒）");
-        sfx("level");
-      } else if ((target.healPct || 0) > 0) {
-        var healed = healHero(source, source.maxHp * target.healPct, source);
-        if (healed > 0) addText(source.x, source.y - 16, "💚 +" + Math.round(healed), "#86efac");
-        addParticles(source.x, source.y - 10, 14, "#4ade80", 140, 0.45, 4);
+    if (target.isEpic && typeof onEpicMonsterKilled === "function") {
+      onEpicMonsterKilled(target, source);
+    } else {
+      target.aggro = null;
+      target.respawns++;
+      target.respawnAt = G.time + (target.respawnDur || BUFF_RESPAWN);
+      var pCol = target.campType === "red" ? "#ef4444" : (target.campType === "small" ? "#4ade80" : "#60a5fa");
+      var pCol2 = target.campType === "red" ? "#fed7aa" : (target.campType === "small" ? "#bbf7d0" : "#dbeafe");
+      addParticles(target.x, target.y, target.campType === "small" ? 28 : 55, pCol, 280, 0.9, 5.5);
+      addParticles(target.x, target.y, target.campType === "small" ? 14 : 28, pCol2, 190, 0.75, 4.5);
+      if (source && source.kind === "hero") {
+        gainGold(source, target.goldValue || 130, target);
+        gainXp(source, target.xpValue || 145);
+        var localTeamM = (G.player && G.player.team) ? G.player.team : "blue";
+        var srcVisM = source.isPlayer || typeof canTeamSee !== "function" || canTeamSee(localTeamM, source);
+        if (target.buffType === "blue") {
+          source.blueBuffUntil = G.time + BUFF_DURATION;
+          if (srcVisM) addText(source.x, source.y, "🔵 藍 buff", "#7dd3fc", true);
+          if (source.isPlayer) {
+            feed("你獲得藍 buff（" + BUFF_DURATION + " 秒）");
+            sfx("level");
+          }
+        } else if (target.buffType === "red") {
+          source.redBuffUntil = G.time + BUFF_DURATION;
+          if (srcVisM) addText(source.x, source.y, "🔴 紅 buff", "#fca5a5", true);
+          if (source.isPlayer) {
+            feed("你獲得紅 buff（" + BUFF_DURATION + " 秒）");
+            sfx("level");
+          }
+        } else if ((target.healPct || 0) > 0) {
+          var healed = healHero(source, source.maxHp * target.healPct, source);
+          if (healed > 0 && srcVisM) addText(source.x, source.y - 16, "💚 +" + Math.round(healed), "#86efac");
+          if (srcVisM) addParticles(source.x, source.y - 10, 14, "#4ade80", 140, 0.45, 4);
+        }
       }
     }
   } else if (target.kind === "minion") {
@@ -1097,6 +1105,7 @@ function killUnit(target, source, opts) {
       target.redBuffUntil = 0;
     }
     clearDotEffects(target);
+    target.epicBuffUntil = 0;
     if (killer) {
       killer.kills++; gainGold(killer, 280, target); gainXp(killer, 190);
       if (killer.archetype === "mage") lianggeGrantAp(killer, 5, "✨ 秘法蓄積 +5 AP");
@@ -1114,22 +1123,29 @@ function killUnit(target, source, opts) {
     var vShortName = (typeof getHeroDisplayName === "function")
       ? getHeroDisplayName(target, true)
       : ((typeof shortHeroName === "function" && vArchObj) ? shortHeroName(vArchObj) : target.name);
+    var localTeamKB = (G.player && G.player.team) ? G.player.team : "blue";
     if (!killer) {
-      // 非英雄擊殺（防禦塔/主堡/泉水/小兵/野怪）：處決播報
+      // 非英雄擊殺（防禦塔/主堡/泉水/小兵/野怪/史詩巨龍）：統一橫幅處決播報
       var execName = source ? (source.name || TEAM[source.team].name + "小兵") : "戰場";
       var execIcon = "💀";
+      var execBadge = null;
       if (source) {
-        if (source.kind === "tower" || source.kind === "nexus") execIcon = "🗼";
-        else if (source.kind === "monster") execIcon = "🐉";
-        else if (source.kind === "minion") execIcon = "⚔️";
-        else if (source.name === "泉水") execIcon = "⛲";
+        if (source.kind === "tower") { execIcon = "🗼"; execBadge = "tower"; }
+        else if (source.kind === "nexus") { execIcon = "🏛️"; execBadge = "nexus"; }
+        else if (source.kind === "monster" && source.isEpic) { execIcon = "🐉"; execBadge = "epic"; }
+        else if (source.kind === "monster") { execIcon = "🐾"; execBadge = "monster"; }
+        else if (source.kind === "minion") { execIcon = "⚔️"; execBadge = "minion"; }
+        else if (source.name === "泉水") { execIcon = "⛲"; execBadge = "fountain"; }
       }
       var execTeam = (source && source.team) ? source.team : "neutral";
       enqueueKillBanner({
-        killerArch: null, killerTeam: execTeam, killerIcon: execIcon, killerName: execName,
+        killerArch: null, killerBadge: execBadge,
+        killerTeam: (source && source.isEpic) ? "epic" : execTeam,
+        killerIcon: execIcon, killerName: execName,
         victimArch: target.archetype, victimTeam: target.team, victimName: vShortName,
-        label: "處決", tag: "遭" + execName + "擊殺",
-        tone: execTeam === "blue" ? "blue" : (execTeam === "red" ? "red" : "neutral"),
+        label: target.isPlayer ? "遭到處決" : "處決", tag: "遭" + execName + "擊殺",
+        tone: (source && source.isEpic) ? "epic" : (execTeam === "blue" ? "blue" : (execTeam === "red" ? "red" : "neutral")),
+        showSlash: true,
         durMs: 2500
       });
     } else {
@@ -1150,8 +1166,9 @@ function killUnit(target, source, opts) {
       enqueueKillBanner({
         killerArch: killer.archetype, killerTeam: killer.team, killerName: kShortName,
         victimArch: target.archetype, victimTeam: target.team, victimName: vShortName,
-        label: "擊殺", tag: kbTag,
+        label: target.isPlayer ? "遭到擊殺" : "擊殺", tag: kbTag,
         tone: isBlueKiller ? "blue" : "red",
+        showSlash: true,
         durMs: 2500
       });
     }
@@ -1159,8 +1176,38 @@ function killUnit(target, source, opts) {
     sfx("death");
     if (!reducedMotion) G.cam.shake = Math.max(G.cam.shake, 4.5);
   } else if (target.kind === "tower") {
-    announce(target.team === "red" ? "摧毀敵方防禦塔！" : "我方防禦塔被摧毀",
-      target.team === "red" ? "+230 金錢" : "守住主堡！");
+    var localTeamT = (G.player && G.player.team) ? G.player.team : "blue";
+    var destroyerTeamT = enemyOf(target.team);
+    var tKillerPayload;
+    if (source && source.kind === "hero") {
+      var tkArch = ARCHETYPES[source.archetype];
+      tKillerPayload = {
+        killerArch: source.archetype,
+        killerBadge: null,
+        killerName: (typeof getHeroDisplayName === "function") ? getHeroDisplayName(source, true) : ((typeof shortHeroName === "function" && tkArch) ? shortHeroName(tkArch) : source.name)
+      };
+    } else {
+      tKillerPayload = {
+        killerArch: null,
+        killerBadge: "team_crest",
+        killerName: TEAM[destroyerTeamT].name + "方"
+      };
+    }
+    enqueueKillBanner({
+      killerArch: tKillerPayload.killerArch,
+      killerBadge: tKillerPayload.killerBadge,
+      killerTeam: destroyerTeamT,
+      killerName: tKillerPayload.killerName,
+      victimArch: null,
+      victimBadge: "tower",
+      victimTeam: target.team,
+      victimName: target.name,
+      label: "防禦塔摧毀",
+      tag: destroyerTeamT === localTeamT ? ("摧毀敵方" + target.name) : ("我方" + target.name + "失守"),
+      tone: destroyerTeamT,
+      showSlash: true,
+      durMs: 2500
+    });
     feed(TEAM[target.team].name + "方" + target.name + "被摧毀");
     var hero = G.heroes.filter(function (h) { return h.team !== target.team; })[0];
     if (hero) { gainGold(hero, 230, target); gainXp(hero, 130); }
@@ -1175,14 +1222,62 @@ function killUnit(target, source, opts) {
       feed("🎯 訓練場：" + TEAM[target.team].name + "方" + target.name + "將在 10 秒後重生");
     }
   } else if (target.kind === "nexus") {
+    var localTeamN = (G.player && G.player.team) ? G.player.team : "blue";
+    var destroyerTeamN = enemyOf(target.team);
+    var nKillerPayload;
+    if (source && source.kind === "hero") {
+      var nkArch = ARCHETYPES[source.archetype];
+      nKillerPayload = {
+        killerArch: source.archetype,
+        killerBadge: null,
+        killerName: (typeof getHeroDisplayName === "function") ? getHeroDisplayName(source, true) : ((typeof shortHeroName === "function" && nkArch) ? shortHeroName(nkArch) : source.name)
+      };
+    } else {
+      nKillerPayload = {
+        killerArch: null,
+        killerBadge: "team_crest",
+        killerName: TEAM[destroyerTeamN].name + "方"
+      };
+    }
     if (G.training) {
       // 訓練場沒有勝負：主堡被推掉後重生，對局繼續
       target.respawnAt = G.time + 8;
-      announce("🎯 主堡被摧毀（訓練場）", "8 秒後重生，對局繼續；可用面板重置對局");
+      enqueueKillBanner({
+        killerArch: nKillerPayload.killerArch,
+        killerBadge: nKillerPayload.killerBadge,
+        killerTeam: destroyerTeamN,
+        killerName: nKillerPayload.killerName,
+        victimArch: null,
+        victimBadge: "nexus",
+        victimTeam: target.team,
+        victimName: "主堡",
+        label: "主堡摧毀",
+        tag: "訓練場 · 8 秒重生",
+        tone: destroyerTeamN,
+        showSlash: true,
+        durMs: 2500
+      });
       feed("🎯 訓練場：" + TEAM[target.team].name + "方主堡將在 8 秒後重生");
       addParticles(target.x, target.y, 80, col, 320, 1.1, 7);
       sfx("tower");
-    } else endGame(enemyOf(target.team));
+    } else {
+      enqueueKillBanner({
+        killerArch: nKillerPayload.killerArch,
+        killerBadge: nKillerPayload.killerBadge,
+        killerTeam: destroyerTeamN,
+        killerName: nKillerPayload.killerName,
+        victimArch: null,
+        victimBadge: "nexus",
+        victimTeam: target.team,
+        victimName: "主堡",
+        label: destroyerTeamN === localTeamN ? "主堡告捷" : "主堡淪陷",
+        tag: destroyerTeamN === localTeamN ? "敵方主堡已摧毀" : "我方主堡已摧毀",
+        tone: destroyerTeamN,
+        showSlash: true,
+        durMs: 2800
+      });
+      endGame(destroyerTeamN);
+    }
   }
 }
 
@@ -1311,6 +1406,7 @@ function updateFountains(dt) {
 /* ---------- 野怪：180° 對稱 6 組野區（藍 Buff / 紅 Buff / 小野怪） ---------- */
 function updateMonster(mon, dt) {
   if (!mon) return;
+  if (mon.isEpic && typeof updateEpicMonster === "function") { updateEpicMonster(mon, dt); return; }
   mon.flash = Math.max(0, mon.flash - dt);
   if (!mon.alive) {
     if (G.time >= mon.respawnAt && G.mode === "playing") {
@@ -1336,12 +1432,32 @@ function updateMonster(mon, dt) {
   if (!mon.alive) return;
   if (isStunned(mon) || isSleeping(mon)) { mon.moving = false; return; }
   var target = mon.aggro;
-  var leashBroken = !target || !target.alive || isKongFlying(target) || sheikIsStealthed(target) ||
-    distXY(mon.homeX, mon.homeY, target.x, target.y) > JUNGLE_LEASH_RANGE ||
-    dist(mon, target) > JUNGLE_LEASH_RANGE + 50;
+  var leashR = mon.leashRange || JUNGLE_LEASH_RANGE;
+  var leashGrace = (typeof JUNGLE_LEASH_GRACE === "number") ? JUNGLE_LEASH_GRACE : 1.1;
+  var invalidTarget = !target || !target.alive || isKongFlying(target) || sheikIsStealthed(target);
+  var dHomeTarget = invalidTarget ? 1e9 : distXY(mon.homeX, mon.homeY, target.x, target.y);
+  var dHomeMon = distXY(mon.homeX, mon.homeY, mon.x, mon.y);
+  var hardBreak = invalidTarget || dHomeTarget > leashR + 140;
+  var softOut = !hardBreak && (dHomeTarget > leashR || dHomeMon > leashR);
+  var leashBroken = false;
+  if (hardBreak) {
+    leashBroken = true;
+    mon.leashOutTimer = 0;
+  } else if (softOut) {
+    mon.leashOutTimer = (mon.leashOutTimer || 0) + dt;
+    if (mon.leashOutTimer >= leashGrace) {
+      leashBroken = true;
+      mon.leashOutTimer = 0;
+    } else if (dHomeMon > 12) {
+      moveToward(mon, mon.homeX, mon.homeY, dt, 120);
+      return;
+    }
+  } else {
+    mon.leashOutTimer = 0;
+  }
   if (leashBroken) {
     mon.aggro = null;
-    if (distXY(mon.x, mon.y, mon.homeX, mon.homeY) > 8) {
+    if (dHomeMon > 8) {
       moveToward(mon, mon.homeX, mon.homeY, dt, 185);
     } else mon.moving = false;
     mon.hp = Math.min(mon.maxHp, mon.hp + mon.maxHp * JUNGLE_LEASH_HEAL_RATE * dt);
@@ -1421,7 +1537,7 @@ function kongKnockback(h, u) { knockbackUnit(h, u, 45, null); }
    null 則沿 source->目標方向，森喜鋼滿蓄 45px 不變）。邊界/建築/敵泉水
    禁區保護同原 kongKnockback；建築/飛行目標不擊退；擊退中斷回城與碧姬吟唱。 */
 function knockbackUnit(h, u, distPx, angle) {
-  if (!u || !u.alive || u.kind === "tower" || u.kind === "nexus" || isKongFlying(u)) return;
+  if (!u || !u.alive || u.kind === "tower" || u.kind === "nexus" || u.isEpic || isKongFlying(u)) return;
   if (itemInvincible(u)) return;   // 任務三十六死神無敵/涅槃
   if (hasSuperArmor(u)) { notifySuperArmorImmune(u); return; }   // 任務六十六霸體免疫擊退
   var dx = u.x - h.x, dy = u.y - h.y, d = Math.sqrt(dx * dx + dy * dy);
@@ -2830,7 +2946,7 @@ function updateProjectiles(dt) {
         }
         if (hitU) {
           damage(hitU, p.dmg, p.source, { skill: true, dmgType: "magic" });
-          if (hitU.alive && !hasSuperArmor(hitU) && !itemInvincible(hitU)) {
+          if (hitU.alive && !hitU.isEpic && !hasSuperArmor(hitU) && !itemInvincible(hitU)) {
             p.state = "pull";
             p.hooked = hitU;
             p.life = 0.65;
@@ -3245,7 +3361,7 @@ function updateHeroCommon(h, dt) {
       h.atkFaceTimer = 0; h.atkFaceAngle = h.facing;
       h.hp = h.maxHp; h.mp = h.maxMp; h.shield = 0;
       h.magicShield = 0; h.magicShieldUntil = 0; h.lastCombatAt = G.time;   // 任務三十六復活清魔盾/脫戰計時
-      h.stunUntil = 0; h.stunDur = 0; h.stunLabel = ""; h.slowUntil = 0; h.healCutUntil = 0; h.blueBuffUntil = 0; h.redBuffUntil = 0; clearDotEffects(h);
+      h.stunUntil = 0; h.stunDur = 0; h.stunLabel = ""; h.slowUntil = 0; h.healCutUntil = 0; h.blueBuffUntil = 0; h.redBuffUntil = 0; h.epicBuffUntil = 0; clearDotEffects(h);
       h.fountainHealCutUntil = 0;   // 任務二十：復活清泉水禁療（技能等級/點數不重置）
       // 任務九：復活清 BUFF/標記/連段狀態，避免殘留
       h.rapidUntil = 0; h.overloadUntil = 0; h.rollShotUntil = 0;

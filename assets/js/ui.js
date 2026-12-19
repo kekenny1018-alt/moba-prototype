@@ -133,26 +133,34 @@ function enqueueKillBanner(payload, title, sub, tone, durMs) {
     };
   }
   var el = KB_DOM.el;
-  var kTeam = data.killerTeam === "red" ? "red" : (data.killerTeam === "blue" ? "blue" : "neutral");
-  var vTeam = data.victimTeam === "blue" ? "blue" : (data.victimTeam === "red" ? "red" : "neutral");
+  var kTeam = data.killerTeam === "red" ? "red" : (data.killerTeam === "blue" ? "blue" : (data.killerTeam === "epic" ? "epic" : "neutral"));
+  var vTeam = data.victimTeam === "blue" ? "blue" : (data.victimTeam === "red" ? "red" : (data.victimTeam === "epic" ? "epic" : "neutral"));
   var bannerTone = data.tone || kTeam;
   var dur = data.durMs || 2500;
+  var showSlash = data.showSlash !== false;
+  var labelStr = data.label || "擊殺";
 
   if (KB_DOM.leftAvatar) KB_DOM.leftAvatar.className = "kb-avatar ring-" + kTeam;
   if (KB_DOM.rightAvatar) KB_DOM.rightAvatar.className = "kb-avatar ring-" + vTeam;
   if (typeof drawHeroPortraitCanvas === "function") {
-    drawHeroPortraitCanvas(KB_DOM.leftCanvas, data.killerArch || null, kTeam, data.killerIcon || "⚔️");
-    drawHeroPortraitCanvas(KB_DOM.rightCanvas, data.victimArch || null, vTeam, data.victimIcon || "💀");
+    drawHeroPortraitCanvas(KB_DOM.leftCanvas, data.killerArch || null, kTeam, data.killerIcon || "⚔️", data.killerBadge || null);
+    drawHeroPortraitCanvas(KB_DOM.rightCanvas, data.victimArch || null, vTeam, data.victimIcon || "💀", data.victimBadge || null);
   }
   if (KB_DOM.leftName) KB_DOM.leftName.textContent = data.killerName || "";
   if (KB_DOM.rightName) KB_DOM.rightName.textContent = data.victimName || "";
-  if (KB_DOM.label) KB_DOM.label.textContent = data.label || "擊殺";
+  if (KB_DOM.label) {
+    KB_DOM.label.textContent = labelStr;
+    KB_DOM.label.classList.toggle("kb-long", labelStr.length >= 4);
+  }
   var tagText = data.tag || "";
   if (KB_DOM.tag) KB_DOM.tag.textContent = tagText;
   if (KB_DOM.center) KB_DOM.center.classList.toggle("has-tag", !!tagText);
 
+  var dbHide = document.getElementById("deathBanner");
+  if (dbHide) dbHide.style.display = "none";
+
   var wasShown = el.classList.contains("show");
-  el.className = "kb-wrap tone-" + bannerTone;
+  el.className = "kb-wrap tone-" + bannerTone + (showSlash ? "" : " no-slash");
   void el.offsetWidth;
   el.classList.add("show");
   if (wasShown) el.classList.add("kb-refresh");
@@ -554,6 +562,7 @@ function updateStatusBar() {
     add(1, "stun", "💫", "st-red", "暈眩", p.stunUntil || 0);
     add(1, "sleep", "😴", "st-sleep", "睡眠", p.sleepUntil || 0);   // 任務二十六
     add(2, "poison", "☠️", "st-poison", "中毒", p.poisonUntil || 0);
+    add(2, "epic", "🐉", "st-gold", "巨龍之力", p.epicBuffUntil || 0);
     add(2, "blue", "🔵", "st-blue", "藍 buff", p.blueBuffUntil || 0);
     add(2, "red", "🔴", "st-red", "紅 buff", p.redBuffUntil || 0);
     add(3, "rec", "💚", "st-green", "恢復中", p.recoveryUntil || 0);
@@ -689,8 +698,17 @@ function updateHUD() {
   if ($("btnAtkTower")) $("btnAtkTower").classList.toggle("held", atkHold && input.atkMode === 2);
   renderQuickRec();
   var db = $("deathBanner");
-  if (!p.alive && G.mode === "playing") {
-    db.style.display = "block";
+  var kbShowing = !!(KB_DOM && KB_DOM.el && KB_DOM.el.classList.contains("show"));
+  if (!p.alive && G.mode === "playing" && !kbShowing) {
+    db.style.display = "flex";
+    var dbSig = p.archetype + ":" + p.team;
+    if (db._avatarSig !== dbSig) {
+      db._avatarSig = dbSig;
+      var dbCv = $("dbAvatarCanvas");
+      if (dbCv && typeof drawHeroPortraitCanvas === "function") {
+        drawHeroPortraitCanvas(dbCv, p.archetype, p.team, "💀");
+      }
+    }
     $("deathText").textContent = "復活倒數 " + Math.ceil(Math.max(0, p.respawn)) + " 秒";
   } else db.style.display = "none";
   // 任務十七：戰況資訊彈窗開啟時渲染一次，updateHUD 不再寫入（收合零 DOM）
@@ -1845,6 +1863,8 @@ function startGame(diffKey, heroId, aiHeroId, modeKey) {
   // 任務十一：未明示對手時用選角畫面的 selectedAiHeroId（一般/訓練/重開皆適用，
   // "random" 每局重抽、指定角色含鏡像固定生成）
   setupWorld(diffKey || selectedDiff, heroId || selectedHero, aiHeroId || selectedAiHeroId);
+  initGameRng((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
+  if (typeof initEpicMatch === "function") initEpicMatch();
   selectedHero = G.heroId;
   if (G.player && typeof getSavedPlayerName === "function") G.player.playerName = getSavedPlayerName();
   G.training = (modeKey || selectedMode) === "training";
@@ -1878,6 +1898,7 @@ function startOnlineGame(localTeam, blueArch, redArch, seed) {
   var myTeam = localTeam === "red" ? "red" : "blue";
   setupWorld("normal", blueArch || "ranged", redArch || "ranged");
   initGameRng(seed || (typeof NET !== "undefined" ? NET.seed : 0x12345678));
+  if (typeof initEpicMatch === "function") initEpicMatch();
   G.tick = 0;
   G.time = 0;
   G.renderAlpha = 1;
@@ -1988,7 +2009,23 @@ function endGame(winner) {
   resetFloatingJoy();
   var myTeam = (G.player && G.player.team) ? G.player.team : "blue";
   var win = winner === myTeam;
-  announce(win ? "🏆 勝利！" : "💀 敗北", win ? "敵方主堡已被摧毀" : "我方主堡已被摧毀");
+  if (!(KB_DOM && KB_DOM.el && KB_DOM.el.classList.contains("show"))) {
+    enqueueKillBanner({
+      killerArch: null,
+      killerBadge: "team_crest",
+      killerTeam: winner,
+      killerName: TEAM[winner].name + "方",
+      victimArch: null,
+      victimBadge: "nexus",
+      victimTeam: enemyOf(winner),
+      victimName: "主堡",
+      label: win ? "主堡告捷" : "主堡淪陷",
+      tag: win ? "敵方主堡已摧毀" : "我方主堡已摧毀",
+      tone: winner,
+      showSlash: true,
+      durMs: 2800
+    });
+  }
   sfx(win ? "win" : "lose");
   if (!reducedMotion) G.cam.shake = 14;
   setTimeout(function () {
@@ -2590,6 +2627,10 @@ function trainAction(act) {
   else if (act === "respawnBuff") {
     (G.monsters || []).forEach(function (mon) {
       if (!mon) return;
+      if (mon.isEpic && typeof spawnEpicMonsterNow === "function") {
+        spawnEpicMonsterNow(mon, true);
+        return;
+      }
       var spec = JUNGLE_CAMP_TYPES[mon.campType] || JUNGLE_CAMP_TYPES.blue;
       mon.alive = true; mon.spawnedOnce = true;
       mon.x = mon.homeX; mon.y = mon.homeY; mon.aggro = null;
@@ -2791,6 +2832,8 @@ function computeLockstepChecksum(gameState) {
   mix(gameState.kills ? gameState.kills.blue : 0);
   mix(gameState.kills ? gameState.kills.red : 0);
   mix(gameState.minions ? gameState.minions.length : 0);
+  mix(gameState.epic ? gameState.epic.pitIndex : 0);
+  mix(gameState.epic ? gameState.epic.kills : 0);
   var diagH = [];
   for (var i = 0; i < (gameState.heroes || []).length; i++) {
     var u = gameState.heroes[i];
@@ -3195,6 +3238,9 @@ window.MOBA_DEBUG = {
   DIFFS: DIFFS, towerHeroHitCap: TOWER_HERO_HIT_CAP,
   towerMinionDmgMul: TOWER_MINION_DMG_MUL, towerNoMinionMul: TOWER_NO_MINION_MUL,
   jungleLeashHealRate: JUNGLE_LEASH_HEAL_RATE,
+  jungleLeashGrace: (typeof JUNGLE_LEASH_GRACE === "number") ? JUNGLE_LEASH_GRACE : 1.1,
+  epicConfig: (typeof EPIC_CONFIG !== "undefined") ? EPIC_CONFIG : null,
+  epicPits: (typeof EPIC_PITS !== "undefined") ? EPIC_PITS : null,
   towerBaseDmg: TOWER_BASE_DMG, towerDmgPerMin: TOWER_DMG_PER_MIN,
   heroSprites: HERO_SPRITES, getHeroSprite: getHeroSprite,
   heroProps: HERO_PROPS, heroPropsConfig: HERO_PROPS_CONFIG, getPropSprite: getPropSprite,

@@ -252,7 +252,9 @@ function newGameState(diffKey, heroId) {
     heroId: ARCHETYPES[heroId] ? heroId : "ranged",
     time: 0,
     waveTimer: 2.2, waveCount: 0,
-    heroes: [], minions: [], structures: [], monsters: [], monster: null, projectiles: [], pickups: [],   // 任務二十六：碧姬大桃子拾取物；任務五十三：6 組野怪陣列
+    heroes: [], minions: [], structures: [], monsters: [], monster: null,
+    epic: { pitIndex: 0, nextSpawnAt: 120, kills: 0, initialized: false }, epicMonster: null,
+    projectiles: [], pickups: [],   // 任務二十六：碧姬大桃子拾取物；任務五十三：6 組野怪陣列；v1.1-e：輪替史詩野怪
     particles: [], texts: [], aoes: [], fountainBeams: [], fountainTimer: 0.25,
     kills: { blue: 0, red: 0 },
     firstBlood: false,
@@ -300,7 +302,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     itemSpeedUntil: 0, itemSpeedFactor: 0,
     cds: { q: 0, w: 0, e: 0, r: 0 }, cdTotals: { q: 1, w: 1, e: 1, r: 1 }, atkCd: 0, atkAnim: 0, atkAnimAngle: 0, atkFaceAngle: initFacing, atkFaceTimer: 0, castAnim: 0,
     slowUntil: 0, slowFactor: 0, stunUntil: 0, stunDur: 0, stunLabel: "", healCutUntil: 0,
-    blueBuffUntil: 0, redBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99,
+    blueBuffUntil: 0, redBuffUntil: 0, epicBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99,
     dashTime: 0, dashVx: 0, dashVy: 0, empowered: false, dashHitDone: false, trainHpBonus: 0,
     speedBuffUntil: 0, speedBuffFactor: 0,   // 任務七：刺客幽影步短暫加速計時器（遊俠翻滾加速共用）
     // 任務九 BUFF/標記計時器（makeHero 初始化清零、復活時亦清零，避免狀態殘留）
@@ -365,6 +367,8 @@ function heroStats(h) {
   var arch = ARCHETYPES[h.archetype];
   var d = (h.isPlayer || (typeof G !== "undefined" && G && G.online)) ? { hpMul: 1, adMul: 1, skillMul: 1 } : G.diff;
   var hasBuff = typeof G !== "undefined" && G && G.time < h.blueBuffUntil;
+  var hasEpicBuff = typeof G !== "undefined" && G && G.time < (h.epicBuffUntil || 0);
+  var epicOoc = hasEpicBuff && (G.time - (h.lastCombatAt || -99) >= 4.0) && (G.time - (h.lastDamagedAt || -99) >= 4.0);
   // 任務二十：成長步長 lvStep=(level-1)*0.72（Lv1 不變、Lv18 共 12.24 步，
   // 比舊 Lv12 的 11 步高約 11%，保留任務十九裝備差距不被基礎屬性蓋過）
   var lvStep = (h.level - 1) * 0.72;
@@ -418,7 +422,8 @@ function heroStats(h) {
           return a.kind === "sheikSmoke" && a.source === h &&
             distXY(h.x, h.y, a.x, a.y) <= a.r;
         })) ? 0.14 : 0) +
-      ((h.archetype === "assassin" && h.yoneE) ? 0.22 : 0)) +
+      ((h.archetype === "assassin" && h.yoneE) ? 0.22 : 0) +
+      (epicOoc ? 0.15 : 0)) +
       (h.bonusSpeedFlat || 0)) *
       ((h.archetype === "kong" && h.kongChargingQ) ? 0.65 :
        ((h.archetype === "samus" && h.samusChargingQ)
@@ -437,7 +442,7 @@ function heroStats(h) {
     tenacity: Math.min(0.40, (h.bonusTenacity || 0) +
       ((typeof G !== "undefined" && G && G.time < (h.tenacityUntil || 0)) ? 0.25 : 0)),
     skillMul: d.skillMul,
-    cdr: Math.min(0.5, h.bonusCdr + lifeCdr + (hasBuff ? 0.15 : 0))
+    cdr: Math.min(0.5, h.bonusCdr + lifeCdr + (hasBuff ? 0.15 : 0) + (hasEpicBuff ? 0.10 : 0))
   };
 }
 function refreshHero(h, keepRatio) {
@@ -526,6 +531,7 @@ function makeMonster(camp) {
     alive: false, spawnedOnce: false, atkCd: 0, flash: 0,
     facing: c.d < 0 ? (LANE.angle + Math.PI / 2) : (LANE.angle - Math.PI / 2),
     aggro: null, respawnAt: JUNGLE_INITIAL_SPAWN, respawns: 0,
+    leashRange: JUNGLE_LEASH_RANGE, leashOutTimer: 0,
     walkPhase: 0, moving: false, slowUntil: 0, slowFactor: 0, stunUntil: 0,
     shield: 0, shieldUntil: 0, sleepUntil: 0,
     poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
@@ -543,6 +549,11 @@ function setupWorld(diffKey, heroId, aiHeroId) {
     ? aiHeroId : others[Math.floor(Math.random() * others.length)];
   G.aiHeroId = aiArch;
   G.monsters = JUNGLE_CAMPS.map(makeMonster);
+  if (typeof makeEpicMonster === "function") {
+    var epicMon = makeEpicMonster();
+    G.epicMonster = epicMon;
+    G.monsters.push(epicMon);
+  }
   G.monster = G.monsters[0] || null;
   // 任務十二泉水/主堡分離：出生在各自泉水中心（藍 260,1820 / 紅 3640,260）
   var player = makeHero("blue", playerArch, FOUNTAIN_POS.blue.x, FOUNTAIN_POS.blue.y, true);

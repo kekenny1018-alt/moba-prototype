@@ -28,7 +28,7 @@
     String(mode === "phone" ? Math.max(0.85, Math.min(1, vh / 390)) : 1));
 })();
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=75" />
+<link rel="stylesheet" href="assets/css/style.css?v=76" />
 </head>
 <body>
 <div id="stage">
@@ -95,8 +95,11 @@
 <div class="hud" id="announce"></div>
 <div class="hud" id="toast"></div>
 <div class="hud" id="deathBanner">
-  <div class="big">你被擊倒了</div>
-  <div class="small" id="deathText">復活倒數 5 秒</div>
+  <div class="db-avatar"><canvas class="db-av-canvas" id="dbAvatarCanvas" width="76" height="76"></canvas></div>
+  <div class="db-ribbon">
+    <div class="big">陣亡復活中</div>
+    <div class="small" id="deathText">復活倒數 5 秒</div>
+  </div>
 </div>
 <div class="hud" id="deskHint">WASD 移動 · 按住 Q / F(W技能) / E / R 瞄準、放開施放 · 按住空白鍵/左鍵普攻 · H 回城 · G 恢復 · V 瞬移 · B 商店 · P 設定</div>
 
@@ -554,16 +557,17 @@
 </div>
 
 </div><!-- /#stage -->
-<script src="assets/js/config.js?v=75"></script>
-<script src="assets/js/data.js?v=75"></script>
-<script src="assets/js/vision.js?v=75"></script>
-<script src="assets/js/state.js?v=75"></script>
-<script src="assets/js/combat.js?v=75"></script>
-<script src="assets/js/ai.js?v=75"></script>
-<script src="assets/js/render.js?v=75"></script>
+<script src="assets/js/config.js?v=76"></script>
+<script src="assets/js/data.js?v=76"></script>
+<script src="assets/js/vision.js?v=76"></script>
+<script src="assets/js/state.js?v=76"></script>
+<script src="assets/js/epic.js?v=76"></script>
+<script src="assets/js/combat.js?v=76"></script>
+<script src="assets/js/ai.js?v=76"></script>
+<script src="assets/js/render.js?v=76"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="assets/js/net.js?v=75"></script>
-<script src="assets/js/lobby.js?v=75"></script>
-<script src="assets/js/ui.js?v=75"></script>
+<script src="assets/js/net.js?v=76"></script>
+<script src="assets/js/lobby.js?v=76"></script>
+<script src="assets/js/ui.js?v=76"></script>
 </body>
 </html>
