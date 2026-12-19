@@ -453,6 +453,57 @@ function updateTrainQuickBtn() {
     openTrain();
   });
 })();
+/* v1.1-q：單機 AI 託管（自動觀戰）與 1×/2×/4× 倍速開關（不動線上 Lockstep） */
+var aiWatch = false, simSpeed = 1, aiWatchSig = "";
+function setAiWatch(on) {
+  if (G && G.online) { aiWatch = false; return false; }
+  aiWatch = !!on;
+  input.atkHeld = attackPressed = false;
+  input.atkTapPending = false;
+  input.moving = false;
+  if (typeof resetFloatingJoy === "function") resetFloatingJoy();
+  if (typeof clearAtkChase === "function" && G && G.player) clearAtkChase(G.player);
+  aiWatchSig = "";
+  updateAiWatchUI();
+  if (typeof toast === "function") toast(aiWatch ? "🤖 已開啟 AI 託管（自動觀戰）" : "🎮 已關閉 AI 託管");
+  return aiWatch;
+}
+function setSimSpeed(spd) {
+  if (G && G.online) { simSpeed = 1; return 1; }
+  simSpeed = (spd === 4 || spd === 2) ? spd : 1;
+  aiWatchSig = "";
+  updateAiWatchUI();
+  return simSpeed;
+}
+function updateAiWatchUI() {
+  var bar = $("aiWatchBar");
+  if (!bar) return;
+  var show = !!(G && !G.online && G.mode !== "menu" && G.mode !== "ended");
+  var sig = (show ? "1" : "0") + "|" + (aiWatch ? "1" : "0") + "|" + simSpeed;
+  if (sig === aiWatchSig) return;
+  aiWatchSig = sig;
+  bar.classList.toggle("hidden", !show);
+  if (!show) return;
+  var bW = $("btnAiWatch"), bS = $("btnSimSpeed");
+  if (bW) { bW.classList.toggle("active", aiWatch); bW.textContent = aiWatch ? "🤖 託管中" : "🤖 託管"; }
+  if (bS) { bS.classList.toggle("active", simSpeed > 1); bS.textContent = simSpeed + "×"; }
+}
+(function initAiWatchBar() {
+  var bar = $("aiWatchBar"), bW = $("btnAiWatch"), bS = $("btnSimSpeed");
+  if (!bar) return;
+  bar.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+  bar.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+  if (bW) bW.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!G || G.online || G.mode !== "playing") return;
+    setAiWatch(!aiWatch);
+  });
+  if (bS) bS.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!G || G.online || G.mode !== "playing") return;
+    setSimSpeed(simSpeed === 1 ? 2 : (simSpeed === 2 ? 4 : 1));
+  });
+})();
 /* 任務二十四底部三鍵：pointerdown 立即觸發（stop/prevent 防誤觸搖桿/普攻），
    click 僅供鍵盤 Enter/Space（600ms 內不重複）；冷卻遮罩/秒數與吟唱高亮
    走簽章髒檢查（整秒變化才寫 DOM）。桌面鍵 H/G/V 避開 B 商店/F=W 技能/D 右移。 */
@@ -716,6 +767,7 @@ function updateHUD() {
   updateScoreChip();
   updateRespawnBar();
   updateTrainQuickBtn();
+  updateAiWatchUI();
   updateNetHudBadge();
   updateUtilBar();   // 任務二十四：三鍵冷卻/吟唱（簽章髒檢查）
   updateStatusBar();   // 任務二十五：三鍵上方狀態圖示列（簽章髒檢查）
@@ -1183,6 +1235,7 @@ function isBlockedForFloatingJoy(target) {
         id === "quickRec" || id === "recList" || id === "shopOverlay" || id === "minimapWrap" ||
         id === "shopBtn" || id === "settingsBtn" || id === "skills" || id === "joy" ||
         id === "trainQuickBtn" || id === "utilBar" ||
+        id === "aiWatchBar" || id === "btnAiWatch" || id === "btnSimSpeed" ||
         cls.indexOf("panel") !== -1 || cls.indexOf("overlay") !== -1 ||
         cls.indexOf("recBtn") !== -1 || cls.indexOf("skillBtn") !== -1 ||
         cls.indexOf("train-quick-btn") !== -1 || cls.indexOf("skill-up-hex") !== -1 ||
@@ -2162,6 +2215,7 @@ function startOnlineGame(matchConfigOrTeam, blueArch, redArch, seed) {
   lockstepAccum = 0;
   lastTs = performance.now();
   G.online = true;
+  aiWatch = false; simSpeed = 1; aiWatchSig = "";
   G.onlineRole = (typeof NET !== "undefined" && NET.isClient()) ? "client" : "host";
   G.training = false;
   G.train = null;
@@ -3291,7 +3345,8 @@ function update(dt) {
       feed("🎯 " + TEAM[st.team].name + "方" + st.name + "已重生");
     }
   });
-  updatePlayer(dt);
+  if (!G.online && aiWatch && G.player) updateAI(G.player, dt);
+  else updatePlayer(dt);
   G.heroes.forEach(function (h) { updateHeroCommon(h, dt); });
   if (!G.online) updateAI(G.aiHero, dt);
   G.minions.forEach(function (m) { updateMinion(m, dt); });
@@ -3426,7 +3481,13 @@ function loop(ts) {
   var onlineActive = !!(G.online && typeof NET !== "undefined" && NET.isOnline() && G.mode !== "menu" && G.mode !== "ended" && G.mode !== "vs");
   if (G.mode === "playing" || onlineActive) {
     if (onlineActive) stepOnlineLockstep(rawDt);
-    else update(dt);
+    else {
+      var simMult = (simSpeed === 4 ? 4 : (simSpeed === 2 ? 2 : 1));
+      for (var si = 0; si < simMult; si++) {
+        if (G.mode !== "playing") break;
+        update(dt);
+      }
+    }
   }
   else if (G.mode === "ended" || G.mode === "menu") updateFx(dt);
   updateCamera(dt);
@@ -3501,6 +3562,8 @@ window.MOBA_DEBUG = {
   kongMaxHold: KONG_MAX_HOLD,
   // 任務十八新增（只增不刪）：敵紅我綠血條配色/訓練常駐按鈕驗證
   hpBarColor: hpBarColor, updateTrainQuickBtn: updateTrainQuickBtn,
+  get aiWatch() { return aiWatch; }, get simSpeed() { return simSpeed; },
+  setAiWatch: setAiWatch, setSimSpeed: setSimSpeed,
   // 任務十九新增（只增不刪）：散件折抵/合成/屬性重算/AI 購買驗證
   getItemPurchaseInfo: getItemPurchaseInfo, recalcHeroItems: recalcHeroItems,
   purchaseItem: purchaseItem, aiBuy: aiBuy,

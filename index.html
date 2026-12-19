@@ -28,7 +28,7 @@
     String(mode === "phone" ? Math.max(0.85, Math.min(1, vh / 390)) : 1));
 })();
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=87" />
+<link rel="stylesheet" href="assets/css/style.css?v=88" />
 </head>
 <body>
 <div id="stage">
@@ -91,6 +91,10 @@
 <div class="hud" id="minimapWrap"><canvas id="minimap" width="360" height="192"></canvas></div>
 <!-- 任務十八：訓練模式小地圖下方常駐按鈕（僅訓練戰鬥顯示，設定面板入口保留） -->
 <button type="button" id="trainQuickBtn" class="train-quick-btn hidden" aria-label="訓練設定">🛠️ 訓練</button>
+<div id="aiWatchBar" class="ai-watch-bar hidden" aria-label="單機自動觀戰與倍速">
+  <button type="button" id="btnAiWatch" class="ai-watch-btn">🤖 託管</button>
+  <button type="button" id="btnSimSpeed" class="ai-watch-btn">1×</button>
+</div>
 <div class="hud" id="feed"></div>
 <div class="hud" id="announce"></div>
 <div class="hud" id="toast"></div>
@@ -571,17 +575,17 @@
 </div>
 
 </div><!-- /#stage -->
-<script src="assets/js/config.js?v=87"></script>
-<script src="assets/js/data.js?v=87"></script>
-<script src="assets/js/vision.js?v=87"></script>
-<script src="assets/js/state.js?v=87"></script>
-<script src="assets/js/epic.js?v=87"></script>
-<script src="assets/js/combat.js?v=87"></script>
-<script src="assets/js/ai.js?v=87"></script>
-<script src="assets/js/render.js?v=87"></script>
+<script src="assets/js/config.js?v=88"></script>
+<script src="assets/js/data.js?v=88"></script>
+<script src="assets/js/vision.js?v=88"></script>
+<script src="assets/js/state.js?v=88"></script>
+<script src="assets/js/epic.js?v=88"></script>
+<script src="assets/js/combat.js?v=88"></script>
+<script src="assets/js/ai.js?v=88"></script>
+<script src="assets/js/render.js?v=88"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="assets/js/net.js?v=87"></script>
-<script src="assets/js/lobby.js?v=87"></script>
-<script src="assets/js/ui.js?v=87"></script>
+<script src="assets/js/net.js?v=88"></script>
+<script src="assets/js/lobby.js?v=88"></script>
+<script src="assets/js/ui.js?v=88"></script>
 </body>
 </html>

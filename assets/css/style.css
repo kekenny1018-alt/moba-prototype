@@ -169,6 +169,31 @@
   }
   .train-quick-btn:active { background: rgba(14, 116, 144, .92); }
   .train-quick-btn.hidden { display: none; }
+  /* v1.1-q：單機 AI 託管與倍速開關 */
+  .ai-watch-bar {
+    position: absolute; z-index: 25; pointer-events: auto;
+    top: calc(8px + var(--safe-top)); left: calc(50% + 108px);
+    display: flex; align-items: center; gap: 5px;
+  }
+  .ai-watch-bar.hidden { display: none; }
+  .ai-watch-btn {
+    height: 30px; padding: 0 9px; border-radius: 999px;
+    font-family: inherit; font-size: 12px; font-weight: 800; line-height: 1;
+    color: #dbeafe; background: rgba(12, 18, 30, .86);
+    border: 1.5px solid rgba(125, 180, 235, .55);
+    cursor: pointer; touch-action: manipulation; white-space: nowrap;
+  }
+  .ai-watch-btn.active {
+    color: #0b1324; background: #fbbf24; border-color: #fde68a;
+  }
+  :where(html.layout-tablet) .ai-watch-bar {
+    top: calc(10px + var(--safe-top)); left: 50%; transform: translateX(-50%);
+  }
+  :where(html.layout-tablet) .ai-watch-btn { height: 38px; padding: 0 13px; font-size: 14px; }
+  :where(html.layout-phone) .ai-watch-bar {
+    top: calc(6px + var(--safe-top)); left: 50%; transform: translateX(-50%); gap: 4px;
+  }
+  :where(html.layout-phone) .ai-watch-btn { height: calc(28px * var(--phone-hud-scale)); padding: 0 8px; font-size: 11px; }
 
   #feed {
     top: calc(254px + var(--safe-top)); left: calc(10px + var(--safe-left));
