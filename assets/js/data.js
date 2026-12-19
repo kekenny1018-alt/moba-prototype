@@ -57,12 +57,12 @@ var ITEMS = [
   { id: "chaos", tier: 2, recipe: ["c_tome", "c_mpen", "c_tome"], cat: "法術", icon: "🌀", name: "混沌", shortTag: "百分比魔穿", price: 2400, fit: "法師打坦克", desc: "法術強度 +75。被動：百分比魔法穿透 +32%（先算百分比、再扣固定穿透）。", apply: function (h) { h.bonusAp += 75; }, applyUnique: function (h) { h.magicPen += 0.32; } },
   /* ===== 防禦 7 ===== */
   { id: "flame_armor", tier: 2, recipe: ["c_cloth", "c_ruby", "c_ruby"], cat: "防禦", icon: "🔥", name: "炎魔戰甲", shortTag: "灼燒光環", price: 2100, fit: "坦克/鬥士", desc: "最大生命 +420，物理減傷 +14%。被動：每 0.5 秒對周圍 135 內敵方單位造成自身最大生命 0.85% 魔法傷害（對小兵/野怪單次上限 35）。", apply: function (h) { h.bonusHp += 420; h.bonusArmor += 0.14; } },
-  { id: "guard_shield", tier: 2, recipe: ["c_cloth", "c_ruby", "c_cloth"], cat: "防禦", icon: "🛡️", name: "護衛軍戰盾", shortTag: "降攻速", price: 2050, fit: "坦克", desc: "物理減傷 +28%。被動：受到普攻物理傷害時，使攻擊者攻速降低 20%（持續 2 秒）。", apply: function (h) { h.bonusArmor += 0.28; } },
-  { id: "paladin_shield", tier: 2, recipe: ["c_cloth", "c_charm", "c_ruby"], cat: "防禦", icon: "⚜️", name: "聖騎戰盾", shortTag: "攻速光環", price: 2150, fit: "坦克/輔助", desc: "物理減傷 +25%，冷卻縮減 +10%。被動光環：周圍 180 內敵方單位攻速降低 16%。", apply: function (h) { h.bonusArmor += 0.25; h.bonusCdr += 0.10; } },
+  { id: "guard_shield", tier: 2, recipe: ["c_cloth", "c_ruby", "c_cloth"], cat: "防禦", icon: "🛡️", name: "護衛軍戰盾", shortTag: "降攻速", price: 2050, fit: "坦克", desc: "物理減傷 +24%。被動：受到普攻物理傷害時，使攻擊者攻速降低 20%（持續 2 秒）。", apply: function (h) { h.bonusArmor += 0.24; } },
+  { id: "paladin_shield", tier: 2, recipe: ["c_cloth", "c_charm", "c_ruby"], cat: "防禦", icon: "⚜️", name: "聖騎戰盾", shortTag: "攻速光環", price: 2150, fit: "坦克/輔助", desc: "物理減傷 +22%，冷卻縮減 +10%。被動光環：周圍 180 內敵方單位攻速降低 16%。", apply: function (h) { h.bonusArmor += 0.22; h.bonusCdr += 0.10; } },
   { id: "fairy_pendant", tier: 2, recipe: ["c_mantle", "c_ruby", "c_mantle"], cat: "防禦", icon: "🧚", name: "仙靈吊綴", shortTag: "脫戰魔盾", price: 2000, fit: "法師/輔助", desc: "最大生命 +320，魔法減傷 +17%。被動：脫戰 4 秒後獲得 145 + 0.5 法術強度魔法吸收護盾（持續 5 秒）。", apply: function (h) { h.bonusHp += 320; h.bonusMr += 0.17; } },
   { id: "nirvana", tier: 2, recipe: ["c_cloth", "c_mantle", "c_ruby"], cat: "防禦", icon: "🪷", name: "涅槃", shortTag: "原地復活", price: 2400, fit: "通用保命", desc: "最大生命 +320，物理減傷 +10%，魔法減傷 +10%。被動：受到致命傷害時於原地進入 2 秒復活吟唱（含 1 秒停滯保護），以 45% 生命復活（冷卻 150 秒；整場最多觸發 2 次）。", apply: function (h) { h.bonusHp += 320; h.bonusArmor += 0.10; h.bonusMr += 0.10; } },
   { id: "longevity", tier: 2, recipe: ["c_ruby", "c_ruby", "c_cloth"], cat: "防禦", icon: "🌳", name: "長生", shortTag: "生命回復", price: 2300, fit: "坦克/鬥士", desc: "最大生命 +460，物理減傷 +8%，魔法減傷 +8%。被動：脫戰 4 秒後每秒回復 3.2% 最大生命；戰鬥中每秒回復 0.8% 最大生命（受重傷影響）。", apply: function (h) { h.bonusHp += 460; h.bonusArmor += 0.08; h.bonusMr += 0.08; } },
-  { id: "thornmail", tier: 2, recipe: ["c_cloth", "c_ruby", "c_cloth"], cat: "防禦", icon: "🌵", name: "反甲", shortTag: "真傷反彈", price: 2150, fit: "坦克", desc: "物理減傷 +30%。被動：受到物理傷害時將 4% 傷害以真實傷害反彈給攻擊者（僅對英雄生效）。", apply: function (h) { h.bonusArmor += 0.30; } },
+  { id: "thornmail", tier: 2, recipe: ["c_cloth", "c_ruby", "c_cloth"], cat: "防禦", icon: "🌵", name: "反甲", shortTag: "真傷反彈", price: 2150, fit: "坦克", desc: "物理減傷 +26%。被動：受到物理傷害時將 4% 傷害以真實傷害反彈給攻擊者（僅對英雄生效）。", apply: function (h) { h.bonusArmor += 0.26; } },
   /* ===== 鞋 5（移速 +22，所有鞋子共用唯一移速上限） ===== */
   { id: "armor_boots", tier: 2, recipe: ["c_boots", "c_cloth"], cat: "移速", icon: "🥾", name: "物防鞋", shortTag: "物防減傷", price: 950, fit: "對物理對手", bootsSpeed: 22, desc: "移動速度 +22，物理減傷 +12%。被動：受到的物理普攻傷害降低 10%。", apply: function (h) { h.bonusArmor += 0.12; } },
   { id: "mr_boots", tier: 2, recipe: ["c_boots", "c_mantle"], cat: "移速", icon: "👢", name: "魔防鞋", shortTag: "魔防韌性", price: 950, fit: "對法師/控制", bootsSpeed: 22, desc: "移動速度 +22，魔法減傷 +12%。被動：韌性 +25%（降低暈眩、睡眠、緩速持續時間；韌性總上限 40%）。", apply: function (h) { h.bonusMr += 0.12; }, applyUnique: function (h) { h.bonusTenacity += 0.25; } },
@@ -74,23 +74,23 @@ var ITEMS = [
 var REC_ORDER = {
   // 任務三十七：射手攻速/暴擊/穿甲、刺客冷卻鞋/穿甲/全能/王者/保命、戰士半肉/續航/抗性、
   // 坦克防禦/鞋、法師與碧姬法強/法穿/功能（前段為核心 6 件、後段為備選）
-  ranged: ["atkspd_boots", "dragon_sword", "holy_sword", "morning_bow", "hurricane", "king_sword", "steel_spear", "death_scythe", "soul_blade", "demon_slash", "fury_hammer"],
-  melee:  ["mr_boots", "steel_spear", "satan", "omni_weapon", "death_scythe", "flame_armor", "soul_blade", "guard_shield", "king_sword", "longevity"],
-  mage:   ["mpen_boots", "burst_staff", "crown", "chaos", "holy_codex", "demon_smile", "frostheart", "life_staff", "extreme_cold", "soul_record"],
-  tank:   ["mr_boots", "flame_armor", "paladin_shield", "guard_shield", "longevity", "nirvana", "thornmail", "fairy_pendant", "armor_boots"],
-  assassin: ["cdr_boots", "break_spear", "omni_weapon", "king_sword", "death_scythe", "muramasa", "steel_spear", "soul_blade", "satan"],
-  kong: ["mr_boots", "flame_armor", "satan", "steel_spear", "nirvana", "death_scythe", "longevity", "thornmail", "guard_shield"],
-  peach: ["cdr_boots", "frostheart", "life_staff", "extreme_cold", "burst_staff", "demon_smile", "soul_record", "fairy_pendant", "paladin_shield", "longevity"],   // 任務四十四：碧姬偏功能法強（移除聖騎/長生核心，EHP 6878->約4256）,
-  samus: ["mpen_boots", "demon_smile", "holy_codex", "crown", "chaos", "burst_staff", "frostheart", "life_staff", "soul_record"],
-  fox: ["atkspd_boots", "holy_sword", "morning_bow", "omni_weapon", "hurricane", "dragon_sword", "king_sword", "death_scythe", "fury_hammer"],   // 任務四十四：聖劍第2、晨星第3、全能第4
-  sheik: ["cdr_boots", "break_spear", "omni_weapon", "death_scythe", "king_sword", "steel_spear", "muramasa", "soul_blade", "satan"]
+  ranged: ["atkspd_boots", "dragon_sword", "holy_sword", "hurricane", "morning_bow", "death_scythe", "king_sword", "steel_spear", "soul_blade", "demon_slash", "fury_hammer"],
+  melee: ["mr_boots", "steel_spear", "omni_weapon", "satan", "flame_armor", "nirvana", "death_scythe", "soul_blade", "guard_shield", "king_sword", "longevity"],
+  mage: ["mpen_boots", "burst_staff", "crown", "chaos", "holy_codex", "nirvana", "demon_smile", "frostheart", "life_staff", "extreme_cold", "soul_record"],
+  tank: ["mr_boots", "flame_armor", "paladin_shield", "fairy_pendant", "longevity", "nirvana", "guard_shield", "thornmail", "armor_boots"],
+  assassin: ["cdr_boots", "break_spear", "omni_weapon", "king_sword", "muramasa", "death_scythe", "steel_spear", "soul_blade", "satan"],
+  kong: ["mr_boots", "flame_armor", "steel_spear", "guard_shield", "longevity", "nirvana", "thornmail", "satan", "death_scythe"],
+  peach: ["cdr_boots", "frostheart", "life_staff", "extreme_cold", "fairy_pendant", "nirvana", "burst_staff", "demon_smile", "soul_record", "paladin_shield", "longevity"],
+  samus: ["mpen_boots", "demon_smile", "life_staff", "crown", "chaos", "nirvana", "holy_codex", "burst_staff", "frostheart", "soul_record"],
+  fox: ["atkspd_boots", "holy_sword", "hurricane", "morning_bow", "king_sword", "death_scythe", "dragon_sword", "omni_weapon", "fury_hammer"],
+  sheik: ["cdr_boots", "break_spear", "omni_weapon", "king_sword", "muramasa", "death_scythe", "steel_spear", "soul_blade", "satan"]
 };
 /* ---------- 角色與技能定義（10 隻：射手 / 鬥士 / 法師 / 坦克輔助 / 刺客 / 森喜鋼 / 碧姬公主 / 薩姆斯 / 火狐 / 希克） ---------- */
 var ARCHETYPES = {
   ranged: {
     // 任務九重設計：純普攻核心（高攻速、普攻強化、走位拉打；技能全服務普攻）
     id: "ranged", role: "遠程射手", blueName: "蒼藍遊俠", redName: "緋紅遊俠", icon: "🏹",
-    hp: 730, hpGrowth: 106, mp: 300, mpGrowth: 34, ad: 64, adGrowth: 8.4, ap: 0, apGrowth: 0,
+    hp: 730, hpGrowth: 106, mp: 300, mpGrowth: 34, ad: 64, adGrowth: 7.6, ap: 0, apGrowth: 0,
     // 任務二十四 1 等平衡：攻速 1.18->1.05、AD 68->62、AD 成長 8.5->9.0（後期持平）
     atkSpd: 1.05, speed: 206, range: 230, armor: 0.04, armorGrowth: 0.005, mr: 0.05, mrGrowth: 0.005, dashDist: 135, basicType: "phys",
     passive: { name: "疾風連射", icon: "🏹", desc: "普攻命中疊加 1 層專注（上限 5 層，3.5 秒），每層攻速 +3%。" },
@@ -238,7 +238,7 @@ var ARCHETYPES = {
     // 任務三十二第九英雄：射手（烈焰橘 #fb923c／星際青 #38bdf8）；
     // Q 三連普攻、W 幻影突進、E 反射罩、R 五段三輪推進轟炸（任務三十五，移除戰機），普攻為物理雷射
     id: "fox", role: "射手", blueName: "蒼藍火狐", redName: "緋紅火狐", icon: "🦊",
-    hp: 720, hpGrowth: 104, mp: 260, mpGrowth: 24, ad: 60, adGrowth: 7.6, ap: 0, apGrowth: 0,
+    hp: 720, hpGrowth: 104, mp: 260, mpGrowth: 24, ad: 63, adGrowth: 8.0, ap: 0, apGrowth: 0,
     atkSpd: 1.08, speed: 213, range: 220, armor: 0.06, armorGrowth: 0.005, mr: 0.06, mrGrowth: 0.005, dashDist: 185, basicType: "phys",
     passive: { name: "光速連攜", icon: "🦊", desc: "施放技能後 3 秒內下次普攻使 Q/W/E 冷卻各 -0.5 秒並攻速 +30%（冷卻 2 秒）。" },
     skills: {
