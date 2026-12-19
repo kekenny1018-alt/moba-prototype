@@ -8,12 +8,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <link rel="icon" href="data:," />
-<title>?�人 MOBA ?��?</title>
+<title>單人 MOBA 原型</title>
 <script>
-/* 任�??��?：CSS 載入?��?依�?輯�??�尺寸�??��?x?��?）�??�面 class�?
-   ??ui.js layoutModeFor ?��??�輯：短??=500 一�?layout-phone（觸?��?�?
-   ?��??��?/?��?橫�??�內嵌�?下�?使長?�縮??600-760 ?��?誤落平板桌面）�?
-   ?��? HUD 以短??390 ?�基準�??��?<390 �?shortEdge/390 等�?微縮（�???0.85）�?*/
+/* 任務四十：CSS 載入前先依邏輯舞台尺寸（長邊x短邊）掛版面 class，
+   與 ui.js layoutModeFor 同一邏輯：短邊<=500 一律 layout-phone（觸控裝置
+   直持旋轉/原生橫向、內嵌上下列使長邊縮至 600-760 皆不誤落平板桌面）；
+   手機 HUD 以短邊 390 為基準，短邊<390 依 shortEdge/390 等比微縮（下限 0.85）。 */
 (function () {
   var w = window.innerWidth, h = window.innerHeight;
   var vw = Math.max(w, h), vh = Math.min(w, h);
@@ -35,33 +35,33 @@
 <canvas id="cv"></canvas>
 
 <!-- HUD -->
-<!-- 任�??�六：左上�?常�????��? 設�?＋�?店�??�錢?��?店�??�、快?�推?�在?��?下方）�?
-     ?��?/?��?/?��?/訓練設�??�收?�設定面??-->
+<!-- 任務十六：左上角常駐僅 ⚙️ 設定＋商店（金錢在商店上方、快速推薦在商店下方）；
+     音效/重開/暫停/訓練設定全收進設定面板 -->
 <div class="hud" id="topBtns">
-  <button class="iconBtn" id="settingsBtn" title="設�? (P)" aria-label="設�?">?��?</button>
+  <button class="iconBtn" id="settingsBtn" title="設定 (P)" aria-label="設定">⚙️</button>
   <div id="shopCol">
-    <div id="shopGoldTag">?�� <span id="shopGoldVal">500</span></div>
-    <button class="iconBtn" id="shopBtn" title="?��? (B)">?? ?��?</button>
+    <div id="shopGoldTag">💰 <span id="shopGoldVal">500</span></div>
+    <button class="iconBtn" id="shopBtn" title="商店 (B)">🛒 商店</button>
   </div>
 </div>
 
-<div class="hud" id="quickRec" aria-label="?�薦裝�?快速購�?>
+<div class="hud" id="quickRec" aria-label="推薦裝備快速購買">
   <div id="recList" style="display:flex;flex-direction:column;gap:5px"></div>
 </div>
 
-<!-- 任�??�六迷�?比�?緊貼小地?�左?��?任�??��?點�?跳出?��?資�?彈�?（暫?��?
-     ?��??��?�?KD/血�?6 ?�出裝�??��?血魔由角色?��? Canvas 條承�?-->
-<button id="scoreChip" aria-expanded="false" aria-label="比�?，�??�查?��??��?級�??��?">
-  <span id="scoreBlue">0</span><span class="sc-sep">:</span><span id="scoreRed">0</span><span class="sc-sep">�?/span><span id="gameTime">00:00</span><span class="sc-caret">??/span>
+<!-- 任務十六迷你比分緊貼小地圖左側；任務十七點按跳出戰況資訊彈窗（暫停）
+     看雙方等級/KD/血魔/6 格出裝；即時血魔由角色頭頂 Canvas 條承載 -->
+<button id="scoreChip" aria-expanded="false" aria-label="比分，點按查看雙方等級與出裝">
+  <span id="scoreBlue">0</span><span class="sc-sep">:</span><span id="scoreRed">0</span><span class="sc-sep">｜</span><span id="gameTime">00:00</span><span class="sc-caret">▾</span>
 </button>
-<!-- 任�?五�?七�?記�??��??��??�復活倒數??-->
-<div id="respawnBar" class="hidden" aria-live="polite" aria-label="?�方復活?�數"></div>
-<!-- 任�??��??��??��??�極小淡字�??��?記�?不�?點�?）�??��??��?確�??��?快�? -->
+<!-- 任務五十七：記分板下方雙方復活倒數列 -->
+<div id="respawnBar" class="hidden" aria-live="polite" aria-label="雙方復活倒數"></div>
+<!-- 任務四十四：頂欄旁極小淡字版本標記（不佔點擊），真機截圖確認非舊快取 -->
 <span id="versionTag" aria-hidden="true">v1.1-dev</span>
-<!-- 任�?五�?五�?線�? 1v1 ????�??/ Ping ?�示 -->
+<!-- 任務五十五：線上 1v1 連線狀態 / Ping 指示 -->
 <div id="netHudBadge" class="hidden" aria-live="polite"></div>
-<!-- 任�?二�?五�?三鍵上方?�?��?示�?（pointer-events none�?-->
-<div id="statusBar" aria-label="增�??��??��???></div>
+<!-- 任務二十五：三鍵上方狀態圖示列（pointer-events none） -->
+<div id="statusBar" aria-label="增益與減益狀態"></div>
 
 <div id="killBanner" class="kb-wrap" aria-live="polite">
   <div class="kb-side kb-left">
@@ -73,7 +73,7 @@
   <div class="kb-ribbon">
     <div class="kb-center">
       <div class="kb-tag" id="kbTag"></div>
-      <div class="kb-label" id="kbLabel">?�殺</div>
+      <div class="kb-label" id="kbLabel">擊殺</div>
     </div>
   </div>
   <div class="kb-side kb-right">
@@ -89,101 +89,101 @@
 </div>
 
 <div class="hud" id="minimapWrap"><canvas id="minimap" width="360" height="192"></canvas></div>
-<!-- 任�??�八：�?練模式�??��?下方常�??��?（�?訓練?�鬥顯示，設定面?�入????��? -->
-<button type="button" id="trainQuickBtn" class="train-quick-btn hidden" aria-label="訓練設�?">??�?訓練</button>
+<!-- 任務十八：訓練模式小地圖下方常駐按鈕（僅訓練戰鬥顯示，設定面板入口保留） -->
+<button type="button" id="trainQuickBtn" class="train-quick-btn hidden" aria-label="訓練設定">🛠️ 訓練</button>
 <div class="hud" id="feed"></div>
 <div class="hud" id="announce"></div>
 <div class="hud" id="toast"></div>
 <div class="hud" id="deathBanner">
   <div class="db-avatar"><canvas class="db-av-canvas" id="dbAvatarCanvas" width="76" height="76"></canvas></div>
   <div class="db-ribbon">
-    <div class="big">??��復活�?/div>
-    <div class="small" id="deathText">復活?�數 5 �?/div>
+    <div class="big">陣亡復活中</div>
+    <div class="small" id="deathText">復活倒數 5 秒</div>
   </div>
 </div>
-<div class="hud" id="deskHint">WASD 移�? · ?��? Q / F(W?�?? / E / R ?��??�放?�施??· ?��?空白??左鍵?�攻 · H ?��? · G ?�復 · V ?�移 · B ?��? · P 設�?</div>
+<div class="hud" id="deskHint">WASD 移動 · 按住 Q / F(W技能) / E / R 瞄準、放開施放 · 按住空白鍵/左鍵普攻 · H 回城 · G 恢復 · V 瞬移 · B 商店 · P 設定</div>
 
 <div class="hud" id="joy">
   <div id="joyKnob"></div>
-  <div id="joyLabel">移�?</div>
+  <div id="joyLabel">移動</div>
 </div>
 
 <div class="hud" id="skills">
-  <button class="skillBtn" id="btnW" data-skill="w" aria-label="W ?�???�甲箭矢">
-    <span class="key">W · F</span><span class="icon">??</span><span class="cost">�?45</span>
+  <button class="skillBtn" id="btnW" data-skill="w" aria-label="W 技能 破甲箭矢">
+    <span class="key">W · F</span><span class="icon">🌀</span><span class="cost">魔 45</span>
     <span class="sk-tag"></span><span class="cdMask"></span><span class="cdText"></span><span class="skill-lock"></span><span class="skill-rank-dots"></span>
   </button>
-  <button class="skillBtn" id="btnE" data-skill="e" aria-label="E ?�???�巧翻滾">
-    <span class="key">E</span><span class="icon">?��</span><span class="cost">�?40</span>
+  <button class="skillBtn" id="btnE" data-skill="e" aria-label="E 技能 靈巧翻滾">
+    <span class="key">E</span><span class="icon">💨</span><span class="cost">魔 40</span>
     <span class="sk-tag"></span><span class="cdMask"></span><span class="cdText"></span><span class="skill-lock"></span><span class="skill-rank-dots"></span>
   </button>
-  <button class="skillBtn" id="btnR" data-skill="r" aria-label="R ?�???�熱齊�?">
-    <span class="key">R</span><span class="icon">?��?</span><span class="cost">�?100</span>
+  <button class="skillBtn" id="btnR" data-skill="r" aria-label="R 技能 狂熱齊射">
+    <span class="key">R</span><span class="icon">☄️</span><span class="cost">魔 100</span>
     <span class="sk-tag"></span><span class="cdMask"></span><span class="cdText"></span><span class="skill-lock"></span><span class="skill-rank-dots"></span>
   </button>
-  <button class="skillBtn" id="btnQ" data-skill="q" aria-label="Q ?�???��???��">
-    <span class="key">Q</span><span class="icon">?��</span><span class="cost">�?35</span>
+  <button class="skillBtn" id="btnQ" data-skill="q" aria-label="Q 技能 疾射連弩">
+    <span class="key">Q</span><span class="icon">🏹</span><span class="cost">魔 35</span>
     <span class="sk-tag"></span><span class="cdMask"></span><span class="cdText"></span><span class="skill-lock"></span><span class="skill-rank-dots"></span>
   </button>
-  <button class="skillBtn" id="btnAtk" aria-label="?�通攻?��??��??��??��?�?>
-    <span class="key">?�攻</span><span class="icon" id="atkIcon">?��?</span>
+  <button class="skillBtn" id="btnAtk" aria-label="普通攻擊（按住持續攻擊）">
+    <span class="key">普攻</span><span class="icon" id="atkIcon">⚔️</span>
   </button>
-  <button class="skillBtn atk-sub-btn" id="btnAtkMinion" aria-label="補兵（優?�攻?�敵?��??��??�怪�?">
-    <span class="icon">?���?/span><span class="atk-sub-lbl">補兵</span>
+  <button class="skillBtn atk-sub-btn" id="btnAtkMinion" aria-label="補兵（優先攻擊敵方小兵與野怪）">
+    <span class="icon">🗡️</span><span class="atk-sub-lbl">補兵</span>
   </button>
-  <button class="skillBtn atk-sub-btn" id="btnAtkTower" aria-label="?��?（優?�攻?�敵?�防禦�??�主?��?">
-    <span class="icon">?��</span><span class="atk-sub-lbl">?��?</span>
+  <button class="skillBtn atk-sub-btn" id="btnAtkTower" aria-label="推塔（優先攻擊敵方防禦塔與主堡）">
+    <span class="icon">🗼</span><span class="atk-sub-lbl">推塔</span>
   </button>
-  <!-- 任�?二�?二�??�說式�?弧�??�菱�?+ ?��??��??��??��??�層?��?定�???
-       ?��??��?節點�???playing �?canLevelSkill ?�顯示�?點�??��?�?-->
-  <button type="button" class="skill-up-hex hidden" data-up="q" aria-label="?��? Q"><span class="up-plus">+</span></button>
-  <button type="button" class="skill-up-hex hidden" data-up="w" aria-label="?��? W"><span class="up-plus">+</span></button>
-  <button type="button" class="skill-up-hex hidden" data-up="e" aria-label="?��? E"><span class="up-plus">+</span></button>
-  <button type="button" class="skill-up-hex hidden" data-up="r" aria-label="?��? R"><span class="up-plus">+</span></button>
+  <!-- 任務二十二：傳說式外弧金色菱形 + 升級鈕（與技能鈕同層獨立定位、
+       非技能子節點；僅 playing 且 canLevelSkill 時顯示，點完隱藏） -->
+  <button type="button" class="skill-up-hex hidden" data-up="q" aria-label="升級 Q"><span class="up-plus">+</span></button>
+  <button type="button" class="skill-up-hex hidden" data-up="w" aria-label="升級 W"><span class="up-plus">+</span></button>
+  <button type="button" class="skill-up-hex hidden" data-up="e" aria-label="升級 E"><span class="up-plus">+</span></button>
+  <button type="button" class="skill-up-hex hidden" data-up="r" aria-label="升級 R"><span class="up-plus">+</span></button>
 </div>
 
-<!-- 任�?二�??��?底部中央三鍵（�??��??�復／瞬移�???
-     桌面快捷?�避?�既?��?突�?B ?��??�F=W ?�?�、D=?�移）�?H ?��? / G ?�復 / V ?�移 -->
-<div id="utilBar" aria-label="?��??�恢復�??�移">
-  <button type="button" class="util-btn" data-util="recall" title="?��? (H)：�???3 秒傳?��?泉水，移???��?/?�傷?�中?? aria-label="?��?">
-    <span class="util-key">H</span><span class="util-icon">??</span><span class="util-label">?��?</span>
+<!-- 任務二十四：底部中央三鍵（回城／恢復／瞬移）。
+     桌面快捷鍵避開既有衝突（B 商店、F=W 技能、D=右移）：H 回城 / G 恢復 / V 瞬移 -->
+<div id="utilBar" aria-label="回城、恢復與瞬移">
+  <button type="button" class="util-btn" data-util="recall" title="回城 (H)：吟唱 3 秒傳送回泉水，移動/攻擊/受傷會中斷" aria-label="回城">
+    <span class="util-key">H</span><span class="util-icon">🌀</span><span class="util-label">回城</span>
     <span class="util-cd-mask"></span><span class="util-cd-text"></span>
   </button>
-  <button type="button" class="util-btn" data-util="heal" title="?�復 (G)�? 秒�?�?15% ?�大�??��? 15% ?�大�??��??�卻 45 �? aria-label="?�復">
-    <span class="util-key">G</span><span class="util-icon">??</span><span class="util-label">?�復</span>
+  <button type="button" class="util-btn" data-util="heal" title="恢復 (G)：5 秒回復 15% 最大生命與 15% 最大魔力，冷卻 45 秒" aria-label="恢復">
+    <span class="util-key">G</span><span class="util-icon">💚</span><span class="util-label">恢復</span>
     <span class="util-cd-mask"></span><span class="util-cd-text"></span>
   </button>
-  <button type="button" class="util-btn" data-util="flicker" title="?�移 (V)：�?住�??��?準落點、放?�瞬�?96 距離（�?點�?移�??��?）�??�卻 75 �? aria-label="?�移">
-    <span class="util-key">V</span><span class="util-icon">??/span><span class="util-label">?�移</span>
+  <button type="button" class="util-btn" data-util="flicker" title="瞬移 (V)：按住拖曳瞄準落點、放開瞬移 96 距離（輕點朝移動方向），冷卻 75 秒" aria-label="瞬移">
+    <span class="util-key">V</span><span class="util-icon">✨</span><span class="util-label">瞬移</span>
     <span class="util-cd-mask"></span><span class="util-cd-text"></span>
   </button>
 </div>
 
-<!-- ?��??�面（任?�六?��?：仿?�傳說�?決》�??��?程�?主畫??/ ????��? / ?��??��?�?-->
+<!-- 開始畫面（任務六十一：仿《傳說對決》三頁流程：主畫面 / 連線房間 / 英雄選擇） -->
 <div class="overlay show" id="menuOverlay">
   <div class="panel menu-aov-stage">
 
-    <!-- Page 1：主?�面（左 1/3 資�??��?�?說�??�口 �???2/3 ?�電?????對戰大�??��? -->
-    <section id="viewHome" class="menu-view" aria-label="主畫??>
+    <!-- Page 1：主畫面（左 1/3 資訊與訓練/說明入口 ＋ 右 2/3 打電腦/連線對戰大圖卡） -->
+    <section id="viewHome" class="menu-view" aria-label="主畫面">
       <div class="home-grid">
         <div class="home-left">
           <div class="home-brand">
-            <div class="home-badge">1v1 ?��??��? · v1.1-dev</div>
-            <h1><span class="blue">?��?</span> <span class="vs-gold">VS</span> <span class="red">緋�?</span></h1>
-            <p class="home-sub">?��??��?對決：�??�敵?�兩座防禦�?並摧毀主堡?��??�支??10 位英?�、�???Buff ?��??�傳說風?��?店�?線�? 30Hz 幀?�步對戰??/p>
+            <div class="home-badge">1v1 戰術推塔 · v1.1-dev</div>
+            <h1><span class="blue">蒼藍</span> <span class="vs-gold">VS</span> <span class="red">緋紅</span></h1>
+            <p class="home-sub">斜向單線對決：拆掉敵方兩座防禦塔並摧毀主堡獲勝。支援 10 位英雄、紅藍 Buff 野區、傳說風格商店與線上 30Hz 幀同步對戰。</p>
           </div>
           <div class="home-actions">
             <button type="button" class="home-side-btn home-train-btn" id="btnHomeTrain">
-              <span class="hsb-ico">?��</span>
-              <span class="hsb-txt"><strong>訓練??/strong><small>?�由調�??�冷?�、�??��??��?</small></span>
+              <span class="hsb-ico">🎯</span>
+              <span class="hsb-txt"><strong>訓練場</strong><small>自由調等、冷卻、金錢與木樁</small></span>
             </button>
             <button type="button" class="home-side-btn" id="btnHomeHelp">
-              <span class="hsb-ico">??</span>
-              <span class="hsb-txt"><strong>?��??�英?�說??/strong><small>觸控／鍵?��?作、英?��??��?裝�?</small></span>
+              <span class="hsb-ico">📖</span>
+              <span class="hsb-txt"><strong>操作與英雄說明</strong><small>觸控／鍵盤操作、英雄技能與裝備</small></span>
             </button>
             <div class="home-toggles">
-              <button type="button" class="home-mini-btn" id="btnHomeSound">?? ?��?�?span id="homeSoundLabel">??/span></button>
-              <button type="button" class="home-mini-btn joyModeBtn">?���??�桿�?span class="joy-mode-label">跟�?</span></button>
+              <button type="button" class="home-mini-btn" id="btnHomeSound">🔊 音效：<span id="homeSoundLabel">開</span></button>
+              <button type="button" class="home-mini-btn joyModeBtn">🕹️ 搖桿：<span class="joy-mode-label">跟手</span></button>
             </div>
           </div>
         </div>
@@ -191,94 +191,94 @@
           <button type="button" class="mode-card mode-card-bot" id="btnModeBot">
             <div class="mc-glow"></div>
             <div class="mc-top-tag">SINGLE PLAYER · AI</div>
-            <div class="mc-icon">??</div>
-            <div class="mc-title">?�電??/div>
-            <div class="mc-desc">?�選?�方?��??�英?��??�援?��??�隨機�?，�?供入?�／�?準�??�難／地??4 檔難度�??��?/div>
-            <div class="mc-cta">?�入?��? ??/div>
+            <div class="mc-icon">🤖</div>
+            <div class="mc-title">打電腦</div>
+            <div class="mc-desc">自選我方與對手英雄（支援鏡像與隨機），提供入門／標準／困難／地獄 4 檔難度挑戰。</div>
+            <div class="mc-cta">進入選角 →</div>
           </button>
           <button type="button" class="mode-card mode-card-online" id="btnModeOnline">
             <div class="mc-glow"></div>
             <div class="mc-top-tag">ONLINE 1V1 · LOCKSTEP</div>
-            <div class="mc-icon">??</div>
-            <div class="mc-title">???對戰</div>
-            <div class="mc-desc">建�??��???PeerJS 線�??��?，進�? 60 秒公平盲?��?低延??30Hz 幀?�步對決??/div>
-            <div class="mc-cta">?�入?��? ??/div>
+            <div class="mc-icon">🌐</div>
+            <div class="mc-title">連線對戰</div>
+            <div class="mc-desc">建立或加入 PeerJS 線上房間，進行 60 秒公平盲選與低延遲 30Hz 幀同步對決。</div>
+            <div class="mc-cta">進入房間 →</div>
           </button>
         </div>
       </div>
     </section>
 
-    <!-- Page 2：�?屬�???��??��?建�?／�??�入??�?待�??��??��?�?-->
-    <section id="viewOnlineRoom" class="menu-view hidden" aria-label="????��?">
+    <!-- Page 2：專屬連線房間頁（建立／加入入口 ＋ 待機配對房間） -->
+    <section id="viewOnlineRoom" class="menu-view hidden" aria-label="連線房間">
       <div class="room-top">
-        <button type="button" class="aov-back-btn" id="btnRoomBack">??返�?主畫??/button>
-        <div class="room-title">?? 線�? 1v1 ?��??��?</div>
-        <span class="netStatusPill" id="netRoomStatus">尚未建�????</span>
+        <button type="button" class="aov-back-btn" id="btnRoomBack">← 返回主畫面</button>
+        <div class="room-title">🌐 線上 1v1 配對房間</div>
+        <span class="netStatusPill" id="netRoomStatus">尚未建立連線</span>
       </div>
       <div class="room-body">
-        <!-- ?�口：自訂暱�?+ 建�?／�??�房??-->
+        <!-- 入口：自訂暱稱 + 建立／加入房間 -->
         <div id="roomEntryPane" class="room-entry-pane">
           <div class="entry-name-bar">
-            <label for="entryNameInput">?�家?�稱</label>
-            <input id="entryNameInput" class="netCodeInput entry-name-input" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="輸入顯示?�稱�???2 字�?" aria-label="?�家?�稱" />
-            <span class="entry-name-hint">?��?記�??�本�?/span>
+            <label for="entryNameInput">玩家暱稱</label>
+            <input id="entryNameInput" class="netCodeInput entry-name-input" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="輸入顯示名稱（1–12 字）" aria-label="玩家暱稱" />
+            <span class="entry-name-hint">自動記住於本機</span>
           </div>
           <div class="room-cards">
             <div class="room-card room-card-host">
-              <div class="rc-badge rc-blue">?�主 · ?��?</div>
-              <h3>建�??��?</h3>
-              <p class="rc-desc">?��? 5 碼房?��?享給對�??��??�進入?��??��?準�?完�?後�??�房主�?始盲?��?/p>
-              <button type="button" class="netBtn netBtnBlue rc-main-btn" id="btnNetCreate">?�� 建�??��?（�??��?</button>
+              <div class="rc-badge rc-blue">房主 · 藍隊</div>
+              <h3>建立房間</h3>
+              <p class="rc-desc">產生 5 碼房號分享給對手。雙方進入配對房間準備完成後，由房主開始盲選。</p>
+              <button type="button" class="netBtn netBtnBlue rc-main-btn" id="btnNetCreate">🔵 建立房間（藍隊）</button>
             </div>
             <div class="room-card room-card-join">
-              <div class="rc-badge rc-red">?�戰??· 紅�?</div>
-              <h3>?�入?��?</h3>
-              <p class="rc-desc">輸入?�主?��???4?? 碼房?��??��?對房?��?修改?�稱並�??��??��?/p>
+              <div class="rc-badge rc-red">挑戰者 · 紅隊</div>
+              <h3>加入房間</h3>
+              <p class="rc-desc">輸入房主提供的 4–6 碼房號加入配對房間，修改暱稱並點擊準備。</p>
               <div class="rc-join-form">
-                <input id="netCodeInput" class="netCodeInput rc-code-input" type="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="輸入?��?" aria-label="輸入?��?" />
-                <button type="button" class="netBtn netBtnRed rc-main-btn" id="btnNetJoin">?�� ?�入?��?</button>
+                <input id="netCodeInput" class="netCodeInput rc-code-input" type="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="輸入房號" aria-label="輸入房號" />
+                <button type="button" class="netBtn netBtnRed rc-main-btn" id="btnNetJoin">🔴 加入房間</button>
               </div>
             </div>
           </div>
           <div class="entry-busy-bar hidden" id="roomEntryBusyBar">
-            <span id="roomEntryBusyText">?????中�?/span>
-            <button type="button" class="netBtn netBtnGhost" id="btnJoinCancel">???��?</button>
+            <span id="roomEntryBusyText">⏳ 連線中…</span>
+            <button type="button" class="netBtn netBtnGhost" id="btnJoinCancel">✕ 取消</button>
           </div>
         </div>
 
-        <!-- 待�??��??��?：房??+ ??紅�?欄�? + 準�?/?��??��? -->
+        <!-- 待機配對房間：房號 + 藍/紅雙欄位 + 準備/開始選角 -->
         <div id="roomLobbyPane" class="lobby-pane hidden">
           <div class="lobby-code-bar">
-            <span class="rc-code-lbl">?��?�?��</span>
+            <span class="rc-code-lbl">房間代碼</span>
             <strong id="lobbyRoomCode">-----</strong>
-            <button type="button" class="netBtn netBtnGhost" id="btnLobbyCopy">?? 複製?��?</button>
-            <span class="lobby-ping-pill" id="lobbyPingPill">??等�?紅方?�入</span>
+            <button type="button" class="netBtn netBtnGhost" id="btnLobbyCopy">📋 複製房號</button>
+            <span class="lobby-ping-pill" id="lobbyPingPill">⏳ 等待紅方加入</span>
           </div>
           <div class="lobby-slots">
             <div class="lobby-slot lobby-slot-blue">
               <div class="lobby-slot-head">
-                <span class="rc-badge rc-blue">?�方 · ?�主</span>
-                <span class="lobby-conn-pill" id="lobbyBlueConn">已�???/span>
+                <span class="rc-badge rc-blue">藍方 · 房主</span>
+                <span class="lobby-conn-pill" id="lobbyBlueConn">已加入</span>
               </div>
-              <input id="lobbyNameBlueInput" class="netCodeInput lobby-name-input hidden" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="輸入?�方?�稱�???2 字�?" aria-label="?�方?�家?�稱" />
-              <div id="lobbyNameBlueText" class="lobby-name-display">?�方?�家</div>
-              <div id="lobbyBlueState" class="lobby-ready-badge">?? ?�主</div>
+              <input id="lobbyNameBlueInput" class="netCodeInput lobby-name-input hidden" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="輸入藍方暱稱（1–12 字）" aria-label="藍方玩家名稱" />
+              <div id="lobbyNameBlueText" class="lobby-name-display">藍方玩家</div>
+              <div id="lobbyBlueState" class="lobby-ready-badge">👑 房主</div>
             </div>
             <div class="lobby-vs" aria-hidden="true">VS</div>
             <div class="lobby-slot lobby-slot-red">
               <div class="lobby-slot-head">
                 <span class="rc-badge rc-red">紅方 · 訪客</span>
-                <span class="lobby-conn-pill" id="lobbyRedConn">等�??�入</span>
+                <span class="lobby-conn-pill" id="lobbyRedConn">等待加入</span>
               </div>
-              <input id="lobbyNameRedInput" class="netCodeInput lobby-name-input hidden" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="輸入紅方?�稱�???2 字�?" aria-label="紅方?�家?�稱" />
-              <div id="lobbyNameRedText" class="lobby-name-display is-empty">等�??�入??/div>
-              <div id="lobbyRedState" class="lobby-ready-badge">??等�?對�????</div>
+              <input id="lobbyNameRedInput" class="netCodeInput lobby-name-input hidden" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="輸入紅方暱稱（1–12 字）" aria-label="紅方玩家名稱" />
+              <div id="lobbyNameRedText" class="lobby-name-display is-empty">等待加入…</div>
+              <div id="lobbyRedState" class="lobby-ready-badge">⏳ 等待對手連線</div>
             </div>
           </div>
           <div class="lobby-actions">
-            <button type="button" class="netBtn netBtnStart lobby-act-btn hidden" id="btnLobbyStartPick" disabled>?��? ?��??��?</button>
-            <button type="button" class="netBtn netBtnReady lobby-act-btn hidden" id="btnLobbyReady">??準�?</button>
-            <button type="button" class="netBtn netBtnGhost lobby-act-btn" id="btnLobbyLeave">???��??��?</button>
+            <button type="button" class="netBtn netBtnStart lobby-act-btn hidden" id="btnLobbyStartPick" disabled>⚔️ 開始選角</button>
+            <button type="button" class="netBtn netBtnReady lobby-act-btn hidden" id="btnLobbyReady">✅ 準備</button>
+            <button type="button" class="netBtn netBtnGhost lobby-act-btn" id="btnLobbyLeave">✕ 離開房間</button>
           </div>
         </div>
 
@@ -286,33 +286,33 @@
       </div>
     </section>
 
-    <!-- Page 3：全?��?欄�??��??��??�面 -->
-    <section id="viewHeroSelect" class="menu-view hidden" aria-label="?��??��?">
+    <!-- Page 3：全新三欄式英雄選擇畫面 -->
+    <section id="viewHeroSelect" class="menu-view hidden" aria-label="英雄選擇">
       <div class="hs-top">
         <div class="hs-title-wrap">
-          <span class="hs-mode-pill" id="hsModePill">?�電??/span>
-          <h2 id="hsTitle">?��??�戰?��?</h2>
+          <span class="hs-mode-pill" id="hsModePill">打電腦</span>
+          <h2 id="hsTitle">選擇出戰英雄</h2>
         </div>
-        <div class="hs-timer hidden" id="hsTimer" aria-live="polite">?��? 60s</div>
-        <button type="button" class="aov-back-btn" id="btnHsBack">??返�?</button>
+        <div class="hs-timer hidden" id="hsTimer" aria-live="polite">⏱️ 60s</div>
+        <button type="button" class="aov-back-btn" id="btnHsBack">← 返回</button>
       </div>
       <div class="hs-body">
-        <!-- 左�?：可?��??��??��??��?清單 -->
+        <!-- 左欄：可捲動雙排英雄頭像清單 -->
         <div class="hs-left">
-          <div class="hs-left-head" id="hsLeftHead">?��?清單</div>
-          <div class="hs-hero-grid" id="hsHeroGrid" aria-label="?��??��?清單"></div>
+          <div class="hs-left-head" id="hsLeftHead">英雄清單</div>
+          <div class="hs-hero-grid" id="hsHeroGrid" aria-label="雙排英雄清單"></div>
         </div>
-        <!-- 中�?：未?��?�?/ ?�大模�? Canvas ?�覽 �??��??�?��?�?-->
+        <!-- 中欄：未選提示 / 放大模型 Canvas 預覽 ＋ 直排技能圖示 -->
         <div class="hs-center">
           <div class="hs-empty" id="hsEmptyPrompt">
-            <div class="hs-empty-ico">?��?</div>
-            <div class="hs-empty-txt">請選?�您?�出?�英??/div>
-            <div class="hs-empty-sub">點�?左側任�??��??��?，即?��?覽模?�、屬?��??�??/div>
+            <div class="hs-empty-ico">⚔️</div>
+            <div class="hs-empty-txt">請選擇您的出戰英雄</div>
+            <div class="hs-empty-sub">點擊左側任一英雄頭像，即可預覽模型、屬性與技能</div>
           </div>
           <div class="hs-empty hidden" id="hsRandomPrompt">
-            <div class="hs-empty-ico">?��</div>
-            <div class="hs-empty-txt">?��?對�?</div>
-            <div class="hs-empty-sub">?��??�電?��?從�??�以外�??��??��??�選一位出?��??��??�左?��?定�??��?</div>
+            <div class="hs-empty-ico">🎲</div>
+            <div class="hs-empty-txt">隨機對手</div>
+            <div class="hs-empty-sub">開局時電腦將從我方以外的英雄隨機挑選一位出戰（或點擊左側指定角色）</div>
           </div>
           <div class="hs-preview-wrap hidden" id="hsPreviewWrap">
             <div class="hs-preview-main">
@@ -321,52 +321,52 @@
               </div>
               <div class="hs-hero-meta">
                 <div class="hs-hero-name-row">
-                  <span id="hsHeroName">?��?</span>
-                  <span class="hs-role-badge" id="hsHeroRole">?��?射�?</span>
+                  <span id="hsHeroName">遊俠</span>
+                  <span class="hs-role-badge" id="hsHeroRole">持續射手</span>
                 </div>
                 <div class="hs-hero-stats" id="hsHeroStats"></div>
               </div>
             </div>
-            <div class="hs-skill-col" id="hsSkillCol" aria-label="?��??�?��?�?></div>
+            <div class="hs-skill-col" id="hsSkillCol" aria-label="英雄技能列表"></div>
           </div>
           <div class="hs-skill-tip hidden" id="hsSkillTip"></div>
         </div>
-        <!-- ?��?：�? VS 紅�?位槽�?�??�腦??�� �?確�??��? -->
+        <!-- 右欄：藍 VS 紅對位槽位 ＋ 電腦難度 ＋ 確認按鈕 -->
         <div class="hs-right">
           <div class="hs-matchup">
             <div class="hs-slot hs-slot-blue" id="hsSlotBlue">
-              <div class="hs-slot-team">?�� ?��?</div>
+              <div class="hs-slot-team">🔵 藍隊</div>
               <div class="hs-slot-info">
                 <div class="hs-slot-ico" id="hsBlueIco">?</div>
                 <div>
-                  <div class="hs-slot-name" id="hsBlueName">尚未?��?</div>
-                  <div class="hs-slot-sub" id="hsBlueSub">?�方?�戰</div>
+                  <div class="hs-slot-name" id="hsBlueName">尚未選擇</div>
+                  <div class="hs-slot-sub" id="hsBlueSub">我方出戰</div>
                 </div>
               </div>
             </div>
             <div class="hs-vs-sep">VS</div>
             <div class="hs-slot hs-slot-red" id="hsSlotRed">
-              <div class="hs-slot-team">?�� 紅�?</div>
+              <div class="hs-slot-team">🔴 紅隊</div>
               <div class="hs-slot-info">
                 <div class="hs-slot-ico" id="hsRedIco">?</div>
                 <div>
-                  <div class="hs-slot-name" id="hsRedName">待選??/div>
-                  <div class="hs-slot-sub" id="hsRedSub">對�??�戰</div>
+                  <div class="hs-slot-name" id="hsRedName">待選擇</div>
+                  <div class="hs-slot-sub" id="hsRedSub">對手出戰</div>
                 </div>
               </div>
             </div>
           </div>
           <div class="hs-diff-box hidden" id="hsDiffBox">
-            <div class="hs-diff-lbl">?�腦??��</div>
+            <div class="hs-diff-lbl">電腦難度</div>
             <div class="diffRow hs-diff-row" id="hsDiffRow">
-              <button type="button" class="diffBtn" data-diff="easy">?��?</button>
-              <button type="button" class="diffBtn sel" data-diff="normal">標�?</button>
-              <button type="button" class="diffBtn" data-diff="hard">?�難</button>
-              <button type="button" class="diffBtn" data-diff="expert">?��?</button>
+              <button type="button" class="diffBtn" data-diff="easy">入門</button>
+              <button type="button" class="diffBtn sel" data-diff="normal">標準</button>
+              <button type="button" class="diffBtn" data-diff="hard">困難</button>
+              <button type="button" class="diffBtn" data-diff="expert">地獄</button>
             </div>
           </div>
-          <div class="hs-online-hint hidden" id="hsOnlineHint">?? ?�選?�段：�?定�?對�??��??��?你�??��?；�??�確認�? 60 秒�??�即?�戰??/div>
-          <button type="button" class="bigBtn hs-primary-btn" id="btnHsPrimary" disabled>請�??��??��?</button>
+          <div class="hs-online-hint hidden" id="hsOnlineHint">🔒 盲選階段：鎖定前對手無法看見你的選擇；雙方確認或 60 秒結束即開戰。</div>
+          <button type="button" class="bigBtn hs-primary-btn" id="btnHsPrimary" disabled>請先選擇英雄</button>
         </div>
       </div>
     </section>
@@ -374,83 +374,83 @@
   </div>
 </div>
 
-<!-- 任�??��?一：�?作�??��?說�?彈�?（收納自?�主?�面，�??�主?�面清爽�?-->
+<!-- 任務六十一：操作與英雄說明彈窗（收納自原主畫面，保持主畫面清爽） -->
 <div class="overlay" id="homeHelpOverlay">
   <div class="panel modalPanel">
     <div class="panel-head">
-      <h2>?? ?��??��??��??�說??/h2>
-      <button type="button" class="modal-close-btn" data-close="homeHelp" aria-label="?��?">??/button>
+      <h2>📖 操作方式與遊戲說明</h2>
+      <button type="button" class="modal-close-btn" data-close="homeHelp" aria-label="關閉">✕</button>
     </div>
     <div class="panel-body">
-      <h3>?��??��?</h3>
+      <h3>操作方式</h3>
       <ul>
-        <li>?��? / iPad：橫?��??��?App ?�直?��??�入主畫?��??��?置�?轉�??��??�台永�?維�??��?橫�??�面）�?左�??�空?��??��??�出??b>跟�??�桿</b>移�?（�?�?設�??�板?��??�固定�?桿�?�?b>?��??�攻</b>?��??��?（�?住�??�顯示攻?��??��?）�??��??�止??/li>
-        <li>?�?��?準�?<b>?��??�?�鍵</b>?�現?�示?��?<b>?�曳</b>調整?��?/?��???b>?��??�放</b>；�?準�?左�??�桿?��??�移?��?b>快速�?�?/b>?�面?��??�近敵人施?��?<b>?��??��?中�??��?</b>?��?消�?/li>
-        <li>?�腦�?b class="k">W</b><b class="k">A</b><b class="k">S</b><b class="k">D</b> 移�?，�?�?<b class="k">Q</b>??b class="k">F</b>（W ?�?��???b class="k">E</b>??b class="k">R</b> 以�?鼠�?準、放?�施?��??��?<b class="k">空白??/b>?��?鼠左?�普?��?b class="k">B</b> ?��???b class="k">P</b> 設�???b class="k">H</b> ?��???b class="k">G</b> ?�復??b class="k">V</b> ?�移??/li>
-        <li><b>等�? 1??8＋�??��?</b>：�?局??1 點�??��?，�??�?�左上�??��??�菱�?+ 學第一?��?小�??��?�?5 級、大??Lv6 / 11 / 16 �??（電?�可??<b>Alt+Q/W/E/R</b> 點�?）�?/li>
-        <li><b>?�禦塔�??��?</b>：�?序�?外�? ???��? ??主堡（無?��??��?減傷??10%）�?塔�???��??��??��??��??�。�??�??180° 對稱??Buff（�?魔�??�卻縮�?）、�? Buff（普?�緩?��??��?）�?小�??��?/li>
-        <li><b>裝�?�?/b>：物??14?��???9?�防�?7?��? 5 ??35 件大裝�???��，�?�?6 ?�、支?�賣裝�?70% ?�?��?，�??�唯一被�??��??��?次�?/li>
+        <li>手機 / iPad：橫持遊玩（App 鎖直向或加入主畫面後隨裝置旋轉皆可，舞台永遠維持同一橫向版面）；左半邊空白處按住會出現<b>跟手搖桿</b>移動（⚙️ 設定面板可切回固定搖桿）；<b>按住普攻</b>持續攻擊（按住期間顯示攻擊距離圈），放開停止。</li>
+        <li>技能瞄準：<b>按住技能鍵</b>出現指示器，<b>拖曳</b>調整方向/落點、<b>放開施放</b>；瞄準時左手搖桿可同時移動。<b>快速輕點</b>朝面向或最近敵人施放，<b>拖回按鈕中心放開</b>可取消。</li>
+        <li>電腦：<b class="k">W</b><b class="k">A</b><b class="k">S</b><b class="k">D</b> 移動，按住 <b class="k">Q</b>、<b class="k">F</b>（W 技能）、<b class="k">E</b>、<b class="k">R</b> 以滑鼠瞄準、放開施放；按住<b class="k">空白鍵</b>或滑鼠左鍵普攻。<b class="k">B</b> 商店、<b class="k">P</b> 設定、<b class="k">H</b> 回城、<b class="k">G</b> 恢復、<b class="k">V</b> 瞬移。</li>
+        <li><b>等級 1–18＋技能點</b>：開局有 1 點技能點，點技能左上外側金色菱形 + 學第一招；小技能最高 5 級、大招 Lv6 / 11 / 16 解鎖（電腦可用 <b>Alt+Q/W/E/R</b> 點技）。</li>
+        <li><b>防禦塔與野區</b>：依序拆外塔 → 內塔 → 主堡（無兵線拆塔減傷至 10%）；塔連擊同一目標會越打越痛。野區有 180° 對稱藍 Buff（回魔＋冷卻縮減）、紅 Buff（普攻緩速＋灼燒）與小野怪。</li>
+        <li><b>裝備池</b>：物理 14、魔攻 9、防禦 7、鞋 5 共 35 件大裝＋散件，最多 6 格、支持賣裝（70% 退還），同名唯一被動僅生效一次。</li>
       </ul>
     </div>
   </div>
 </div>
 
-<!-- 任�??�六統�?設�??�板（�?�??��??�暫?��?；任?��?七固�?????panel-head -->
+<!-- 任務十六統一設定面板（⚙️ 開啟即暫停）；任務十七固定 ✕ 在 panel-head -->
 <div class="overlay" id="pauseOverlay">
   <div class="panel modalPanel">
     <div class="panel-head">
-      <h2 id="pauseTitle">?��? 設�?</h2>
-      <button type="button" class="modal-close-btn" data-close="pause" aria-label="?��?">??/button>
+      <h2 id="pauseTitle">⚙️ 設定</h2>
+      <button type="button" class="modal-close-btn" data-close="pause" aria-label="關閉">✕</button>
     </div>
     <div class="panel-body">
-    <p class="tagline" id="pauseText">?�鬥?��?中�?/p>
-    <button class="bigBtn" id="btnResume">繼�??�戲</button>
-    <button class="ghostBtn" id="btnSoundToggle" type="button">?? ?��?�?span id="soundStateLabel">??/span>（�??��??��?</button>
-    <button class="ghostBtn joyModeBtn" type="button">?���??�桿模�?�?span class="joy-mode-label">跟�?</span>（�??��??��??��??��?�?/button>
-    <button class="ghostBtn" id="btnTrainSettings" type="button" style="display:none">?�� 訓練設�?</button>
-    <button class="ghostBtn" id="btnHelpToggle" type="button" aria-expanded="false">?? ?��?說�?（�??��??��?</button>
+    <p class="tagline" id="pauseText">戰鬥暫停中。</p>
+    <button class="bigBtn" id="btnResume">繼續遊戲</button>
+    <button class="ghostBtn" id="btnSoundToggle" type="button">🔊 音效：<span id="soundStateLabel">開</span>（點按切換）</button>
+    <button class="ghostBtn joyModeBtn" type="button">🕹️ 搖桿模式：<span class="joy-mode-label">跟手</span>（點按切換跟手／固定）</button>
+    <button class="ghostBtn" id="btnTrainSettings" type="button" style="display:none">🎯 訓練設定</button>
+    <button class="ghostBtn" id="btnHelpToggle" type="button" aria-expanded="false">📖 操作說明（點按展開）</button>
     <div id="pauseHelp" style="display:none">
       <ul>
-        <li>觸控：左?��?空白?��?住出?��??��?桿移?��??��??�攻????��?；�?住�??�鍵?�曳?��??�放?�施?��?輕�?快速施?��??��??��?中�??��??��?消�?/li>
-        <li>?�腦：WASD 移�?，�?�?Q / F(W?�?? / E / R 以�?鼠�?準、放?�施?��??��?空白??左鍵?�攻?�B ?��??�P 設�???/li>
-        <li>?��? 設�??��??��?/?�桿/訓練/?��?（�?機在?��??��??�平??桌面?�左上�?；�??��??��??�跳?�戰況�?訊�??��?）�??�方等�??�KD?��?魔�??��?（�?機�??��??�左上、�?店在?��??��??�即?��?魔�?角色?��?血魔�???/li>
-        <li>等�? 1??8：�?局 1 ?�?��?點�??�左上�??��??�色?�形 + 學�??��?每�? 1 �?+1 點�?小�??��?�?5 級、大??Lv6/11/16 ?�能點�?Alt+Q/W/E/R 亦可）�?/li>
-        <li>依�??��?�????��? ??主堡；�?護盾?�示?�建築暫?�無?�。�?????��??��??��??��??��??�現?�被塔�?定」就?�出塔�??��?/li>
-        <li>?��?水�?快速�?復�?主堡?�攻?�、敵?��?水雷射致?��?；河?�左上方??buff ?�怪�?殺�?得�?魔�??�卻縮�?，死亡�? buff 轉移給�?殺者�?�?70 秒�??��?/li>
-        <li>底部中央三鍵：�??��?H，�???3 秒�?移�?/?��?/?�傷中斷）、恢復�?G�? 秒�?�?15% ?�大�??��? 15% ?�大�??��??�卻 45 秒�??�瞬移�?V，�?住�??��?準落點放?�瞬移、�?點�?移�??��?，冷??75 秒�?三鍵上方顯示增�?/減�??�?��?示�???/li>
+        <li>觸控：左半邊空白處按住出現跟手搖桿移動，按住普攻連續攻擊；按住技能鍵拖曳瞄準、放開施放，輕點快速施放，拖回按鈕中心放開可取消。</li>
+        <li>電腦：WASD 移動，按住 Q / F(W技能) / E / R 以滑鼠瞄準、放開施放；按住空白鍵/左鍵普攻、B 商店、P 設定。</li>
+        <li>⚙️ 設定收納音效/搖桿/訓練/重開（手機在右上頂欄、平板/桌面在左上）；比分膠囊點按跳出戰況資訊（暫停）看雙方等級、KD、血魔與出裝（手機小地圖在左上、商店在其下方）。即時血魔看角色頭頂血魔條。</li>
+        <li>等級 1–18：開局 1 技能點點技能左上外側的金色菱形 + 學一招，每升 1 級 +1 點；小技能最高 5 級、大招 Lv6/11/16 才能點（Alt+Q/W/E/R 亦可）。</li>
+        <li>依序拆外塔 → 內塔 → 主堡；有護盾圖示的建築暫時無敵。塔連續打你會越打越痛，頭上出現「被塔鎖定」就撤出塔範圍。</li>
+        <li>回泉水圈快速回復（主堡會攻擊、敵方泉水雷射致命）；河道左上方藍 buff 野怪擊殺後得回魔＋冷卻縮減，死亡時 buff 轉移給擊殺者，約 70 秒重生。</li>
+        <li>底部中央三鍵：回城（H，吟唱 3 秒，移動/攻擊/受傷中斷）、恢復（G，5 秒回復 15% 最大生命與 15% 最大魔力，冷卻 45 秒）、瞬移（V，按住拖曳瞄準落點放開瞬移、輕點朝移動方向，冷卻 75 秒；三鍵上方顯示增益/減益狀態圖示）。</li>
       </ul>
     </div>
-    <button class="ghostBtn" id="btnRestart">?�新?��?</button>
-    <button class="ghostBtn" id="btnToMenu">返�?主選??/button>
+    <button class="ghostBtn" id="btnRestart">重新開始</button>
+    <button class="ghostBtn" id="btnToMenu">返回主選單</button>
     </div>
   </div>
 </div>
 
-<!-- 任�??��?：戰況�?訊�?窗�?點�??��??�、暫?��????��??�罩?�景?��?�?-->
+<!-- 任務十七：戰況資訊彈窗（點比分開啟、暫停，✕ 或點遮罩背景關閉） -->
 <div class="overlay" id="matchInfoOverlay">
   <div class="panel modalPanel">
     <div class="panel-head">
-      <h2>?? ?��?資�?</h2>
-      <button type="button" class="modal-close-btn" data-close="info" aria-label="?��?">??/button>
+      <h2>📋 戰況資訊</h2>
+      <button type="button" class="modal-close-btn" data-close="info" aria-label="關閉">✕</button>
     </div>
-    <div class="panel-body" id="matchInfoBody" aria-label="?�方?��??�出�?></div>
+    <div class="panel-body" id="matchInfoBody" aria-label="雙方戰況與出裝"></div>
   </div>
 </div>
 
-<!-- ?��?（任?��??��?：傳說�?決風??5 ?�塊�?�??機制�?-->
+<!-- 商店（任務五十一：傳說對決風格 5 區塊＋賣裝機制） -->
 <div class="overlay" id="shopOverlay">
   <div class="panel modalPanel aov-shop-panel">
-    <!-- 1. ?�部??-->
+    <!-- 1. 頂部列 -->
     <div class="aov-shop-top">
       <div class="aov-top-left">
-        <span class="aov-shop-title">?��?</span>
-        <div id="shopGoldLine" class="aov-gold-pill">?? 500</div>
+        <span class="aov-shop-title">商店</span>
+        <div id="shopGoldLine" class="aov-gold-pill">🪙 500</div>
       </div>
-      <button type="button" id="btnCloseShop" class="aov-close-btn modal-close-btn" data-close="shop" aria-label="?��??��?">??/button>
+      <button type="button" id="btnCloseShop" class="aov-close-btn modal-close-btn" data-close="shop" aria-label="關閉商店">✕</button>
     </div>
-    <!-- 2??. 中段三�?：左?��? / 中瀏覽 / ?�詳?��??��? -->
+    <!-- 2–4. 中段三欄：左分類 / 中瀏覽 / 右詳情與操作 -->
     <div class="aov-shop-main">
-      <div class="aov-shop-cats" id="shopTabs" role="tablist" aria-label="裝�??��?"></div>
+      <div class="aov-shop-cats" id="shopTabs" role="tablist" aria-label="裝備分類"></div>
       <div class="aov-shop-center" id="shopCenter">
         <div id="shopGrid"></div>
       </div>
@@ -460,107 +460,107 @@
         <div id="shopMsg"></div>
         <div class="aov-detail-foot">
           <button type="button" class="aov-action-btn" id="shopActionBtn">購買</button>
-          <button type="button" class="aov-preorder-btn hidden" id="shopPreOrderBtn">?? ?�購</button>
+          <button type="button" class="aov-preorder-btn hidden" id="shopPreOrderBtn">📌 預購</button>
         </div>
       </div>
     </div>
-    <!-- 5. 底部 6 ?�已裝�?�?-->
+    <!-- 5. 底部 6 格已裝備欄 -->
     <div class="aov-shop-inv">
-      <span class="aov-inv-label" id="shopSlots">裝�? 0/6</span>
+      <span class="aov-inv-label" id="shopSlots">裝備 0/6</span>
       <div class="aov-inv-slots" id="shopInvBar"></div>
     </div>
   </div>
 </div>
 
-<!-- 訓練?�設�?-->
+<!-- 訓練場設定 -->
 <div class="overlay" id="trainOverlay">
   <div class="panel modalPanel">
     <div class="panel-head">
-      <h2>?�� 訓練設�?</h2>
-      <button type="button" class="modal-close-btn" data-close="train" aria-label="?��?">??/button>
+      <h2>🎯 訓練設定</h2>
+      <button type="button" class="modal-close-btn" data-close="train" aria-label="關閉">✕</button>
     </div>
     <div class="panel-body">
     <div id="trainStateLine"></div>
-    <h3>?�?��??�??/h3>
+    <h3>技能與狀態</h3>
     <div class="trainGrid">
-      <button class="trainBtn" data-train="cd0">?�冷??span class="sub">?�卻 0%</span></button>
-      <button class="trainBtn" data-train="cd50">?�卻減�?<span class="sub">?�卻 50%</span></button>
-      <button class="trainBtn" data-train="cd100">�?��?�卻<span class="sub">?�卻 100%</span></button>
-      <button class="trainBtn" data-train="resetCd">?�置?�?�冷??/button>
-      <button class="trainBtn" data-train="invincible">?���??�敵<span class="sub">?�家不扣血</span></button>
-      <button class="trainBtn" data-train="infMana">?��? ?��?魔�?</button>
-      <button class="trainBtn" data-train="refill">?? ?�滿血?��?魔�?</button>
-      <button class="trainBtn" data-train="reviveNow">??立即復活<span class="sub">死亡?�用</span></button>
+      <button class="trainBtn" data-train="cd0">無冷卻<span class="sub">冷卻 0%</span></button>
+      <button class="trainBtn" data-train="cd50">冷卻減半<span class="sub">冷卻 50%</span></button>
+      <button class="trainBtn" data-train="cd100">正常冷卻<span class="sub">冷卻 100%</span></button>
+      <button class="trainBtn" data-train="resetCd">重置技能冷卻</button>
+      <button class="trainBtn" data-train="invincible">🛡️ 無敵<span class="sub">玩家不扣血</span></button>
+      <button class="trainBtn" data-train="infMana">♾️ 無限魔力</button>
+      <button class="trainBtn" data-train="refill">💚 回滿血量與魔力</button>
+      <button class="trainBtn" data-train="reviveNow">⚡ 立即復活<span class="sub">死亡時用</span></button>
     </div>
-    <h3>?�方?�制</h3>
+    <h3>我方控制</h3>
     <div class="trainGrid">
-      <button class="trainBtn" data-train="levelUp">⬆�? ?�方 +1 �?/button>
-      <button class="trainBtn" data-train="levelMax">?? ?�方滿�? 18</button>
-      <button class="trainBtn" data-train="skillFull">???�?�全�?span class="sub">Q/W/E 5 · R 3</span></button>
-      <button class="trainBtn" data-train="gold2000">?? +2000 ??/button>
-      <button class="trainBtn" data-train="gold12000">?? 滿�???+14000</button>
-      <button class="trainBtn" data-train="clearItems">清空裝�?</button>
-      <button class="trainBtn" data-train="level1">?�到 1 �?span class="sub">?�?��??�置</span></button>
-      <button class="trainBtn" data-train="resetGold">?�置?�錢<span class="sub">?�到 500</span></button>
+      <button class="trainBtn" data-train="levelUp">⬆️ 我方 +1 等</button>
+      <button class="trainBtn" data-train="levelMax">🌟 我方滿等 18</button>
+      <button class="trainBtn" data-train="skillFull">✨ 技能全滿<span class="sub">Q/W/E 5 · R 3</span></button>
+      <button class="trainBtn" data-train="gold2000">🪙 +2000 金</button>
+      <button class="trainBtn" data-train="gold12000">🪙 滿裝金 +14000</button>
+      <button class="trainBtn" data-train="clearItems">清空裝備</button>
+      <button class="trainBtn" data-train="level1">回到 1 級<span class="sub">技能點重置</span></button>
+      <button class="trainBtn" data-train="resetGold">重置金錢<span class="sub">回到 500</span></button>
     </div>
-    <h3>對�?（AI）控??/h3>
+    <h3>對手（AI）控制</h3>
     <div class="trainGrid">
-      <button class="trainBtn" data-train="aiLevelUp">⬆�? 對�? +1 �?/button>
-      <button class="trainBtn" data-train="aiLevelMax">?? 對�?滿�? 18</button>
-      <button class="trainBtn" data-train="aiGold2000">?? 對�? +2000 ??/button>
-      <button class="trainBtn" data-train="aiGold12000">?? 對�?滿�???+14000<span class="sub">立即?��?買�??��?</span></button>
-      <button class="trainBtn" data-train="aiClearItems">清空對�?裝�?</button>
+      <button class="trainBtn" data-train="aiLevelUp">⬆️ 對手 +1 等</button>
+      <button class="trainBtn" data-train="aiLevelMax">🌟 對手滿等 18</button>
+      <button class="trainBtn" data-train="aiGold2000">🪙 對手 +2000 金</button>
+      <button class="trainBtn" data-train="aiGold12000">🪙 對手滿裝金 +14000<span class="sub">立即自動買齊合成</span></button>
+      <button class="trainBtn" data-train="aiClearItems">清空對手裝備</button>
     </div>
-    <h3>?�腦 AI</h3>
+    <h3>電腦 AI</h3>
     <div class="trainGrid">
-      <button class="trainBtn" data-train="aiNormal">?? �?�� AI</button>
-      <button class="trainBtn" data-train="aiDummy">?�� ?��?模�?<span class="sub">站�?不攻??/span></button>
-      <button class="trainBtn" data-train="aiOff">?�� ?��? AI<span class="sub">移除?�方?��?</span></button>
-      <button class="trainBtn" data-train="aiRefill">AI ?�滿血�?/button>
-      <button class="trainBtn" data-train="dummyHp">?��?血??+2000</button>
-      <button class="trainBtn" data-train="dummyHpReset">?��?血?��?�?/button>
+      <button class="trainBtn" data-train="aiNormal">🤖 正常 AI</button>
+      <button class="trainBtn" data-train="aiDummy">🎯 木樁模式<span class="sub">站定不攻擊</span></button>
+      <button class="trainBtn" data-train="aiOff">🚫 關閉 AI<span class="sub">移除敵方英雄</span></button>
+      <button class="trainBtn" data-train="aiRefill">AI 回滿血魔</button>
+      <button class="trainBtn" data-train="dummyHp">木樁血量 +2000</button>
+      <button class="trainBtn" data-train="dummyHpReset">木樁血量重置</button>
     </div>
-    <h3>?�地</h3>
+    <h3>場地</h3>
     <div class="trainGrid">
-      <button class="trainBtn" data-train="respawnBuff">?�� ?��???buff ?��?/button>
-      <button class="trainBtn" data-train="minions">?��?<span class="sub">?�兵?��?</span></button>
-      <button class="trainBtn" data-train="towerDmg">塔傷�?span class="sub">?��?</span></button>
-      <button class="trainBtn" data-train="buildingInv">建�??�敵<span class="sub">�?主堡?��???/span></button>
-      <button class="trainBtn" data-train="showDmg">?�害?��?<span class="sub">顯示?��?</span></button>
+      <button class="trainBtn" data-train="respawnBuff">🔵 重生藍 buff 野怪</button>
+      <button class="trainBtn" data-train="minions">兵線<span class="sub">出兵開關</span></button>
+      <button class="trainBtn" data-train="towerDmg">塔傷害<span class="sub">開關</span></button>
+      <button class="trainBtn" data-train="buildingInv">建築無敵<span class="sub">塔/主堡打不掉</span></button>
+      <button class="trainBtn" data-train="showDmg">傷害數字<span class="sub">顯示開關</span></button>
     </div>
-    <h3>?��?設�?</h3>
+    <h3>操作設定</h3>
     <div class="trainGrid">
-      <button class="trainBtn joyModeBtn" type="button">?���??�桿模�?<span class="sub">?��?�?span class="joy-mode-label">跟�?</span>，�??��??��??��??��?</span></button>
+      <button class="trainBtn joyModeBtn" type="button">🕹️ 搖桿模式<span class="sub">目前：<span class="joy-mode-label">跟手</span>，點按切換跟手／固定</span></button>
     </div>
-    <button class="bigBtn" id="btnCloseTrain">?��??�板，繼續測試�?T�?/button>
-    <button class="ghostBtn" id="btnTrainReset">?? ?�置對�?（�??��?練設定�?</button>
-    <button class="ghostBtn" id="btnTrainMenu">?�到主選??/button>
+    <button class="bigBtn" id="btnCloseTrain">關閉面板，繼續測試（T）</button>
+    <button class="ghostBtn" id="btnTrainReset">🔄 重置對局（保留訓練設定）</button>
+    <button class="ghostBtn" id="btnTrainMenu">回到主選單</button>
     </div>
   </div>
 </div>
 
-<!-- 結�??�面 -->
+<!-- 結束畫面 -->
 <div class="overlay" id="endOverlay">
   <div class="panel" style="text-align:center">
-    <h1 id="endTitle">?�利�?/h1>
-    <p class="tagline" id="endText" style="text-align:center">?�方主堡已被?��???/p>
+    <h1 id="endTitle">勝利！</h1>
+    <p class="tagline" id="endText" style="text-align:center">敵方主堡已被摧毀。</p>
     <div class="endMatchup" id="endMatchup"></div>
     <div class="endStats">
-      <div class="cell"><div class="num" id="endTime">0:00</div><div class="lab">?�戲?��?</div></div>
-      <div class="cell"><div class="num" id="endKills">0</div><div class="lab">?�殺</div></div>
+      <div class="cell"><div class="num" id="endTime">0:00</div><div class="lab">遊戲時間</div></div>
+      <div class="cell"><div class="num" id="endKills">0</div><div class="lab">擊殺</div></div>
       <div class="cell"><div class="num" id="endDeaths">0</div><div class="lab">死亡</div></div>
-      <div class="cell"><div class="num" id="endLevel">1</div><div class="lab">?�終�?�?/div></div>
+      <div class="cell"><div class="num" id="endLevel">1</div><div class="lab">最終等級</div></div>
     </div>
-    <button class="bigBtn" id="btnAgain">?��?一局</button>
-    <button class="ghostBtn" id="btnEndMenu">?�到主選??/button>
+    <button class="bigBtn" id="btnAgain">再來一局</button>
+    <button class="ghostBtn" id="btnEndMenu">回到主選單</button>
   </div>
 </div>
 
-<!-- v1.1-i：全模�??�用 VS ??��轉場（�? 5 秒�? -->
+<!-- v1.1-i：全模式通用 VS 陣容轉場（約 5 秒） -->
 <div class="overlay" id="vsOverlay" aria-live="polite">
   <div class="vs-wrap">
     <div class="vs-team-row vs-blue">
-      <div class="vs-team-head">?��???/div>
+      <div class="vs-team-head">蒼藍方</div>
       <div class="vs-cards" id="vsBlueCards"></div>
     </div>
     <div class="vs-mid">
@@ -574,7 +574,7 @@
     </div>
     <div class="vs-team-row vs-red">
       <div class="vs-cards" id="vsRedCards"></div>
-      <div class="vs-team-head">緋�???/div>
+      <div class="vs-team-head">緋紅方</div>
     </div>
   </div>
 </div>
