@@ -99,48 +99,80 @@ function feed(msg) {
   setTimeout(function () { div.style.opacity = "0"; }, 3800);
   setTimeout(function () { if (div.parentNode) div.parentNode.removeChild(div); }, 4500);
 }
-/* Gemini 任務六：擊殺播報佇列控制器（DOM 快取，不在 updateHUD 內操作；
-   佇列上限 3，依序播放，僅 transform+opacity 動畫） */
+/* v1.1-a：傳說對決風格擊殺播報（DOM 快取；連續擊殺平滑替換更新，不堆疊佔滿畫面） */
 var KB_DOM = null;
-var KB_QUEUE = [];
-var KB_TIMER = 0;
 var KB_HIDE_TIMER = 0;
 function initKillBanner() {
+  var el = document.getElementById("killBanner");
   KB_DOM = {
-    el: document.getElementById("killBanner"),
-    badge: document.getElementById("kbBadge"),
-    title: document.getElementById("kbTitle"),
-    sub: document.getElementById("kbSub")
+    el: el,
+    leftAvatar: document.getElementById("kbLeftAvatar"),
+    leftCanvas: document.getElementById("kbLeftCanvas"),
+    leftName: document.getElementById("kbLeftName"),
+    rightAvatar: document.getElementById("kbRightAvatar"),
+    rightCanvas: document.getElementById("kbRightCanvas"),
+    rightName: document.getElementById("kbRightName"),
+    center: el ? el.querySelector(".kb-center") : null,
+    tag: document.getElementById("kbTag"),
+    label: document.getElementById("kbLabel"),
+    slash: document.getElementById("kbSlash")
   };
 }
-function enqueueKillBanner(badge, title, sub, tone, durMs) {
+function enqueueKillBanner(payload, title, sub, tone, durMs) {
   if (!KB_DOM || !KB_DOM.el) return;
-  if (KB_QUEUE.length >= 3) KB_QUEUE.shift();
-  KB_QUEUE.push({ badge: badge, title: title, sub: sub, tone: tone || "blue", dur: durMs || 2400 });
-  if (!KB_TIMER) playNextKillBanner();
-}
-function playNextKillBanner() {
-  if (!KB_DOM || !KB_DOM.el) return;
-  if (KB_QUEUE.length === 0) { KB_TIMER = 0; return; }
-  var item = KB_QUEUE.shift();
-  KB_DOM.badge.textContent = item.badge;
-  KB_DOM.title.textContent = item.title;
-  KB_DOM.sub.textContent = item.sub;
-  KB_DOM.el.className = "kb-wrap tone-" + item.tone + " show";
+  var data;
+  if (payload && typeof payload === "object") {
+    data = payload;
+  } else {
+    data = {
+      killerArch: null, killerTeam: tone === "red" ? "red" : (tone === "blue" ? "blue" : "neutral"),
+      killerIcon: typeof payload === "string" ? payload : "⚔️", killerName: "",
+      victimArch: null, victimTeam: tone === "red" ? "blue" : "red",
+      victimName: "", label: title || "擊殺", tag: sub || "",
+      tone: tone || "blue", durMs: durMs || 2500
+    };
+  }
+  var el = KB_DOM.el;
+  var kTeam = data.killerTeam === "red" ? "red" : (data.killerTeam === "blue" ? "blue" : (data.killerTeam === "epic" ? "epic" : "neutral"));
+  var vTeam = data.victimTeam === "blue" ? "blue" : (data.victimTeam === "red" ? "red" : (data.victimTeam === "epic" ? "epic" : "neutral"));
+  var bannerTone = data.tone || kTeam;
+  var dur = data.durMs || 2500;
+  var showSlash = data.showSlash !== false;
+  var labelStr = data.label || "擊殺";
+
+  if (KB_DOM.leftAvatar) KB_DOM.leftAvatar.className = "kb-avatar ring-" + kTeam;
+  if (KB_DOM.rightAvatar) KB_DOM.rightAvatar.className = "kb-avatar ring-" + vTeam;
+  if (typeof drawHeroPortraitCanvas === "function") {
+    drawHeroPortraitCanvas(KB_DOM.leftCanvas, data.killerArch || null, kTeam, data.killerIcon || "⚔️", data.killerBadge || null);
+    drawHeroPortraitCanvas(KB_DOM.rightCanvas, data.victimArch || null, vTeam, data.victimIcon || "💀", data.victimBadge || null);
+  }
+  if (KB_DOM.leftName) KB_DOM.leftName.textContent = data.killerName || "";
+  if (KB_DOM.rightName) KB_DOM.rightName.textContent = data.victimName || "";
+  if (KB_DOM.label) {
+    KB_DOM.label.textContent = labelStr;
+    KB_DOM.label.classList.toggle("kb-long", labelStr.length >= 4);
+  }
+  var tagText = data.tag || "";
+  if (KB_DOM.tag) KB_DOM.tag.textContent = tagText;
+  if (KB_DOM.center) KB_DOM.center.classList.toggle("has-tag", !!tagText);
+
+  var dbHide = document.getElementById("deathBanner");
+  if (dbHide) dbHide.style.display = "none";
+
+  var wasShown = el.classList.contains("show");
+  el.className = "kb-wrap tone-" + bannerTone + (showSlash ? "" : " no-slash");
+  void el.offsetWidth;
+  el.classList.add("show");
+  if (wasShown) el.classList.add("kb-refresh");
+
   clearTimeout(KB_HIDE_TIMER);
   KB_HIDE_TIMER = setTimeout(function () {
-    if (KB_DOM && KB_DOM.el) KB_DOM.el.classList.remove("show");
-  }, item.dur);
-  KB_TIMER = setTimeout(function () {
-    KB_TIMER = 0;
-    playNextKillBanner();
-  }, item.dur + 260);
+    if (KB_DOM && KB_DOM.el) KB_DOM.el.classList.remove("show", "kb-refresh");
+  }, dur);
 }
 function resetKillBanner() {
-  KB_QUEUE.length = 0;
-  clearTimeout(KB_TIMER);
   clearTimeout(KB_HIDE_TIMER);
-  KB_TIMER = 0;
+  KB_HIDE_TIMER = 0;
   if (KB_DOM && KB_DOM.el) KB_DOM.el.className = "kb-wrap";
 }
 function skillFail(key, msg) {
@@ -308,8 +340,14 @@ function matchRowHtml(h, label, cls, isPlayer) {
       : '<div class="mi-slot empty"><span class="mi-ic">·</span>' +
         '<span class="mi-full">空欄</span><span class="mi-tag">&nbsp;</span></div>';
   }
+  var safeEsc = typeof escapeHtml === "function" ? escapeHtml : function (s) { return String(s || ""); };
+  var heroShort = (typeof shortHeroName === "function" && arch) ? shortHeroName(arch) : h.name;
+  var customName = h.playerName || ((typeof G !== "undefined" && G && G.online) ? (typeof getTeamDefaultName === "function" ? getTeamDefaultName(h.team) : "") : "");
+  var nameHtml = customName
+    ? safeEsc(customName) + ' <span class="mi-hero-sub">（' + safeEsc(heroShort) + "）</span>"
+    : safeEsc(h.name);
   return '<div class="mi-row ' + cls + '">' +
-    '<div class="mi-head"><span class="mi-name">' + arch.icon + " " + h.name + "</span>" +
+    '<div class="mi-head"><span class="mi-name">' + arch.icon + " " + nameHtml + "</span>" +
     '<span class="mi-lv">Lv.' + h.level + "</span>" +
     '<span class="mi-kd">' + h.kills + "/" + h.deaths + " K/D</span></div>" +
     '<div class="mi-meta">' + label + " · HP " + Math.max(0, Math.ceil(h.hp)) + "/" + Math.round(st.maxHp) +
@@ -317,13 +355,41 @@ function matchRowHtml(h, label, cls, isPlayer) {
     (h.alive ? "" : " · 復活中") + "</div>" +
     '<div class="mi-items">' + slots + "</div></div>";
 }
+function formatNetDiagLine() {
+  if (typeof NET === "undefined" || typeof NET.getNetStats !== "function") return "";
+  var ns = NET.getNetStats();
+  if (!ns) return "";
+  var isSoloHost = (ns.role === "host" && NET.humanSlotIds && NET.humanSlotIds.length <= 1);
+  if (isSoloHost) {
+    return "📡 單人自訂 · 慢幀 " + ns.renderSlowFrames + " · tick " + ns.ticksRun;
+  }
+  var rttTxt = ns.rttAvg >= 0 ? ("均" + ns.rttAvg + "ms/峰" + ns.rttMax + "ms") : "--";
+  return "📡 [" + ns.cause + "] RTT " + rttTxt +
+    " · 等輸入 " + ns.waitFrames + "幀(" + ns.waitMsTotal + "ms/最長" + ns.waitMsMax + "ms)" +
+    " · 追幀 " + ns.catchupFrames +
+    " · 慢幀 " + ns.renderSlowFrames +
+    " · 失配 " + ns.desyncCount;
+}
 function renderMatchInfoModal() {
   if (!G || !G.heroes || G.heroes.length < 2) return;
-  var blueH = G.heroes[0], redH = G.heroes[1];
-  var blueIsMe = blueH === G.player, redIsMe = redH === G.player;
-  $("matchInfoBody").innerHTML =
-    matchRowHtml(blueH, blueIsMe ? "藍方我方" : "藍方對手", "blue", blueIsMe) +
-    matchRowHtml(redH, redIsMe ? "紅方我方" : "紅方對手", "red", redIsMe);
+  var body = $("matchInfoBody");
+  if (!body) return;
+  var isMulti = G.heroes.length > 2;
+  body.classList.toggle("mi-multi", isMulti);
+  var html = "";
+  if (G.online && typeof NET !== "undefined" && typeof NET.getNetStats === "function") {
+    var safeEsc = typeof escapeHtml === "function" ? escapeHtml : function (s) { return String(s || ""); };
+    html += '<div class="mi-net-diag" id="miNetDiag">' + safeEsc(formatNetDiagLine()) + "</div>";
+  }
+  ["blue", "red"].forEach(function (team) {
+    G.heroes.forEach(function (h) {
+      if (h.team !== team) return;
+      var isMe = h === G.player;
+      var lbl = (team === "blue" ? "藍方" : "紅方") + (isMe ? "（我方）" : (h.isBot ? "（標準電腦）" : (h.team === (G.player ? G.player.team : "blue") ? "（隊友）" : "（對手）")));
+      html += matchRowHtml(h, lbl, team, isMe);
+    });
+  });
+  body.innerHTML = html;
 }
 function openMatchInfo() {
   if (matchInfoOpen || !G || G.mode !== "playing") return;
@@ -385,6 +451,57 @@ function updateTrainQuickBtn() {
     endAim(false);
     resetFloatingJoy();
     openTrain();
+  });
+})();
+/* v1.1-q：單機 AI 託管（自動觀戰）與 1×/2×/4× 倍速開關（不動線上 Lockstep） */
+var aiWatch = false, simSpeed = 1, aiWatchSig = "";
+function setAiWatch(on) {
+  if (G && G.online) { aiWatch = false; return false; }
+  aiWatch = !!on;
+  input.atkHeld = attackPressed = false;
+  input.atkTapPending = false;
+  input.moving = false;
+  if (typeof resetFloatingJoy === "function") resetFloatingJoy();
+  if (typeof clearAtkChase === "function" && G && G.player) clearAtkChase(G.player);
+  aiWatchSig = "";
+  updateAiWatchUI();
+  if (typeof toast === "function") toast(aiWatch ? "🤖 已開啟 AI 託管（自動觀戰）" : "🎮 已關閉 AI 託管");
+  return aiWatch;
+}
+function setSimSpeed(spd) {
+  if (G && G.online) { simSpeed = 1; return 1; }
+  simSpeed = (spd === 4 || spd === 2) ? spd : 1;
+  aiWatchSig = "";
+  updateAiWatchUI();
+  return simSpeed;
+}
+function updateAiWatchUI() {
+  var bar = $("aiWatchBar");
+  if (!bar) return;
+  var show = !!(G && !G.online && G.mode !== "menu" && G.mode !== "ended");
+  var sig = (show ? "1" : "0") + "|" + (aiWatch ? "1" : "0") + "|" + simSpeed;
+  if (sig === aiWatchSig) return;
+  aiWatchSig = sig;
+  bar.classList.toggle("hidden", !show);
+  if (!show) return;
+  var bW = $("btnAiWatch"), bS = $("btnSimSpeed");
+  if (bW) { bW.classList.toggle("active", aiWatch); bW.textContent = aiWatch ? "🤖 託管中" : "🤖 託管"; }
+  if (bS) { bS.classList.toggle("active", simSpeed > 1); bS.textContent = simSpeed + "×"; }
+}
+(function initAiWatchBar() {
+  var bar = $("aiWatchBar"), bW = $("btnAiWatch"), bS = $("btnSimSpeed");
+  if (!bar) return;
+  bar.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+  bar.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+  if (bW) bW.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!G || G.online || G.mode !== "playing") return;
+    setAiWatch(!aiWatch);
+  });
+  if (bS) bS.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!G || G.online || G.mode !== "playing") return;
+    setSimSpeed(simSpeed === 1 ? 2 : (simSpeed === 2 ? 4 : 1));
   });
 })();
 /* 任務二十四底部三鍵：pointerdown 立即觸發（stop/prevent 防誤觸搖桿/普攻），
@@ -524,6 +641,7 @@ function updateStatusBar() {
     add(1, "stun", "💫", "st-red", "暈眩", p.stunUntil || 0);
     add(1, "sleep", "😴", "st-sleep", "睡眠", p.sleepUntil || 0);   // 任務二十六
     add(2, "poison", "☠️", "st-poison", "中毒", p.poisonUntil || 0);
+    add(2, "epic", "🐉", "st-gold", "巨龍之力", p.epicBuffUntil || 0);
     add(2, "blue", "🔵", "st-blue", "藍 buff", p.blueBuffUntil || 0);
     add(2, "red", "🔴", "st-red", "紅 buff", p.redBuffUntil || 0);
     add(3, "rec", "💚", "st-green", "恢復中", p.recoveryUntil || 0);
@@ -572,25 +690,40 @@ function updateStatusBar() {
   bar.style.display = "flex";
 }
 var netBadgeSig = "";
+var _lastMiDiagAt = 0;
 function updateNetHudBadge() {
   var el = $("netHudBadge");
   if (!el) return;
   var show = !!(G && G.online && typeof NET !== "undefined" && NET.isOnline() && G.mode !== "menu" && G.mode !== "ended");
   var txt = "";
+  var diagLine = "";
   if (show) {
-    if (!NET.connected) txt = "🔴 斷線重連中";
+    diagLine = formatNetDiagLine();
+    if (!NET.connected) {
+      txt = (NET.isHost() && NET.humanSlotIds && NET.humanSlotIds.length <= 1) ? "🌐 自訂對戰" : "🔴 斷線重連中";
+    }
     else if (NET.desyncCount > 0) txt = "⚠️ 同步偏差";
-    else if (NET.waitingSince && Date.now() - NET.waitingSince > 350) txt = "⏳ 等待同步…";
+    else if (NET.waitingSince && Date.now() - NET.waitingSince > 350) txt = "⏳ 等輸入…";
     else if (NET.latency >= 0) {
       var dot = NET.latency < 100 ? "🟢" : (NET.latency < 220 ? "🟡" : "🔴");
       txt = dot + " " + NET.latency + "ms";
     } else txt = "🟢 連線中";
+    if (matchInfoOpen && $("miNetDiag")) {
+      var nowDiag = Date.now();
+      if (nowDiag - _lastMiDiagAt >= 500) {
+        _lastMiDiagAt = nowDiag;
+        $("miNetDiag").textContent = diagLine;
+      }
+    }
   }
-  var sig = (show ? "1" : "0") + "|" + txt;
+  var sig = (show ? "1" : "0") + "|" + txt + "|" + (show ? diagLine : "");
   if (sig === netBadgeSig) return;
   netBadgeSig = sig;
   el.classList.toggle("hidden", !show);
-  if (show) el.textContent = txt;
+  if (show) {
+    el.textContent = txt;
+    el.title = diagLine;
+  }
 }
 var respawnBarSig = "";
 function updateRespawnBar() {
@@ -634,6 +767,7 @@ function updateHUD() {
   updateScoreChip();
   updateRespawnBar();
   updateTrainQuickBtn();
+  updateAiWatchUI();
   updateNetHudBadge();
   updateUtilBar();   // 任務二十四：三鍵冷卻/吟唱（簽章髒檢查）
   updateStatusBar();   // 任務二十五：三鍵上方狀態圖示列（簽章髒檢查）
@@ -659,8 +793,17 @@ function updateHUD() {
   if ($("btnAtkTower")) $("btnAtkTower").classList.toggle("held", atkHold && input.atkMode === 2);
   renderQuickRec();
   var db = $("deathBanner");
-  if (!p.alive && G.mode === "playing") {
-    db.style.display = "block";
+  var kbShowing = !!(KB_DOM && KB_DOM.el && KB_DOM.el.classList.contains("show"));
+  if (!p.alive && G.mode === "playing" && !kbShowing) {
+    db.style.display = "flex";
+    var dbSig = p.archetype + ":" + p.team;
+    if (db._avatarSig !== dbSig) {
+      db._avatarSig = dbSig;
+      var dbCv = $("dbAvatarCanvas");
+      if (dbCv && typeof drawHeroPortraitCanvas === "function") {
+        drawHeroPortraitCanvas(dbCv, p.archetype, p.team, "💀");
+      }
+    }
     $("deathText").textContent = "復活倒數 " + Math.ceil(Math.max(0, p.respawn)) + " 秒";
   } else db.style.display = "none";
   // 任務十七：戰況資訊彈窗開啟時渲染一次，updateHUD 不再寫入（收合零 DOM）
@@ -694,12 +837,47 @@ function renderQuickRec(force) {
       '<span class="rline"><span class="rnm">' + (isPreOrder ? "📌 " : "") + item.name + '</span>' +
       '<span class="rpr">🪙' + getItemPurchaseInfo(p, item).cost + '</span></span>' +
       '<span class="rtag">' + (isPreOrder ? "預購推薦" : (item.shortTag || "")) + "</span></span>";
-    btn.addEventListener("click", function () { buyQuick(item.id, btn); });
+    btn.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      lastPointerRecAt = Date.now();
+      buyQuick(item.id, btn);
+    });
+    btn.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (Date.now() - lastPointerRecAt < 600) return;
+      buyQuick(item.id, btn);
+    });
     list.appendChild(btn);
   });
 }
+var lastPointerRecAt = 0;
+var lastPointerShopBtnAt = 0;
+var lastPointerShopActAt = 0;
+var lastPointerShopPreAt = 0;
+var lastPointerCloseShopAt = 0;
+function bindShopInstantBtn(btn, getLast, setLast) {
+  if (!btn || btn._shopInstantBound) return;
+  btn._shopInstantBound = true;
+  btn.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (btn.disabled || typeof btn._action !== "function") return;
+    setLast(Date.now());
+    btn._action();
+  });
+  btn.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+  btn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (Date.now() - getLast() < 600) return;
+    if (btn.disabled || typeof btn._action !== "function") return;
+    btn._action();
+  });
+}
+
 function buyQuick(id, btn) {
-  if (!G || G.mode !== "playing") return;
+  if (!G || (G.mode !== "playing" && G.mode !== "shop")) return;
   var item = itemById(id);
   var cost = getItemPurchaseInfo(G.player, item).cost;   // 任務十九：折抵後價格
   if (G.player.gold < cost) {
@@ -1057,6 +1235,7 @@ function isBlockedForFloatingJoy(target) {
         id === "quickRec" || id === "recList" || id === "shopOverlay" || id === "minimapWrap" ||
         id === "shopBtn" || id === "settingsBtn" || id === "skills" || id === "joy" ||
         id === "trainQuickBtn" || id === "utilBar" ||
+        id === "aiWatchBar" || id === "btnAiWatch" || id === "btnSimSpeed" ||
         cls.indexOf("panel") !== -1 || cls.indexOf("overlay") !== -1 ||
         cls.indexOf("recBtn") !== -1 || cls.indexOf("skillBtn") !== -1 ||
         cls.indexOf("train-quick-btn") !== -1 || cls.indexOf("skill-up-hex") !== -1 ||
@@ -1297,6 +1476,67 @@ document.querySelectorAll(".joyModeBtn").forEach(function (btn) {
     beep(880, 0.08, "triangle", 0.04);
   });
 });
+var minimapPreview = { active: false, pointerId: null, x: 0, y: 0, snapBack: false };
+function resetMinimapPreview(shouldSnapBack) {
+  if (shouldSnapBack && minimapPreview.active) minimapPreview.snapBack = true;
+  minimapPreview.active = false;
+  minimapPreview.pointerId = null;
+  if (shouldSnapBack && typeof updateCamera === "function") updateCamera(0);
+}
+function minimapEventToWorld(e) {
+  if (!mm) return null;
+  var r = mm.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return null;
+  var pt = toStagePoint(e.clientX, e.clientY);
+  var tl = toStagePoint(r.left, r.top);
+  var br = toStagePoint(r.right, r.bottom);
+  var minX = Math.min(tl.x, br.x), maxX = Math.max(tl.x, br.x);
+  var minY = Math.min(tl.y, br.y), maxY = Math.max(tl.y, br.y);
+  var u = clamp((pt.x - minX) / Math.max(1, maxX - minX), 0, 1);
+  var v = clamp((pt.y - minY) / Math.max(1, maxY - minY), 0, 1);
+  return { x: u * WORLD.w, y: v * WORLD.h };
+}
+(function initMinimapPreviewEvents() {
+  var wrap = $("minimapWrap");
+  if (wrap) {
+    wrap.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+    wrap.addEventListener("touchmove", function (e) { e.stopPropagation(); }, { passive: true });
+  }
+  if (!mm) return;
+  mm.addEventListener("pointerdown", function (e) {
+    if (!G || G.mode !== "playing") return;
+    e.preventDefault();
+    e.stopPropagation();
+    var w = minimapEventToWorld(e);
+    if (!w) return;
+    minimapPreview.active = true;
+    minimapPreview.snapBack = false;
+    minimapPreview.pointerId = e.pointerId;
+    minimapPreview.x = w.x;
+    minimapPreview.y = w.y;
+    if (typeof updateCamera === "function") updateCamera(0);
+    try { mm.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  mm.addEventListener("pointermove", function (e) {
+    if (!minimapPreview.active || e.pointerId !== minimapPreview.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var w = minimapEventToWorld(e);
+    if (!w) return;
+    minimapPreview.x = w.x;
+    minimapPreview.y = w.y;
+    if (typeof updateCamera === "function") updateCamera(0);
+  });
+  function onMmEnd(e) {
+    if (!minimapPreview.active) return;
+    if (e && e.pointerId != null && minimapPreview.pointerId != null && e.pointerId !== minimapPreview.pointerId) return;
+    resetMinimapPreview(true);
+  }
+  mm.addEventListener("pointerup", onMmEnd);
+  mm.addEventListener("pointercancel", onMmEnd);
+  mm.addEventListener("lostpointercapture", onMmEnd);
+})();
+
 initFloatingJoystickEvents(stageEl);
 initRotatedScrollPanels();
 setJoystickMode("floating");
@@ -1320,7 +1560,9 @@ document.querySelectorAll(".skillBtn").forEach(function (btn) {
       input.atkTapPending = true;
       var atkAng = input.mouseActive ? playerAim().angle : null;
       if (!isOnlineLockstep() && G.mode === "playing" && G.player.alive) {
-        basicAttack(G.player, atkAng, atkModeName(input.atkMode));
+        var mvAtk = readLocalMoveVector();
+        triggerHeroAttackIntent(G.player, atkAng, atkModeName(input.atkMode), mvAtk.moving);
+        input.atkTapPending = false;
       }
     } else {
       startAim(btn.getAttribute("data-skill"), e.pointerType, e.pointerId, btn, e.clientX, e.clientY);
@@ -1374,7 +1616,9 @@ cv.addEventListener("pointerdown", function (e) {
   input.atkHeld = attackPressed = true;
   input.atkTapPending = true;
   if (!isOnlineLockstep() && G.mode === "playing" && G.player.alive) {
-    basicAttack(G.player, playerAim().angle);
+    var mvAtk2 = readLocalMoveVector();
+    triggerHeroAttackIntent(G.player, playerAim().angle, "auto", mvAtk2.moving);
+    input.atkTapPending = false;
   }
 });
 window.addEventListener("pointerup", function (e) {
@@ -1417,15 +1661,18 @@ window.addEventListener("keydown", function (e) {
     else if (e.code === "KeyH") playerUtil("recall");
     else if (e.code === "KeyG") playerUtil("heal");
     else if (e.code === "KeyV") playerUtil("flicker");
-    else if (e.code === "KeyB") openShop();
+    else if (e.code === "KeyB") toggleShop();
     else if (e.code === "KeyT" && G.training) openTrain();
-    else if (e.code === "KeyP" || e.code === "Escape") openPause("pause");
+    else if (e.code === "KeyP" || e.code === "Escape") {
+      if ($("shopOverlay") && $("shopOverlay").classList.contains("show")) closeShop();
+      else openPause("pause");
+    }
   } else if (G.mode === "train") {
     if (e.code === "KeyT" || e.code === "Escape") closeTrain();
   } else if (G.mode === "paused") {
     if (e.code === "KeyP" || e.code === "Escape") closePause();
   } else if (G.mode === "shop") {
-    if (e.code === "KeyB" || e.code === "Escape") closeShop();
+    if (e.code === "KeyB" || e.code === "Escape") toggleShop();
   } else if (G.mode === "info") {
     if (e.code === "Escape") closeMatchInfo();
   } else if (G.mode === "ended" && e.code === "Enter") {
@@ -1443,7 +1690,8 @@ window.addEventListener("keyup", function (e) {
 });
 window.addEventListener("blur", function () {
   input.keys = {}; input.atkHeld = attackPressed = false; input.atkTapPending = false; input.atkMode = 0;
-  endAim(false); resetFloatingJoy();
+  if (!isOnlineLockstep() && G && G.player && typeof clearAtkChase === "function") clearAtkChase(G.player);
+  endAim(false); resetFloatingJoy(); resetMinimapPreview();
 });
 document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
 document.addEventListener("dblclick", function (e) { e.preventDefault(); });
@@ -1597,8 +1845,8 @@ function renderHsCenter() {
     });
   }
   renderHsSkillTip();
-  var previewTeam = (hsState.mode === "online" && typeof NET !== "undefined" && NET.isClient())
-    ? "red" : (hsState.step === 2 ? "red" : "blue");
+  var previewTeam = (hsState.mode === "online" && typeof NET !== "undefined")
+    ? (NET.localTeam || "blue") : (hsState.step === 2 ? "red" : "blue");
   if (typeof drawHeroPreviewCanvas === "function" && $("hsPreviewCanvas")) {
     drawHeroPreviewCanvas($("hsPreviewCanvas"), id, previewTeam, performance.now());
   }
@@ -1606,7 +1854,7 @@ function renderHsCenter() {
 
 function renderHsRight() {
   var isOnline = hsState.mode === "online";
-  var myTeam = (isOnline && typeof NET !== "undefined" && NET.isClient()) ? "red" : "blue";
+  var myTeam = (isOnline && typeof NET !== "undefined") ? (NET.localTeam || "blue") : "blue";
   var blueId = isOnline ? (myTeam === "blue" ? hsState.previewId : null) : hsState.blueHero;
   var redId = isOnline ? (myTeam === "red" ? hsState.previewId : null) : (hsState.step === 2 ? hsState.redHero : null);
 
@@ -1640,11 +1888,15 @@ function renderHsRight() {
 
   if (isOnline) {
     var netLocLock = !!(typeof NET !== "undefined" && NET.localLocked);
-    var netRemLock = !!(typeof NET !== "undefined" && NET.remoteLocked);
-    fillSlot("blue", blueId, myTeam === "blue" ? netLocLock : netRemLock,
-      myTeam === "blue" ? "我方（藍隊）" : "對手（藍隊）", myTeam !== "blue");
-    fillSlot("red", redId, myTeam === "red" ? netLocLock : netRemLock,
-      myTeam === "red" ? "我方（紅隊）" : "對手（紅隊）", myTeam !== "red");
+    var prog = (typeof NET !== "undefined" && typeof NET.getLockProgress === "function")
+      ? NET.getLockProgress() : { locked: netLocLock ? 1 : 0, total: 2 };
+    var counts = (typeof NET !== "undefined" && typeof NET.getSlotCounts === "function")
+      ? NET.getSlotCounts() : { blue: 1, red: 1, bots: 0, modeLabel: "1v1" };
+    var myDisp = (typeof NET !== "undefined" && NET.localName) ? NET.localName : (myTeam === "blue" ? "藍方玩家" : "紅方玩家");
+    var allySub = myDisp + "（你 · " + (typeof NET !== "undefined" && NET.localSlotId ? NET.localSlotId : "") + "）";
+    var foeSub = "盲選進度 " + prog.locked + "/" + prog.total + (counts.bots > 0 ? " · 含電腦 " + counts.bots : "");
+    fillSlot(myTeam, myTeam === "blue" ? blueId : redId, netLocLock, allySub, false);
+    fillSlot(myTeam === "blue" ? "red" : "blue", null, prog.locked >= prog.total, foeSub, true);
   } else {
     fillSlot("blue", blueId, hsState.step === 2, "我方出戰", false);
     fillSlot("red", redId, false, hsState.step === 2 ? "電腦出戰" : "待挑選對手", false);
@@ -1660,9 +1912,11 @@ function renderHsRight() {
   if (!btn) return;
   if (isOnline) {
     var lockedNow = !!(typeof NET !== "undefined" && NET.localLocked);
+    var progBtn = (typeof NET !== "undefined" && typeof NET.getLockProgress === "function")
+      ? NET.getLockProgress() : { locked: lockedNow ? 1 : 0, total: 2 };
     if (lockedNow) {
       btn.disabled = true;
-      btn.textContent = (typeof NET !== "undefined" && NET.remoteLocked) ? "⚔️ 即將進入戰場…" : "✔ 已鎖定（等待對手）";
+      btn.textContent = (progBtn.locked >= progBtn.total) ? "⚔️ 即將進入戰場…" : ("✔ 已鎖定（" + progBtn.locked + "/" + progBtn.total + "）");
     } else if (!hsState.previewId) {
       btn.disabled = true;
       btn.textContent = "請先選擇英雄";
@@ -1804,25 +2058,110 @@ function updateSkillButtons(archId) {
   });
   $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "✨", tank: "🪝", assassin: "⚔️", kong: "🦍", peach: "👑", samus: "🔫", fox: "🦊", sheik: "🥷" }[archId] || "⚔️";
 }
-function hideOverlays() {
-  ["menuOverlay", "homeHelpOverlay", "pauseOverlay", "shopOverlay", "endOverlay", "trainOverlay", "matchInfoOverlay"].forEach(function (id) {
-    if ($(id)) $(id).classList.remove("show");
+function hideOverlays(keepMenu) {
+  ["menuOverlay", "homeHelpOverlay", "pauseOverlay", "shopOverlay", "endOverlay", "trainOverlay", "matchInfoOverlay", "vsOverlay"].forEach(function (id) {
+    if (keepMenu && id === "menuOverlay") return;
+    if ($(id)) $(id).classList.remove("show", "vs-in", "vs-out");
   });
+}
+/* v1.1-m：選角確認 → 轉場切入 VS 列陣（380ms 滑入淡入覆蓋選角）→ 列陣約 5 秒 →
+   立即切為 playing（Lockstep 同步起算點）並播放 380ms 單次平滑淡出離場（.vs-out，不閃兩次）。 */
+var VS_DURATION_MS = 5000, VS_ENTER_MS = 380, VS_EXIT_MS = 380;
+var vsTimers = { enter: 0, done: 0, exit: 0, tick: 0 };
+function cancelVsTransition() {
+  clearTimeout(vsTimers.enter); clearTimeout(vsTimers.done); clearTimeout(vsTimers.exit); clearInterval(vsTimers.tick);
+  vsTimers.enter = vsTimers.done = vsTimers.exit = vsTimers.tick = 0;
+  var ov = $("vsOverlay");
+  if (ov) ov.classList.remove("show", "vs-in", "vs-out");
+}
+function buildVsCard(h) {
+  var arch = ARCHETYPES[h.archetype];
+  var card = document.createElement("div");
+  card.className = "vs-card";
+  var cv = document.createElement("canvas");
+  cv.className = "vs-av-canvas"; cv.width = 112; cv.height = 112;
+  if (typeof drawHeroPortraitCanvas === "function") drawHeroPortraitCanvas(cv, h.archetype, h.team, "⚔️");
+  var heroName = (typeof shortHeroName === "function" && arch) ? shortHeroName(arch) : h.name;
+  var player;
+  if (G.online) {
+    player = h.isBot ? (h.playerName || "標準電腦") : (h.playerName || (h.team === "blue" ? "藍方玩家" : "紅方玩家"));
+  } else {
+    player = h.isPlayer ? (h.playerName || "玩家") : ("電腦 AI" + (G.training ? "" : " · " + G.diff.label));
+  }
+  var info = document.createElement("div");
+  info.className = "vs-card-info";
+  var n1 = document.createElement("div"); n1.className = "vs-hero"; n1.textContent = heroName;
+  var n2 = document.createElement("div"); n2.className = "vs-role"; n2.textContent = arch ? arch.role : "";
+  var n3 = document.createElement("div"); n3.className = "vs-player"; n3.textContent = player;
+  info.appendChild(n1); info.appendChild(n2); info.appendChild(n3);
+  card.appendChild(cv); card.appendChild(info);
+  return card;
+}
+function enterVsTransition(modeLabel, onReady) {
+  cancelVsTransition();
+  var ov = $("vsOverlay");
+  if (!ov || !G) { if (onReady) onReady(); return; }
+  G.mode = "vs";
+  ["blue", "red"].forEach(function (team) {
+    var box = $(team === "blue" ? "vsBlueCards" : "vsRedCards");
+    box.innerHTML = "";
+    G.heroes.forEach(function (h) { if (h.team === team) box.appendChild(buildVsCard(h)); });
+  });
+  var fill = $("vsBarFill"), tag = $("vsModeTag");
+  var t0 = performance.now();
+  fill.style.transition = "none"; fill.style.width = "0%";
+  tag.textContent = modeLabel + " · " + Math.ceil(VS_DURATION_MS / 1000) + "s";
+  ov.classList.remove("vs-in", "vs-out");
+  ov.classList.add("show");
+  void ov.offsetWidth;
+  ov.classList.add("vs-in");
+  fill.style.transition = "width " + VS_DURATION_MS + "ms linear"; fill.style.width = "100%";
+  beep(440, 0.12, "triangle", 0.05);
+  vsTimers.enter = setTimeout(function () {
+    var menuOv = $("menuOverlay");
+    if (menuOv) menuOv.classList.remove("show");
+  }, VS_ENTER_MS);
+  vsTimers.tick = setInterval(function () {
+    var rem = Math.max(0, Math.ceil((VS_DURATION_MS - (performance.now() - t0)) / 1000));
+    tag.textContent = modeLabel + " · " + rem + "s";
+  }, 200);
+  vsTimers.done = setTimeout(function () {
+    clearTimeout(vsTimers.enter); clearInterval(vsTimers.tick);
+    vsTimers.enter = vsTimers.tick = vsTimers.done = 0;
+    var menuOv2 = $("menuOverlay");
+    if (menuOv2) menuOv2.classList.remove("show");
+    if (!G || G.mode !== "vs") { cancelVsTransition(); return; }
+    G.mode = "playing";
+    lastTs = performance.now();
+    lockstepAccum = 0;
+    if (onReady) onReady();
+    // 單次平滑淡出切入戰鬥（pointer-events: none 不擋操作，不影響雙端同步起算點）
+    ov.classList.remove("vs-in");
+    ov.classList.add("vs-out");
+    vsTimers.exit = setTimeout(function () {
+      vsTimers.exit = 0;
+      ov.classList.remove("show", "vs-out");
+    }, VS_EXIT_MS);
+  }, VS_DURATION_MS);
 }
 function startGame(diffKey, heroId, aiHeroId, modeKey) {
   // 任務十一：未明示對手時用選角畫面的 selectedAiHeroId（一般/訓練/重開皆適用，
   // "random" 每局重抽、指定角色含鏡像固定生成）
   setupWorld(diffKey || selectedDiff, heroId || selectedHero, aiHeroId || selectedAiHeroId);
+  initGameRng((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
+  if (typeof initEpicMatch === "function") initEpicMatch();
   selectedHero = G.heroId;
+  if (G.player && typeof getSavedPlayerName === "function") G.player.playerName = getSavedPlayerName();
   G.training = (modeKey || selectedMode) === "training";
   G.train = G.training ? trainSettings : null;
   G.mode = "playing";
   lastTs = performance.now();
-  hideOverlays();
+  hideOverlays(true);
   closeMatchInfo();   // 任務十七：新局自動關閉戰況彈窗
   endAim(false);
   input.atkHeld = attackPressed = false;
   resetFloatingJoy();
+  resetMinimapPreview();
   $("feed").innerHTML = "";
   resetKillBanner();
   scoreSig = ""; goldPrev = -1; statusSig = "";   // 任務十六/二十五：比分/金錢/狀態列髒檢查重置
@@ -1830,63 +2169,85 @@ function startGame(diffKey, heroId, aiHeroId, modeKey) {
   lastRecSig = "";
   resetCdVisualCache();
   updateSkillButtons(G.heroId);
-  announce(G.training ? "🎯 訓練場" : "⚔️ 戰鬥開始",
-    G.training ? "點小地圖下方「🛠️ 訓練」可調冷卻/無敵/金錢/等級/AI，死亡 1.5 秒復活"
-               : G.player.name + " vs " + G.aiHero.name + "，摧毀敵方主堡！");
-  feed("難度：" + G.diff.label + " · 你是" + G.player.name + "，AI 是" + G.aiHero.name +
-    "（" + ARCHETYPES[G.aiHero.archetype].role + "）");
-  feed("🪙 左上推薦裝備點了直接買，或開商店挑裝備（上限 6 件）");
-  feed("✨ 開局有 1 技能點：點技能左上金色 + 學第一招，大招 Lv6 解鎖");
-  feed("🔵 河道左上方有藍 buff 野怪；⚠️ 塔連續打你會越打越痛");
-  beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
   updateHUD();
+  enterVsTransition(G.training ? "訓練場" : ("對戰 · " + G.diff.label), function () {
+    announce(G.training ? "🎯 訓練場" : "⚔️ 戰鬥開始",
+      G.training ? "點小地圖下方「🛠️ 訓練」可調冷卻/無敵/金錢/等級/AI，死亡 1.5 秒復活"
+                 : G.player.name + " vs " + G.aiHero.name + "，摧毀敵方主堡！");
+    feed("難度：" + G.diff.label + " · 你是" + G.player.name + "，AI 是" + G.aiHero.name +
+      "（" + ARCHETYPES[G.aiHero.archetype].role + "）");
+    feed("🪙 左上推薦裝備點了直接買，或開商店挑裝備（上限 6 件）");
+    feed("✨ 開局有 1 技能點：點技能左上金色 + 學第一招，大招 Lv6 解鎖");
+    feed("🔵 河道左上方有藍 buff 野怪；⚠️ 塔連續打你會越打越痛");
+    beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
+    updateHUD();
+  });
 }
-function startOnlineGame(localTeam, blueArch, redArch, seed) {
-  var myTeam = localTeam === "red" ? "red" : "blue";
-  setupWorld("normal", blueArch || "ranged", redArch || "ranged");
-  initGameRng(seed || (typeof NET !== "undefined" ? NET.seed : 0x12345678));
+function startOnlineGame(matchConfigOrTeam, blueArch, redArch, seed) {
+  var cfg = null;
+  if (matchConfigOrTeam && typeof matchConfigOrTeam === "object" && Array.isArray(matchConfigOrTeam.slots)) {
+    cfg = matchConfigOrTeam;
+  } else {
+    var legacyMyTeam = matchConfigOrTeam === "red" ? "red" : "blue";
+    cfg = {
+      seed: seed || (typeof NET !== "undefined" ? NET.seed : 0x12345678),
+      hz: (typeof NET !== "undefined" ? NET.lockstepHz : 30),
+      delay: (typeof NET !== "undefined" ? NET.inputDelay : 3),
+      diffKey: "normal",
+      slots: [
+        { slotId: "B1", team: "blue", heroId: blueArch || "ranged", isBot: false, peerId: legacyMyTeam === "blue" ? "me" : "other", name: (typeof NET !== "undefined" && NET.hostName) ? NET.hostName : "藍方玩家" },
+        { slotId: "R1", team: "red", heroId: redArch || "ranged", isBot: false, peerId: legacyMyTeam === "red" ? "me" : "other", name: (typeof NET !== "undefined" && NET.clientName) ? NET.clientName : "紅方玩家" }
+      ]
+    };
+  }
+  var myPid = (matchConfigOrTeam && typeof matchConfigOrTeam === "object")
+    ? (typeof NET !== "undefined" ? NET.localPeerId : "host") : "me";
+  if (typeof setupCustomWorld === "function") {
+    setupCustomWorld(cfg, myPid);
+  } else {
+    setupWorld("normal", blueArch || "ranged", redArch || "ranged");
+  }
+  initGameRng(cfg.seed || (typeof NET !== "undefined" ? NET.seed : 0x12345678));
+  if (typeof initEpicMatch === "function") initEpicMatch();
   G.tick = 0;
   G.time = 0;
   G.renderAlpha = 1;
   lockstepAccum = 0;
   lastTs = performance.now();
   G.online = true;
-  G.onlineRole = myTeam === "blue" ? "host" : "client";
+  aiWatch = false; simSpeed = 1; aiWatchSig = "";
+  G.onlineRole = (typeof NET !== "undefined" && NET.isClient()) ? "client" : "host";
   G.training = false;
   G.train = null;
   G.mode = "playing";
-  var blueH = G.heroes[0], redH = G.heroes[1];
-  blueH.isPlayer = (myTeam === "blue");
-  redH.isPlayer = (myTeam === "red");
-  G.player = myTeam === "blue" ? blueH : redH;
-  G.aiHero = myTeam === "blue" ? redH : blueH;
-  // 幀同步模式：雙方皆由玩家自行點 1 等技能（確保雙端初始 skillRanks/skillPoints 一致）
-  blueH.skillRanks = { q: 0, w: 0, e: 0, r: 0 };
-  blueH.skillPoints = 1;
-  redH.skillRanks = { q: 0, w: 0, e: 0, r: 0 };
-  redH.skillPoints = 1;
+  var blueCount = G.heroes.filter(function (h) { return h.team === "blue"; }).length;
+  var redCount = G.heroes.filter(function (h) { return h.team === "red"; }).length;
+  var modeText = blueCount + "v" + redCount;
   G.heroId = G.player.archetype;
   selectedHero = G.heroId;
   G.cam.x = G.player.x;
   G.cam.y = G.player.y;
-  hideOverlays();
+  hideOverlays(true);
   closeMatchInfo();
   endAim(false);
   input.atkHeld = attackPressed = false;
   input.atkTapPending = false;
   resetFloatingJoy();
+  resetMinimapPreview();
   $("feed").innerHTML = "";
   resetKillBanner();
   scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = ""; lastRecSig = ""; netBadgeSig = ""; respawnBarSig = "";
   resetCdVisualCache();
   updateSkillButtons(G.heroId);
-  if (typeof NET !== "undefined" && NET.isOnline()) emitLocalLockstepTurn(NET.inputDelay);
-  announce("🌐 線上 1v1 開始",
-    (myTeam === "blue" ? "你是藍隊 " : "你是紅隊 ") + G.player.name + " vs " + G.aiHero.name);
-  feed("🌐 線上 1v1 幀同步（" + (typeof NET !== "undefined" ? NET.lockstepHz : 30) + "Hz Lockstep）已啟動");
-  feed(myTeam === "blue" ? "🔵 你是房主（藍隊）" : "🔴 你是挑戰者（紅隊）");
-  beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
   updateHUD();
+  enterVsTransition("線上自訂 " + modeText, function () {
+    if (typeof NET !== "undefined" && NET.isOnline()) emitLocalLockstepTurn(NET.inputDelay);
+    announce("🌐 線上自訂 " + modeText + " 開始", "摧毀敵方主堡，奪取勝利！");
+    feed("🌐 連線自訂對戰 " + modeText + "（" + (typeof NET !== "undefined" ? NET.lockstepHz : 30) + "Hz Lockstep）已啟動");
+    feed(G.player.team === "blue" ? "🔵 你目前位於藍方陣營" : "🔴 你目前位於紅方陣營");
+    beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
+    updateHUD();
+  });
 }
 function restartGame() {
   if (G && G.online) return;
@@ -1895,6 +2256,7 @@ function restartGame() {
 }
 function toMenu(skipNetLeave) {
   stopPickCountdown();
+  cancelVsTransition();
   if (skipNetLeave !== true && typeof NET !== "undefined" && NET.isOnline()) {
     NET.leaveRoom("", true);
   }
@@ -1906,6 +2268,7 @@ function toMenu(skipNetLeave) {
   endAim(false);
   input.atkHeld = attackPressed = false;
   resetFloatingJoy();
+  resetMinimapPreview();
   hideOverlays();
   lastRecSig = "";
   updateSkillButtons(selectedHero);
@@ -1952,15 +2315,44 @@ function endGame(winner) {
   resetFloatingJoy();
   var myTeam = (G.player && G.player.team) ? G.player.team : "blue";
   var win = winner === myTeam;
-  announce(win ? "🏆 勝利！" : "💀 敗北", win ? "敵方主堡已被摧毀" : "我方主堡已被摧毀");
+  if (!(KB_DOM && KB_DOM.el && KB_DOM.el.classList.contains("show"))) {
+    enqueueKillBanner({
+      killerArch: null,
+      killerBadge: "team_crest",
+      killerTeam: winner,
+      killerName: TEAM[winner].name + "方",
+      victimArch: null,
+      victimBadge: "nexus",
+      victimTeam: enemyOf(winner),
+      victimName: "主堡",
+      label: win ? "主堡告捷" : "主堡淪陷",
+      tag: win ? "敵方主堡已摧毀" : "我方主堡已摧毀",
+      tone: winner,
+      showSlash: true,
+      durMs: 2800
+    });
+  }
   sfx(win ? "win" : "lose");
   if (!reducedMotion) G.cam.shake = 14;
   setTimeout(function () {
     if (G.mode !== "ended") return;
     $("endTitle").textContent = win ? "🏆 勝利！" : "💀 敗北";
     $("endTitle").style.color = win ? "#ffd97a" : "#ff8fa0";
+    var blueN = G.heroes.filter(function (h) { return h.team === "blue"; }).length;
+    var redN = G.heroes.filter(function (h) { return h.team === "red"; }).length;
     $("endText").textContent = (win ? "敵方主堡已被摧毀，漂亮的一局！" : "我方主堡已被摧毀，再挑戰一次吧。") +
-      (G.online ? "（線上 1v1）" : "（難度：" + G.diff.label + "）");
+      (G.online ? ("（線上自訂 " + blueN + "v" + redN + "）") : "（難度：" + G.diff.label + "）");
+    if ($("endMatchup")) {
+      var fmtSide = function (team) {
+        return G.heroes.filter(function (h) { return h.team === team; }).map(function (h) {
+          var a = ARCHETYPES[h.archetype];
+          var hn = (typeof shortHeroName === "function" && a) ? shortHeroName(a) : h.name;
+          var dn = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(h, false) : hn;
+          return (h.playerName || G.online || h.isBot) ? (dn + "（" + hn + "）") : hn;
+        }).join(" / ");
+      };
+      $("endMatchup").textContent = fmtSide("blue") + "  VS  " + fmtSide("red");
+    }
     $("endTime").textContent = fmtTime(G.time);
     $("endKills").textContent = G.player.kills;
     $("endDeaths").textContent = G.player.deaths;
@@ -2163,7 +2555,7 @@ function renderShopDetail(p, msg) {
       preBtn.classList.remove("hidden");
       preBtn.classList.toggle("active", isPreNow);
       preBtn.textContent = isPreNow ? "✕ 取消預購" : "📌 預購";
-      preBtn.onclick = function () { togglePreOrderItem(item.id); };
+      preBtn._action = function () { togglePreOrderItem(item.id); };
     }
   }
   if (isSlot) {
@@ -2172,11 +2564,11 @@ function renderShopDetail(p, msg) {
     if (Date.now() < shopPendingUntil) {
       act.disabled = true;
       act.textContent = "處理中…";
-      act.onclick = null;
+      act._action = null;
     } else {
       act.disabled = false;
       act.textContent = "出售（+🪙 " + refund + "）";
-      act.onclick = function () { sellPlayerItem(shopSel.slotIdx); };
+      act._action = function () { sellPlayerItem(shopSel.slotIdx); };
     }
   } else {
     var pinfo = getItemPurchaseInfo(p, item);
@@ -2184,21 +2576,23 @@ function renderShopDetail(p, msg) {
     if (Date.now() < shopPendingUntil) {
       act.disabled = true;
       act.textContent = "處理中…";
-      act.onclick = null;
+      act._action = null;
     } else if (!pinfo.canFit) {
       act.disabled = true;
       act.textContent = "裝備欄已滿 (" + MAX_ITEMS + "/" + MAX_ITEMS + ")";
-      act.onclick = null;
+      act._action = null;
     } else if (p.gold < pinfo.cost) {
       act.disabled = true;
       act.textContent = "🪙 " + pinfo.cost + " 金幣不足";
-      act.onclick = null;
+      act._action = null;
     } else {
       act.disabled = false;
       act.textContent = "🪙 " + pinfo.cost + (pinfo.deduct > 0 ? " 合成" : " 購買");
-      act.onclick = function () { buyItem(item.id); };
+      act._action = function () { buyItem(item.id); };
     }
   }
+  bindShopInstantBtn(act, function () { return lastPointerShopActAt; }, function (v) { lastPointerShopActAt = v; });
+  bindShopInstantBtn(preBtn, function () { return lastPointerShopPreAt; }, function (v) { lastPointerShopPreAt = v; });
 }
 
 var shopPendingUntil = 0;
@@ -2243,6 +2637,7 @@ function refreshShopGoldOnly() {
   }
   if (Date.now() < shopPendingUntil) return;
   var act = $("shopActionBtn");
+  var preBtn = $("shopPreOrderBtn");
   if (!act) return;
   var isSlot = shopSel.mode === "slot" && shopSel.slotIdx >= 0 && shopSel.slotIdx < p.items.length;
   var item = isSlot ? itemById(p.items[shopSel.slotIdx]) : itemById(shopSel.itemId);
@@ -2250,37 +2645,39 @@ function refreshShopGoldOnly() {
   if (preBtn) {
     if (isSlot) {
       preBtn.classList.add("hidden");
-      preBtn.onclick = null;
+      preBtn._action = null;
     } else {
       var isPreNow = p.preOrderItemId === item.id;
       preBtn.classList.remove("hidden");
       preBtn.classList.toggle("active", isPreNow);
       preBtn.textContent = isPreNow ? "✕ 取消預購" : "📌 預購";
-      preBtn.onclick = function () { togglePreOrderItem(item.id); };
+      preBtn._action = function () { togglePreOrderItem(item.id); };
     }
   }
   if (isSlot) {
     act.className = "aov-action-btn sell";
     act.disabled = false;
     act.textContent = "出售（+🪙 " + sellItemPrice(item) + "）";
-    act.onclick = function () { sellPlayerItem(shopSel.slotIdx); };
+    act._action = function () { sellPlayerItem(shopSel.slotIdx); };
   } else {
     var pinfo = getItemPurchaseInfo(p, item);
     act.className = "aov-action-btn";
     if (!pinfo.canFit) {
       act.disabled = true;
       act.textContent = "裝備欄已滿 (" + MAX_ITEMS + "/" + MAX_ITEMS + ")";
-      act.onclick = null;
+      act._action = null;
     } else if (p.gold < pinfo.cost) {
       act.disabled = true;
       act.textContent = "🪙 " + pinfo.cost + " 金幣不足";
-      act.onclick = null;
+      act._action = null;
     } else {
       act.disabled = false;
       act.textContent = "🪙 " + pinfo.cost + (pinfo.deduct > 0 ? " 合成" : " 購買");
-      act.onclick = function () { buyItem(item.id); };
+      act._action = function () { buyItem(item.id); };
     }
   }
+  bindShopInstantBtn(act, function () { return lastPointerShopActAt; }, function (v) { lastPointerShopActAt = v; });
+  bindShopInstantBtn(preBtn, function () { return lastPointerShopPreAt; }, function (v) { lastPointerShopPreAt = v; });
 }
 
 function renderShopInvBar(p) {
@@ -2405,12 +2802,21 @@ function buyItem(id, fromQuick) {
   updateHUD();
   return true;
 }
+function toggleShop() {
+  if (!G) return;
+  var ov = $("shopOverlay");
+  var isOpen = G.mode === "shop" || !!(ov && ov.classList.contains("show"));
+  if (isOpen) closeShop();
+  else if (G.mode === "playing") openShop();
+}
 function openShop() {
   if (G.mode !== "playing") return;
-  endAim(false);
-  input.atkHeld = attackPressed = false;
-  resetFloatingJoy();
-  if (!G.online) G.mode = "shop";
+  if (!G.online) {
+    endAim(false);
+    input.atkHeld = attackPressed = false;
+    resetFloatingJoy();
+    G.mode = "shop";
+  }
   var tabItems = getShopItemsForTab(G.player, shopTab);
   if (shopSel.mode !== "shop" || !shopSel.itemId)
     shopSel = { mode: "shop", itemId: tabItems[0] ? tabItems[0].id : null, slotIdx: -1 };
@@ -2422,9 +2828,17 @@ function closeShop() {
   if (G.mode === "shop") G.mode = "playing";
   $("shopOverlay").classList.remove("show");
 }
-$("shopBtn").addEventListener("click", function () {
-  if (G.mode === "playing") openShop();
-  else if (G.mode === "shop") closeShop();
+$("shopBtn").addEventListener("pointerdown", function (e) {
+  e.preventDefault();
+  e.stopPropagation();
+  lastPointerShopBtnAt = Date.now();
+  toggleShop();
+});
+$("shopBtn").addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+$("shopBtn").addEventListener("click", function (e) {
+  e.stopPropagation();
+  if (Date.now() - lastPointerShopBtnAt < 600) return;
+  toggleShop();
 });
 $("shopOverlay").addEventListener("click", function (e) {
   e.stopPropagation();
@@ -2543,6 +2957,10 @@ function trainAction(act) {
   else if (act === "respawnBuff") {
     (G.monsters || []).forEach(function (mon) {
       if (!mon) return;
+      if (mon.isEpic && typeof spawnEpicMonsterNow === "function") {
+        spawnEpicMonsterNow(mon, true);
+        return;
+      }
       var spec = JUNGLE_CAMP_TYPES[mon.campType] || JUNGLE_CAMP_TYPES.blue;
       mon.alive = true; mon.spawnedOnce = true;
       mon.x = mon.homeX; mon.y = mon.homeY; mon.aggro = null;
@@ -2587,12 +3005,22 @@ $("btnTrainMenu").addEventListener("click", toMenu);
 /* 任務十七：四彈窗右上固定 ✕ 統一綁定（head 固定列，捲動不消失；
    stopPropagation 防誤觸底層搖桿/技能，data-close 分派對應關閉函式） */
 document.querySelectorAll("[data-close]").forEach(function (btn) {
-  btn.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+  btn.addEventListener("pointerdown", function (e) {
+    e.stopPropagation();
+    if (btn.getAttribute("data-close") === "shop") {
+      e.preventDefault();
+      lastPointerCloseShopAt = Date.now();
+      closeShop();
+    }
+  });
   btn.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
   btn.addEventListener("click", function (e) {
     e.stopPropagation();
     var t = btn.getAttribute("data-close");
-    if (t === "shop") closeShop();
+    if (t === "shop") {
+      if (Date.now() - lastPointerCloseShopAt < 600) return;
+      closeShop();
+    }
     else if (t === "pause") closePause();
     else if (t === "train") closeTrain();
     else if (t === "info") closeMatchInfo();
@@ -2614,12 +3042,23 @@ function readLocalMoveVector() {
 }
 function updatePlayer(dt) {
   var p = G.player;
-  if (!p.alive || isStunned(p) || isSleeping(p)) { input.moving = false; p.moving = false; return; }
-  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || p.yoneRWindup || p.brickEWindup || p.brickRChannel || p.brickHookActive || (p.castLockTimer || 0) > 0 || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }
+  if (!p.alive || isStunned(p) || isSleeping(p)) {
+    if (typeof clearAtkChase === "function") clearAtkChase(p);
+    input.moving = false; p.moving = false; return;
+  }
   var mv = readLocalMoveVector();
+  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || p.yoneRWindup || p.brickEWindup || p.brickRChannel || p.brickHookActive || (p.castLockTimer || 0) > 0 || G.time < (p.attackLockUntil || 0) || G.time < (p.nirvanaUntil || 0)) {
+    if (mv.moving && typeof clearAtkChase === "function") clearAtkChase(p);
+    input.moving = false; p.moving = false; return;
+  }
+  var atkActive = !!(input.atkHeld || input.atkTapPending);
+  var atkAng = input.mouseActive ? playerAim().angle : null;
+  var atkMode = atkModeName(input.atkMode);
+  input.atkTapPending = false;
   input.moving = mv.moving;
   if (input.moving && p.recallActive) interruptRecall(p);   // 任務二十四：主動移動中斷回城
   if (input.moving) {
+    if (typeof clearAtkChase === "function") clearAtkChase(p);
     input.moveAngle = mv.angle;
     var speed = heroStats(p).speed * (G.time < p.slowUntil ? 1 - p.slowFactor : 1);
     p.x += mv.vx * speed * dt;
@@ -2627,9 +3066,15 @@ function updatePlayer(dt) {
     p.walkPhase += dt * (speed / 22);
     p.moving = true;
     if (!input.mouseActive) p.facing = input.moveAngle;
-  } else p.moving = false;
-  if (input.mouseActive) p.facing = playerAim().angle;
-  if (input.atkHeld) basicAttack(p, input.mouseActive ? playerAim().angle : null, atkModeName(input.atkMode));
+    if (atkActive) triggerHeroAttackIntent(p, atkAng, atkMode, true);
+  } else {
+    p.moving = false;
+    if (input.mouseActive) p.facing = playerAim().angle;
+    if (atkActive) triggerHeroAttackIntent(p, atkAng, atkMode, false);
+    if (p.atkChaseTarget && G.time >= (p.attackLockUntil || 0)) {
+      stepHeroAtkChase(p, dt, !!input.atkHeld);
+    }
+  }
 }
 function stepHeroByTurn(h, frame, dt) {
   if (!h || !frame) return;
@@ -2695,16 +3140,24 @@ function stepHeroByTurn(h, frame, dt) {
       }
     }
   }
-  if (!h.alive || isStunned(h) || isSleeping(h) ||
-      kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || h.brickHookActive || (h.castLockTimer || 0) > 0 || G.time < (h.nirvanaUntil || 0)) {
-    h.moving = false;
-    return;
-  }
   var vx = Number(frame.mx) || 0, vy = Number(frame.my) || 0;
   var len = Math.sqrt(vx * vx + vy * vy);
   var moving = len > 0.22;
+  if (!h.alive || isStunned(h) || isSleeping(h)) {
+    if (typeof clearAtkChase === "function") clearAtkChase(h);
+    h.moving = false;
+    return;
+  }
+  if (kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || h.brickHookActive || (h.castLockTimer || 0) > 0 || G.time < (h.attackLockUntil || 0) || G.time < (h.nirvanaUntil || 0)) {
+    if (moving && typeof clearAtkChase === "function") clearAtkChase(h);
+    h.moving = false;
+    return;
+  }
+  var atkAng = (typeof frame.aa === "number" && isFinite(frame.aa)) ? frame.aa : null;
+  var atkMode = atkModeName(frame.am || 0);
   if (moving && h.recallActive) interruptRecall(h);
   if (moving) {
+    if (typeof clearAtkChase === "function") clearAtkChase(h);
     if (len > 1) { vx /= len; vy /= len; }
     var speed = heroStats(h).speed * (G.time < h.slowUntil ? 1 - h.slowFactor : 1);
     h.x += vx * speed * dt;
@@ -2712,11 +3165,15 @@ function stepHeroByTurn(h, frame, dt) {
     h.walkPhase += dt * (speed / 22);
     h.moving = true;
     h.facing = (typeof frame.f === "number" && isFinite(frame.f)) ? frame.f : Math.atan2(vy, vx);
+    if (frame.ak) triggerHeroAttackIntent(h, atkAng, atkMode, true);
   } else {
     h.moving = false;
     if (typeof frame.f === "number" && isFinite(frame.f)) h.facing = frame.f;
+    if (frame.ak) triggerHeroAttackIntent(h, atkAng, atkMode, false);
+    if (h.atkChaseTarget && G.time >= (h.attackLockUntil || 0)) {
+      stepHeroAtkChase(h, dt, !!frame.ak);
+    }
   }
-  if (frame.ak) basicAttack(h, (typeof frame.aa === "number" && isFinite(frame.aa)) ? frame.aa : null, atkModeName(frame.am || 0));
 }
 function capturePrevPositions() {
   if (!G) return;
@@ -2744,6 +3201,9 @@ function computeLockstepChecksum(gameState) {
   mix(gameState.kills ? gameState.kills.blue : 0);
   mix(gameState.kills ? gameState.kills.red : 0);
   mix(gameState.minions ? gameState.minions.length : 0);
+  mix(gameState.epic ? gameState.epic.pitIndex : 0);
+  mix(gameState.epic ? gameState.epic.kills : 0);
+  mix(gameState.heroes ? gameState.heroes.length : 0);
   var diagH = [];
   for (var i = 0; i < (gameState.heroes || []).length; i++) {
     var u = gameState.heroes[i];
@@ -2772,8 +3232,15 @@ function updateLockstepTick(turnPair, stepDt) {
     spawnWave();
     G.waveTimer = G.time > FINALE_TIME ? 15 : 21;
   }
-  stepHeroByTurn(G.heroes[0], turnPair.blue, stepDt);
-  stepHeroByTurn(G.heroes[1], turnPair.red, stepDt);
+  for (var hi = 0; hi < G.heroes.length; hi++) {
+    var hh = G.heroes[hi];
+    if (hh.isBot) {
+      updateAI(hh, stepDt);
+    } else {
+      var hFrame = (hh.slotId && turnPair[hh.slotId]) ? turnPair[hh.slotId] : turnPair[hh.team];
+      if (hFrame) stepHeroByTurn(hh, hFrame, stepDt);
+    }
+  }
   G.heroes.forEach(function (h) { updateHeroCommon(h, stepDt); });
   G.minions.forEach(function (m) { updateMinion(m, stepDt); });
   (G.monsters || []).forEach(function (mon) { updateMonster(mon, stepDt); });
@@ -2823,11 +3290,13 @@ function stepOnlineLockstep(renderDt) {
     emitLocalLockstepTurn(NET.sentUpTo + 1);
   }
   var steps = 0;
+  var waitedThisFrame = false;
   var csInterval = typeof LOCKSTEP_CHECKSUM_INTERVAL === "number" ? LOCKSTEP_CHECKSUM_INTERVAL : 60;
   while (lockstepAccum >= stepDt && steps < 3) {
     var curTick = G.tick || 0;
     if (!NET.hasTurnReady(curTick)) {
       if (!NET.waitingSince) NET.waitingSince = Date.now();
+      waitedThisFrame = true;
       lockstepAccum = Math.min(lockstepAccum, stepDt);
       break;
     }
@@ -2844,6 +3313,9 @@ function stepOnlineLockstep(renderDt) {
     while (NET.sentUpTo < G.tick + delay) {
       emitLocalLockstepTurn(NET.sentUpTo + 1);
     }
+  }
+  if (typeof NET.recordLockstepFrame === "function") {
+    NET.recordLockstepFrame(renderDt, steps, waitedThisFrame, Date.now());
   }
   G.renderAlpha = clamp(lockstepAccum / stepDt, 0, 1);
   updateFx(renderDt);
@@ -2873,7 +3345,8 @@ function update(dt) {
       feed("🎯 " + TEAM[st.team].name + "方" + st.name + "已重生");
     }
   });
-  updatePlayer(dt);
+  if (!G.online && aiWatch && G.player) updateAI(G.player, dt);
+  else updatePlayer(dt);
   G.heroes.forEach(function (h) { updateHeroCommon(h, dt); });
   if (!G.online) updateAI(G.aiHero, dt);
   G.minions.forEach(function (m) { updateMinion(m, dt); });
@@ -3005,18 +3478,24 @@ function loop(ts) {
     if (isOnlineLockstep()) NET.queueEvent(["ca", "r", playerAim().angle]);
     else if (G.player.samusBeam) G.player.samusBeam.targetAngle = playerAim().angle;
   }
-  var onlineActive = !!(G.online && typeof NET !== "undefined" && NET.isOnline() && G.mode !== "menu" && G.mode !== "ended");
+  var onlineActive = !!(G.online && typeof NET !== "undefined" && NET.isOnline() && G.mode !== "menu" && G.mode !== "ended" && G.mode !== "vs");
   if (G.mode === "playing" || onlineActive) {
     if (onlineActive) stepOnlineLockstep(rawDt);
-    else update(dt);
+    else {
+      var simMult = (simSpeed === 4 ? 4 : (simSpeed === 2 ? 2 : 1));
+      for (var si = 0; si < simMult; si++) {
+        if (G.mode !== "playing") break;
+        update(dt);
+      }
+    }
   }
   else if (G.mode === "ended" || G.mode === "menu") updateFx(dt);
   updateCamera(dt);
   render(ts);
   if (G.mode === "menu" && menuView === "select" && hsState.previewId && hsState.previewId !== "random" &&
       typeof drawHeroPreviewCanvas === "function" && $("hsPreviewCanvas")) {
-    var pvTeam = (hsState.mode === "online" && typeof NET !== "undefined" && NET.isClient())
-      ? "red" : (hsState.step === 2 ? "red" : "blue");
+    var pvTeam = (hsState.mode === "online" && typeof NET !== "undefined")
+      ? (NET.localTeam || "blue") : (hsState.step === 2 ? "red" : "blue");
     drawHeroPreviewCanvas($("hsPreviewCanvas"), hsState.previewId, pvTeam, ts);
   }
   if (frameCount % 3 === 0) drawMinimap();
@@ -3043,115 +3522,7 @@ function startPickCountdown() {
   tickTimer();
   pickCountdownTimer = setInterval(tickTimer, 200);
 }
-function renderOnlineRoom() {
-  if (typeof NET === "undefined" || !$("viewOnlineRoom")) return;
-  var isHost = NET.isHost();
-  var isClient = NET.isClient();
-  if ($("roomHostIdle")) $("roomHostIdle").classList.toggle("hidden", isHost);
-  if ($("roomHostActive")) $("roomHostActive").classList.toggle("hidden", !isHost);
-  if ($("roomJoinStateText")) $("roomJoinStateText").classList.toggle("hidden", !isClient);
-  if ($("roomJoinActive")) $("roomJoinActive").classList.toggle("hidden", !isClient);
-  if ($("btnNetJoin")) $("btnNetJoin").disabled = isHost || isClient;
-  if ($("netCodeInput")) $("netCodeInput").disabled = isHost || isClient;
-
-  var stTxt = "尚未建立連線";
-  if (NET.status === "creating") stTxt = "⏳ 建立房間中…";
-  else if (NET.status === "waiting") stTxt = "⏳ 等待紅隊加入…";
-  else if (NET.status === "joining") stTxt = "⏳ 連線至房主中…";
-  else if (NET.status === "connected" || NET.status === "picking" || NET.status === "ingame") {
-    stTxt = "🟢 已連線" + (NET.latency >= 0 ? "（" + NET.latency + "ms）" : "");
-  }
-  if ($("netRoomStatus")) $("netRoomStatus").textContent = stTxt;
-  if (isHost) {
-    if ($("netRoomCode")) $("netRoomCode").textContent = NET.roomCode || "-----";
-    if ($("roomHostStateText")) $("roomHostStateText").textContent = stTxt;
-    if ($("btnNetEnterPick")) $("btnNetEnterPick").disabled = !NET.connected;
-  }
-  if (isClient && $("roomJoinStateText")) $("roomJoinStateText").textContent = stTxt;
-
-  var msgEl = $("netMsg");
-  if (msgEl) {
-    if (NET.errorMsg) {
-      msgEl.textContent = NET.errorMsg;
-      msgEl.classList.remove("hidden");
-    } else {
-      msgEl.textContent = "";
-      msgEl.classList.add("hidden");
-    }
-  }
-}
-(function initOnlineRoomAndPick() {
-  if (typeof NET === "undefined" || !$("viewOnlineRoom")) return;
-  NET.onStateChange = function () {
-    if (menuView === "room") renderOnlineRoom();
-    else if (menuView === "select" && hsState.mode === "online") renderHsRight();
-  };
-  NET.onEnterPick = function () {
-    openHeroSelect("online");
-    startPickCountdown();
-  };
-  NET.onPickUpdate = function () {
-    if (menuView === "select" && hsState.mode === "online") renderHsRight();
-  };
-  NET.onStartMatch = function (team, hostHero, clientHero, seed) {
-    stopPickCountdown();
-    startOnlineGame(team, hostHero, clientHero, seed);
-  };
-  NET.onDesync = function (tick) {
-    toast("⚠️ 偵測到同步偏差（tick " + tick + "）");
-  };
-  NET.onDisconnect = function (msg) {
-    stopPickCountdown();
-    if (G && G.online) {
-      toMenu(true);
-      toast(msg || "連線已中斷");
-    } else if (G && G.mode === "menu") {
-      showMenuView("room");
-      toast(msg || "連線已中斷");
-    }
-    renderOnlineRoom();
-  };
-  if ($("btnRoomBack")) {
-    $("btnRoomBack").addEventListener("click", function () {
-      if (NET.isOnline()) NET.leaveRoom("", true);
-      showMenuView("home");
-    });
-  }
-  if ($("btnNetCreate")) {
-    $("btnNetCreate").addEventListener("click", function () { NET.createRoom(selectedHero); });
-  }
-  if ($("btnNetJoin")) {
-    $("btnNetJoin").addEventListener("click", function () { NET.joinRoom($("netCodeInput").value, selectedHero); });
-  }
-  if ($("netCodeInput")) {
-    $("netCodeInput").addEventListener("keydown", function (e) {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        NET.joinRoom($("netCodeInput").value, selectedHero);
-      }
-    });
-  }
-  if ($("btnNetCopy")) {
-    $("btnNetCopy").addEventListener("click", function () {
-      var code = NET.roomCode;
-      if (!code) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(code).then(function () { toast("已複製房號：" + code); })
-          .catch(function () { toast("房號：" + code); });
-      } else toast("房號：" + code);
-    });
-  }
-  if ($("btnNetEnterPick")) {
-    $("btnNetEnterPick").addEventListener("click", function () { NET.enterBlindPick(60); });
-  }
-  if ($("btnNetLeaveHost")) {
-    $("btnNetLeaveHost").addEventListener("click", function () { NET.leaveRoom("", true); renderOnlineRoom(); });
-  }
-  if ($("btnNetLeaveClient")) {
-    $("btnNetLeaveClient").addEventListener("click", function () { NET.leaveRoom("", true); renderOnlineRoom(); });
-  }
-  renderOnlineRoom();
-})();
+if (typeof initOnlineLobby === "function") initOnlineLobby();
 initKillBanner();
 setupWorld("normal", "ranged", selectedAiHeroId);
 G.mode = "menu";
@@ -3191,6 +3562,8 @@ window.MOBA_DEBUG = {
   kongMaxHold: KONG_MAX_HOLD,
   // 任務十八新增（只增不刪）：敵紅我綠血條配色/訓練常駐按鈕驗證
   hpBarColor: hpBarColor, updateTrainQuickBtn: updateTrainQuickBtn,
+  get aiWatch() { return aiWatch; }, get simSpeed() { return simSpeed; },
+  setAiWatch: setAiWatch, setSimSpeed: setSimSpeed,
   // 任務十九新增（只增不刪）：散件折抵/合成/屬性重算/AI 購買驗證
   getItemPurchaseInfo: getItemPurchaseInfo, recalcHeroItems: recalcHeroItems,
   purchaseItem: purchaseItem, aiBuy: aiBuy,
@@ -3256,12 +3629,22 @@ window.MOBA_DEBUG = {
   DIFFS: DIFFS, towerHeroHitCap: TOWER_HERO_HIT_CAP,
   towerMinionDmgMul: TOWER_MINION_DMG_MUL, towerNoMinionMul: TOWER_NO_MINION_MUL,
   jungleLeashHealRate: JUNGLE_LEASH_HEAL_RATE,
+  jungleLeashGrace: (typeof JUNGLE_LEASH_GRACE === "number") ? JUNGLE_LEASH_GRACE : 1.1,
+  atkLockBase: (typeof ATK_LOCK_BASE === "number") ? ATK_LOCK_BASE : 0.175,
+  atkLockMin: (typeof ATK_LOCK_MIN === "number") ? ATK_LOCK_MIN : 0.175,
+  atkLockMax: (typeof ATK_LOCK_MAX === "number") ? ATK_LOCK_MAX : 0.175,
+  atkChaseExtra: (typeof ATK_CHASE_EXTRA === "number") ? ATK_CHASE_EXTRA : 180,
+  atkChaseLeash: (typeof ATK_CHASE_LEASH === "number") ? ATK_CHASE_LEASH : 270,
+  atkChaseMaxDur: (typeof ATK_CHASE_MAX_DUR === "number") ? ATK_CHASE_MAX_DUR : 1.8,
+  epicConfig: (typeof EPIC_CONFIG !== "undefined") ? EPIC_CONFIG : null,
+  epicPits: (typeof EPIC_PITS !== "undefined") ? EPIC_PITS : null,
   towerBaseDmg: TOWER_BASE_DMG, towerDmgPerMin: TOWER_DMG_PER_MIN,
   heroSprites: HERO_SPRITES, getHeroSprite: getHeroSprite,
   heroProps: HERO_PROPS, heroPropsConfig: HERO_PROPS_CONFIG, getPropSprite: getPropSprite,
   getSamusMuzzleWorld: getSamusMuzzleWorld, getFoxMuzzleWorld: getFoxMuzzleWorld,
   formatCdText: formatCdText,
   NET: typeof NET !== "undefined" ? NET : null,
+  getNetStats: function () { return (typeof NET !== "undefined" && typeof NET.getNetStats === "function") ? NET.getNetStats() : null; },
   startOnlineGame: startOnlineGame,
   LOCKSTEP_HZ: LOCKSTEP_HZ, LOCKSTEP_STEP_DT: LOCKSTEP_STEP_DT,
   LOCKSTEP_INPUT_DELAY: LOCKSTEP_INPUT_DELAY, RENDER_TELEPORT_SNAP: RENDER_TELEPORT_SNAP,

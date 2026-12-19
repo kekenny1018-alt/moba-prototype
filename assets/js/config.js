@@ -115,7 +115,9 @@ var JUNGLE_INITIAL_SPAWN = 15;   // 任務五十三：開局 15 秒刷新全場 
 var BUFF_RESPAWN = 65;           // 任務五十三：藍／紅 Buff 重生 65 秒
 var SMALL_CAMP_RESPAWN = 42;     // 任務五十三：小野怪重生 42 秒
 var BUFF_DURATION = 50;          // 任務五十三：藍／紅 Buff 持續 50 秒
-var JUNGLE_LEASH_RANGE = 285;    // 任務五十三：野怪拉脫半徑（超過即高速回巢回滿血）
+var JUNGLE_LEASH_RANGE = 380;    // 任務五十三／v1.1-e：野怪拉脫半徑（適度放大避免輕微位移重置）
+var JUNGLE_LEASH_GRACE = 1.1;    // v1.1-e：超出拉脫半徑後的緩衝秒數
+var KILL_CREDIT_WINDOW = 7.0;    // v1.1-f：非英雄最後一擊時，近期敵方英雄造成傷害的擊殺歸屬窗口（秒）
 var JUNGLE_LEASH_HEAL_RATE = 0.22; // 任務六十一：野怪拉脫回巢每秒回血比例調回 22%/s（0.15 -> 0.22）
 var BLUE_BUFF_RESPAWN = BUFF_RESPAWN;
 var TOWER_HP_OUTER = 4000, TOWER_HP_INNER = 3000, NEXUS_HP = 3600;
@@ -125,12 +127,12 @@ var TOWER_MINION_DMG_MUL = 0.56;   // 任務五十九：防禦塔對小兵傷害
 var TOWER_NO_MINION_MUL = 0.10;    // 任務五十九/六十二：無己方小兵時英雄打塔減傷與單次上限倍率維持 0.10（為有兵時 1/10）
 var PASSIVE_GOLD_PER_SEC = 9.0;    // 任務六十二：被動金錢 7.5 -> 9.0/s（每秒整數發放 9 金）
 var MINION_RAMP_START = 180;       // 任務六十二：小兵於 3 分鐘（180s）起每分鐘強化
-var MINION_RAMP_HP_PER_MIN = 0.14; // 3 分鐘後每分鐘 +14% 血量（上限 2.4x）
-var MINION_RAMP_AD_PER_MIN = 0.16; // 3 分鐘後每分鐘 +16% 攻擊（上限 2.5x）
-var MINION_RAMP_STRUCT_PER_MIN = 0.20; // 3 分鐘後每分鐘對建築增傷 +20%（上限 2.4x）
-var MINION_HP_SCALE_CAP = 2.4;
-var MINION_AD_SCALE_CAP = 2.5;
-var MINION_STRUCT_MUL_CAP = 2.4;
+var MINION_RAMP_HP_PER_MIN = 0.16; // 3 分鐘後每分鐘 +16% 血量（上限 3.5x）
+var MINION_RAMP_AD_PER_MIN = 0.20; // 3 分鐘後每分鐘 +20% 攻擊（上限 3.8x）
+var MINION_RAMP_STRUCT_PER_MIN = 0.20; // 3 分鐘後每分鐘對建築增傷 +20%（上限 3.6x）
+var MINION_HP_SCALE_CAP = 3.5;
+var MINION_AD_SCALE_CAP = 3.8;
+var MINION_STRUCT_MUL_CAP = 3.6;
 var FINALE_TIME = 300;             // 任務六十二：5 分鐘進入決戰時刻加速出兵（21s -> 15s）
 var RESPAWN_BASE = 5;
 var RESPAWN_PER_LV = 1.4;
@@ -148,9 +150,9 @@ initLane(260, 1820, 3640, 260);   // 任務六十九：左下->右上斜向放�
 
 /* 任務五十三/六十九：斜向地圖 180° 點對稱野區配置（藍側 3 組＋紅側 180° 鏡像 3 組） */
 var JUNGLE_CAMP_TYPES = {
-  blue:  { label: "藍 Buff", icon: "🔵", r: 30, hp: 1350, hpPerMin: 55, hpPerRespawn: 200, ad: 38, adPerRespawn: 4, atkCd: 1.10, speed: 110, gold: 130, xp: 145, healPct: 0,    respawn: BUFF_RESPAWN,       buff: "blue" },
-  red:   { label: "紅 Buff", icon: "🔴", r: 30, hp: 1350, hpPerMin: 55, hpPerRespawn: 200, ad: 42, adPerRespawn: 4, atkCd: 1.05, speed: 112, gold: 130, xp: 145, healPct: 0,    respawn: BUFF_RESPAWN,       buff: "red"  },
-  small: { label: "小野怪",  icon: "🌿", r: 21, hp: 580,  hpPerMin: 26, hpPerRespawn: 85,  ad: 16, adPerRespawn: 2, atkCd: 1.15, speed: 105, gold: 75,  xp: 85,  healPct: 0.08, respawn: SMALL_CAMP_RESPAWN, buff: null   }
+  blue:  { label: "藍 Buff", icon: "🔵", r: 30, hp: 1350, hpPerMin: 55, hpPerRespawn: 200, ad: 38, adPerRespawn: 4, atkCd: 1.10, speed: 110, gold: 130, xp: 145, healPct: 0, healFlat: 240, respawn: BUFF_RESPAWN,       buff: "blue" },
+  red:   { label: "紅 Buff", icon: "🔴", r: 30, hp: 1350, hpPerMin: 55, hpPerRespawn: 200, ad: 42, adPerRespawn: 4, atkCd: 1.05, speed: 112, gold: 130, xp: 145, healPct: 0, healFlat: 240, respawn: BUFF_RESPAWN,       buff: "red"  },
+  small: { label: "小野怪",  icon: "🌿", r: 21, hp: 580,  hpPerMin: 26, hpPerRespawn: 85,  ad: 16, adPerRespawn: 2, atkCd: 1.15, speed: 105, gold: 75,  xp: 85,  healPct: 0, healFlat: 140, respawn: SMALL_CAMP_RESPAWN, buff: null   }
 };
 var JUNGLE_CAMPS = (function () {
   var defs = [
@@ -182,3 +184,17 @@ var SKILL_CAST_LOCKS = {
   "fox:q":    0,    "fox:w":    0,    "fox:e":    0,    "fox:r":    0.28,
   "sheik:q":  0.12, "sheik:w":  0,    "sheik:e":  0.15, "sheik:r":  0.25
 };
+
+// v1.1-k：普攻硬直／後搖（秒；前後期一致固定 0.175s，技能與瞬移可取消後搖）
+var ATK_LOCK_BASE = 0.175;
+var ATK_LOCK_MIN = 0.175;
+var ATK_LOCK_MAX = 0.175;
+function calcAttackLock(atkSpd) {
+  var cd = 1 / Math.max(0.4, atkSpd || 1);
+  return Math.min(ATK_LOCK_BASE, cd * 0.72);
+}
+
+// v1.1-k：無方向輸入普攻自動追擊參數（純確定性，不影響 PRNG）
+var ATK_CHASE_EXTRA = 180;     // 射程外延伸觸發追擊半徑（attackRange + 180px）
+var ATK_CHASE_LEASH = 270;     // 追擊中目標最大拉開容許距離（attackRange + 270px）
+var ATK_CHASE_MAX_DUR = 1.8;   // 單次點擊普攻最長追擊秒數（按住普攻時刷新）

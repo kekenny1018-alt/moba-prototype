@@ -28,7 +28,7 @@
     String(mode === "phone" ? Math.max(0.85, Math.min(1, vh / 390)) : 1));
 })();
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=71" />
+<link rel="stylesheet" href="assets/css/style.css?v=91" />
 </head>
 <body>
 <div id="stage">
@@ -57,29 +57,53 @@
 <!-- 任務五十七：記分板下方雙方復活倒數列 -->
 <div id="respawnBar" class="hidden" aria-live="polite" aria-label="雙方復活倒數"></div>
 <!-- 任務四十四：頂欄旁極小淡字版本標記（不佔點擊），真機截圖確認非舊快取 -->
-<span id="versionTag" aria-hidden="true">v1.0</span>
+<span id="versionTag" aria-hidden="true">v1.1.0</span>
 <!-- 任務五十五：線上 1v1 連線狀態 / Ping 指示 -->
 <div id="netHudBadge" class="hidden" aria-live="polite"></div>
 <!-- 任務二十五：三鍵上方狀態圖示列（pointer-events none） -->
 <div id="statusBar" aria-label="增益與減益狀態"></div>
 
 <div id="killBanner" class="kb-wrap" aria-live="polite">
-  <div class="kb-badge" id="kbBadge"></div>
-  <div class="kb-text">
-    <div class="kb-title" id="kbTitle"></div>
-    <div class="kb-sub" id="kbSub"></div>
+  <div class="kb-side kb-left">
+    <div class="kb-avatar" id="kbLeftAvatar">
+      <canvas class="kb-av-canvas" id="kbLeftCanvas" width="112" height="112"></canvas>
+    </div>
+    <div class="kb-name" id="kbLeftName"></div>
+  </div>
+  <div class="kb-ribbon">
+    <div class="kb-center">
+      <div class="kb-tag" id="kbTag"></div>
+      <div class="kb-label" id="kbLabel">擊殺</div>
+    </div>
+  </div>
+  <div class="kb-side kb-right">
+    <div class="kb-avatar" id="kbRightAvatar">
+      <canvas class="kb-av-canvas" id="kbRightCanvas" width="112" height="112"></canvas>
+      <svg class="kb-slash" id="kbSlash" viewBox="0 0 80 80" aria-hidden="true">
+        <polygon class="kb-slash-glow" points="3,77 18,56 56,18 77,3 62,24 24,62" />
+        <polygon class="kb-slash-core" points="5,75 21,55 55,21 75,5 59,25 25,59" />
+      </svg>
+    </div>
+    <div class="kb-name" id="kbRightName"></div>
   </div>
 </div>
 
 <div class="hud" id="minimapWrap"><canvas id="minimap" width="360" height="192"></canvas></div>
 <!-- 任務十八：訓練模式小地圖下方常駐按鈕（僅訓練戰鬥顯示，設定面板入口保留） -->
 <button type="button" id="trainQuickBtn" class="train-quick-btn hidden" aria-label="訓練設定">🛠️ 訓練</button>
+<div id="aiWatchBar" class="ai-watch-bar hidden" aria-label="單機自動觀戰與倍速">
+  <button type="button" id="btnAiWatch" class="ai-watch-btn">🤖 託管</button>
+  <button type="button" id="btnSimSpeed" class="ai-watch-btn">1×</button>
+</div>
 <div class="hud" id="feed"></div>
 <div class="hud" id="announce"></div>
 <div class="hud" id="toast"></div>
 <div class="hud" id="deathBanner">
-  <div class="big">你被擊倒了</div>
-  <div class="small" id="deathText">復活倒數 5 秒</div>
+  <div class="db-avatar"><canvas class="db-av-canvas" id="dbAvatarCanvas" width="76" height="76"></canvas></div>
+  <div class="db-ribbon">
+    <div class="big">陣亡復活中</div>
+    <div class="small" id="deathText">復活倒數 5 秒</div>
+  </div>
 </div>
 <div class="hud" id="deskHint">WASD 移動 · 按住 Q / F(W技能) / E / R 瞄準、放開施放 · 按住空白鍵/左鍵普攻 · H 回城 · G 恢復 · V 瞬移 · B 商店 · P 設定</div>
 
@@ -148,7 +172,7 @@
       <div class="home-grid">
         <div class="home-left">
           <div class="home-brand">
-            <div class="home-badge">1v1 戰術推塔 · v1.0</div>
+            <div class="home-badge">1v1 戰術推塔 · v1.1.0</div>
             <h1><span class="blue">蒼藍</span> <span class="vs-gold">VS</span> <span class="red">緋紅</span></h1>
             <p class="home-sub">斜向單線對決：拆掉敵方兩座防禦塔並摧毀主堡獲勝。支援 10 位英雄、紅藍 Buff 野區、傳說風格商店與線上 30Hz 幀同步對戰。</p>
           </div>
@@ -178,59 +202,81 @@
           </button>
           <button type="button" class="mode-card mode-card-online" id="btnModeOnline">
             <div class="mc-glow"></div>
-            <div class="mc-top-tag">ONLINE 1V1 · LOCKSTEP</div>
+            <div class="mc-top-tag">ONLINE CUSTOM · 2V2</div>
             <div class="mc-icon">🌐</div>
-            <div class="mc-title">連線對戰</div>
-            <div class="mc-desc">建立或加入 PeerJS 線上房間，進行 60 秒公平盲選與低延遲 30Hz 幀同步對決。</div>
+            <div class="mc-title">連線自訂對戰</div>
+            <div class="mc-desc">建立或加入自訂對戰房間（支援 1v1～2v2 與標準電腦），自由換位後同步盲選開戰。</div>
             <div class="mc-cta">進入房間 →</div>
           </button>
         </div>
       </div>
     </section>
 
-    <!-- Page 2：專屬連線房間頁（建立房間 / 加入房間） -->
-    <section id="viewOnlineRoom" class="menu-view hidden" aria-label="連線房間">
+    <!-- Page 2：專屬連線自訂對戰房間頁（入口：改暱稱/建房/輸入房號 ＋ 4 格等待房間） -->
+    <section id="viewOnlineRoom" class="menu-view hidden" aria-label="連線自訂對戰房間">
       <div class="room-top">
         <button type="button" class="aov-back-btn" id="btnRoomBack">← 返回主畫面</button>
-        <div class="room-title">🌐 線上 1v1 連線房間</div>
+        <div class="room-title">🌐 連線自訂對戰房間</div>
         <span class="netStatusPill" id="netRoomStatus">尚未建立連線</span>
       </div>
       <div class="room-body">
-        <div class="room-cards">
-          <div class="room-card room-card-host">
-            <div class="rc-badge rc-blue">房主 · 藍隊</div>
-            <h3>建立房間</h3>
-            <p class="rc-desc">產生一組 5 碼房號分享給對手；對方加入後立即進入 60 秒盲選。</p>
-            <div id="roomHostIdle">
-              <button type="button" class="netBtn netBtnBlue rc-main-btn" id="btnNetCreate">🔵 建立房間（藍隊）</button>
+        <!-- 入口：自訂暱稱 + 建立／加入房間 -->
+        <div id="roomEntryPane" class="room-entry-pane">
+          <div class="entry-name-bar">
+            <label for="entryNameInput">玩家暱稱</label>
+            <input id="entryNameInput" class="netCodeInput entry-name-input" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="輸入顯示名稱（1–12 字）" aria-label="玩家暱稱" />
+            <span class="entry-name-hint">自動記住於本機，進房後唯讀顯示</span>
+          </div>
+          <div class="room-cards">
+            <div class="room-card room-card-host">
+              <div class="rc-badge rc-blue">房主 · 預設 B1</div>
+              <h3>建立自訂房間</h3>
+              <p class="rc-desc">產生 5 碼房號並預設 2v2（其餘 3 格為標準電腦），可自由換位與增刪電腦。</p>
+              <button type="button" class="netBtn netBtnBlue rc-main-btn" id="btnNetCreate">🔵 建立自訂房間</button>
             </div>
-            <div id="roomHostActive" class="hidden">
-              <div class="rc-code-box">
-                <span class="rc-code-lbl">房間代碼</span>
-                <strong id="netRoomCode">-----</strong>
-                <button type="button" class="netBtn netBtnGhost" id="btnNetCopy">📋 複製房號</button>
-              </div>
-              <div class="rc-state-line" id="roomHostStateText">⏳ 等待紅隊加入…</div>
-              <div class="rc-btn-row">
-                <button type="button" class="netBtn netBtnStart" id="btnNetEnterPick" disabled>⚔️ 進入選角</button>
-                <button type="button" class="netBtn netBtnGhost" id="btnNetLeaveHost">✕ 關閉房間</button>
+            <div class="room-card room-card-join">
+              <div class="rc-badge rc-red">挑戰者 · 自動入座</div>
+              <h3>加入房間</h3>
+              <p class="rc-desc">輸入房主提供的 4–6 碼房號加入等待房間，點擊任意座位即可換位或互換。</p>
+              <div class="rc-join-form">
+                <input id="netCodeInput" class="netCodeInput rc-code-input" type="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="輸入房號" aria-label="輸入房號" />
+                <button type="button" class="netBtn netBtnRed rc-main-btn" id="btnNetJoin">🔴 加入房間</button>
               </div>
             </div>
           </div>
-          <div class="room-card room-card-join">
-            <div class="rc-badge rc-red">挑戰者 · 紅隊</div>
-            <h3>加入房間</h3>
-            <p class="rc-desc">輸入房主提供的 4–6 碼房號加入對戰，連線成功後自動同步進入選角。</p>
-            <div class="rc-join-form">
-              <input id="netCodeInput" class="netCodeInput rc-code-input" type="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="輸入房號" aria-label="輸入房號" />
-              <button type="button" class="netBtn netBtnRed rc-main-btn" id="btnNetJoin">🔴 加入房間</button>
-            </div>
-            <div class="rc-state-line hidden" id="roomJoinStateText">⏳ 連線至房主中…</div>
-            <div class="rc-btn-row hidden" id="roomJoinActive">
-              <button type="button" class="netBtn netBtnGhost" id="btnNetLeaveClient">✕ 取消連線</button>
-            </div>
+          <div class="entry-busy-bar hidden" id="roomEntryBusyBar">
+            <span id="roomEntryBusyText">⏳ 連線中…</span>
+            <button type="button" class="netBtn netBtnGhost" id="btnJoinCancel">✕ 取消</button>
           </div>
         </div>
+
+        <!-- 等待房間：房號 + 4 格座位（B1, B2, R1, R2）+ 門檻提示 + 開始選角/離開 -->
+        <div id="roomLobbyPane" class="lobby-pane hidden">
+          <div class="lobby-code-bar">
+            <span class="rc-code-lbl">房間代碼</span>
+            <strong id="lobbyRoomCode">-----</strong>
+            <button type="button" class="netBtn netBtnGhost" id="btnLobbyCopy">📋 複製房號</button>
+            <span class="lobby-mode-pill" id="lobbyModePill">2v2</span>
+            <span class="lobby-ping-pill" id="lobbyPingPill">⏳ 等待玩家加入</span>
+          </div>
+          <div class="lobby-custom-board">
+            <div class="lobby-team-col lobby-team-blue">
+              <div class="lobby-team-head"><span class="rc-badge rc-blue">藍方陣營</span></div>
+              <div class="lobby-seat-list" id="lobbyBlueSeats"></div>
+            </div>
+            <div class="lobby-vs" aria-hidden="true">VS</div>
+            <div class="lobby-team-col lobby-team-red">
+              <div class="lobby-team-head"><span class="rc-badge rc-red">紅方陣營</span></div>
+              <div class="lobby-seat-list" id="lobbyRedSeats"></div>
+            </div>
+          </div>
+          <div class="lobby-warn-bar is-ok" id="lobbyWarnBar">點擊任意座位可換位或互換位置</div>
+          <div class="lobby-actions">
+            <button type="button" class="netBtn netBtnStart lobby-act-btn hidden" id="btnLobbyStartPick">⚔️ 開始選角（2v2）</button>
+            <button type="button" class="netBtn netBtnGhost lobby-act-btn" id="btnLobbyLeave">✕ 離開房間</button>
+          </div>
+        </div>
+
         <div class="netMsg hidden" id="netMsg" role="status"></div>
       </div>
     </section>
@@ -493,6 +539,7 @@
   <div class="panel" style="text-align:center">
     <h1 id="endTitle">勝利！</h1>
     <p class="tagline" id="endText" style="text-align:center">敵方主堡已被摧毀。</p>
+    <div class="endMatchup" id="endMatchup"></div>
     <div class="endStats">
       <div class="cell"><div class="num" id="endTime">0:00</div><div class="lab">遊戲時間</div></div>
       <div class="cell"><div class="num" id="endKills">0</div><div class="lab">擊殺</div></div>
@@ -504,15 +551,41 @@
   </div>
 </div>
 
+<!-- v1.1-i：全模式通用 VS 陣容轉場（約 5 秒） -->
+<div class="overlay" id="vsOverlay" aria-live="polite">
+  <div class="vs-wrap">
+    <div class="vs-team-row vs-blue">
+      <div class="vs-team-head">蒼藍方</div>
+      <div class="vs-cards" id="vsBlueCards"></div>
+    </div>
+    <div class="vs-mid">
+      <div class="vs-line vs-line-blue"></div>
+      <div class="vs-center-box">
+        <div class="vs-mark">VS</div>
+        <div class="vs-mode-tag" id="vsModeTag"></div>
+        <div class="vs-bar-track"><div class="vs-bar-fill" id="vsBarFill"></div></div>
+      </div>
+      <div class="vs-line vs-line-red"></div>
+    </div>
+    <div class="vs-team-row vs-red">
+      <div class="vs-cards" id="vsRedCards"></div>
+      <div class="vs-team-head">緋紅方</div>
+    </div>
+  </div>
+</div>
+
 </div><!-- /#stage -->
-<script src="assets/js/config.js?v=71"></script>
-<script src="assets/js/data.js?v=71"></script>
-<script src="assets/js/state.js?v=71"></script>
-<script src="assets/js/combat.js?v=71"></script>
-<script src="assets/js/ai.js?v=71"></script>
-<script src="assets/js/render.js?v=71"></script>
+<script src="assets/js/config.js?v=91"></script>
+<script src="assets/js/data.js?v=91"></script>
+<script src="assets/js/vision.js?v=91"></script>
+<script src="assets/js/state.js?v=91"></script>
+<script src="assets/js/epic.js?v=91"></script>
+<script src="assets/js/combat.js?v=91"></script>
+<script src="assets/js/ai.js?v=91"></script>
+<script src="assets/js/render.js?v=91"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="assets/js/net.js?v=71"></script>
-<script src="assets/js/ui.js?v=71"></script>
+<script src="assets/js/net.js?v=91"></script>
+<script src="assets/js/lobby.js?v=91"></script>
+<script src="assets/js/ui.js?v=91"></script>
 </body>
 </html>

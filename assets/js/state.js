@@ -201,8 +201,6 @@ function levelUpSkill(h, key) {
   if (h.isPlayer) {
     beep(990, 0.12, "triangle", 0.07, 1320);
     addParticles(h.x, h.y - 12, 16, "#ffd166", 170, 0.45, 4);
-    feed(skillDef(h, key).name + " 升到 " + h.skillRanks[key] + " 級" +
-      (h.skillPoints > 0 ? "（剩 " + h.skillPoints + " 技能點）" : ""));
     updateSkillRankUI();
   }
   return true;
@@ -254,7 +252,9 @@ function newGameState(diffKey, heroId) {
     heroId: ARCHETYPES[heroId] ? heroId : "ranged",
     time: 0,
     waveTimer: 2.2, waveCount: 0,
-    heroes: [], minions: [], structures: [], monsters: [], monster: null, projectiles: [], pickups: [],   // 任務二十六：碧姬大桃子拾取物；任務五十三：6 組野怪陣列
+    heroes: [], minions: [], structures: [], monsters: [], monster: null,
+    epic: { pitIndex: 0, nextSpawnAt: 120, kills: 0, initialized: false }, epicMonster: null,
+    projectiles: [], pickups: [],   // 任務二十六：碧姬大桃子拾取物；任務五十三：6 組野怪陣列；v1.1-e：輪替史詩野怪
     particles: [], texts: [], aoes: [], fountainBeams: [], fountainTimer: 0.25,
     kills: { blue: 0, red: 0 },
     firstBlood: false,
@@ -268,6 +268,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
   var initFacing = team === "blue" ? LANE.angle : LANE.angle + Math.PI;
   return {
     kind: "hero", team: team, archetype: archetype,
+    heroId: (team === "blue" ? "b_" : "r_") + (typeof G !== "undefined" && G ? (G._heroSeq = (G._heroSeq || 0) + 1) : 1),
     name: team === "blue" ? arch.blueName : arch.redName, isPlayer: !!isPlayer,
     x: x, y: y, r: 24, facing: initFacing,   // 任務十四：出生朝向沿兵線主軸
     propFlipY: Math.cos(initFacing) < 0 ? -1 : 1,
@@ -301,8 +302,9 @@ function makeHero(team, archetype, x, y, isPlayer) {
     redBurnUntil: 0, redBurnDps: 0, redBurnSource: null, redBurnTickAt: 0,
     itemSpeedUntil: 0, itemSpeedFactor: 0,
     cds: { q: 0, w: 0, e: 0, r: 0 }, cdTotals: { q: 1, w: 1, e: 1, r: 1 }, atkCd: 0, atkAnim: 0, atkAnimAngle: 0, atkFaceAngle: initFacing, atkFaceTimer: 0, castAnim: 0,
-    slowUntil: 0, slowFactor: 0, stunUntil: 0, healCutUntil: 0,
-    blueBuffUntil: 0, redBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99,
+    slowUntil: 0, slowFactor: 0, stunUntil: 0, stunDur: 0, stunLabel: "", healCutUntil: 0,
+    blueBuffUntil: 0, redBuffUntil: 0, epicBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99,
+    lastDamageHero: null, lastDamageHeroId: null, lastDamageTeam: null, lastDamageAt: -99,
     dashTime: 0, dashVx: 0, dashVy: 0, empowered: false, dashHitDone: false, trainHpBonus: 0,
     speedBuffUntil: 0, speedBuffFactor: 0,   // 任務七：刺客幽影步短暫加速計時器（遊俠翻滾加速共用）
     // 任務九 BUFF/標記計時器（makeHero 初始化清零、復活時亦清零，避免狀態殘留）
@@ -322,7 +324,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     // 任務十森喜鋼專用狀態（開局/復活/死亡重置歸零）
     kongChargingQ: false, kongChargeTime: 0, kongHoldTime: 0, kongMaxCharge: 1.4,
     kongChargedAtkReady: false, kongChargeRatio: 0,
-    kongSuperArmorUntil: 0, kongWindup: null, kongLaunch: null, kongFullNotified: false,
+    kongSuperArmorUntil: 0, kongSuperArmorDur: 0, kongWindup: null, kongLaunch: null, kongFullNotified: false,
     // 任務二十六碧姬公主：被動冷卻（死亡重置）、W 衝刺、R 吟唱；任務二十七移除強化普攻欄位；
     // 睡眠/中毒/奇諾比奧盾為全單位通用狀態（小兵/野怪亦有同欄位）
     peachPassiveCd: 0, peachDash: null, peachChannelR: null,
@@ -342,11 +344,16 @@ function makeHero(team, archetype, x, y, isPlayer) {
     stealthed: false, sheikStealthUntil: 0,
     sheikArmorShredUntil: 0, sheikArmorShredPct: 0, meleeRWindup: null,
     castLockTimer: 0, castLockTotal: 0,
+    attackLockUntil: 0, attackLockDur: 0,
+    atkChaseTarget: null, atkChaseMode: "auto", atkChaseAngle: null, atkChaseUntil: 0,
     yoneAtkCount: 0, yoneQStacks: 0, yoneQStackUntil: 0, yoneE: null, yoneRWindup: null,
     recoveryMpRate: 0, brickEWindup: null, brickRChannel: null, brickHookActive: false,
-    magePermAp: 0, mageEShieldUntil: 0, mageEBacklashDmg: 0, mageECastId: 0, _skillCastSeq: 0,
-    sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
+    magePermAp: 0, magePassiveCdUntil: 0, mageEShieldUntil: 0, mageEBacklashDmg: 0, mageECastId: 0, _skillCastSeq: 0,
+    sleepUntil: 0, sleepDur: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
+    levelUpFlashUntil: 0,
+    revealUntil: 0,
+    playerName: "",
     alive: true, respawn: 0, flash: 0, flashCrit: false,
     dashAfterimageT: 0, dashAfterimageCount: 0,
     kills: 0, deaths: 0, goldEarned: 0, dmgDealt: 0, streak: 0,
@@ -364,6 +371,8 @@ function heroStats(h) {
   var arch = ARCHETYPES[h.archetype];
   var d = (h.isPlayer || (typeof G !== "undefined" && G && G.online)) ? { hpMul: 1, adMul: 1, skillMul: 1 } : G.diff;
   var hasBuff = typeof G !== "undefined" && G && G.time < h.blueBuffUntil;
+  var hasEpicBuff = typeof G !== "undefined" && G && G.time < (h.epicBuffUntil || 0);
+  var epicOoc = hasEpicBuff && (G.time - (h.lastCombatAt || -99) >= 4.0) && (G.time - (h.lastDamagedAt || -99) >= 4.0);
   // 任務二十：成長步長 lvStep=(level-1)*0.72（Lv1 不變、Lv18 共 12.24 步，
   // 比舊 Lv12 的 11 步高約 11%，保留任務十九裝備差距不被基礎屬性蓋過）
   var lvStep = (h.level - 1) * 0.72;
@@ -417,7 +426,8 @@ function heroStats(h) {
           return a.kind === "sheikSmoke" && a.source === h &&
             distXY(h.x, h.y, a.x, a.y) <= a.r;
         })) ? 0.14 : 0) +
-      ((h.archetype === "assassin" && h.yoneE) ? 0.22 : 0)) +
+      ((h.archetype === "assassin" && h.yoneE) ? 0.22 : 0) +
+      (epicOoc ? 0.15 : 0)) +
       (h.bonusSpeedFlat || 0)) *
       ((h.archetype === "kong" && h.kongChargingQ) ? 0.65 :
        ((h.archetype === "samus" && h.samusChargingQ)
@@ -436,7 +446,7 @@ function heroStats(h) {
     tenacity: Math.min(0.40, (h.bonusTenacity || 0) +
       ((typeof G !== "undefined" && G && G.time < (h.tenacityUntil || 0)) ? 0.25 : 0)),
     skillMul: d.skillMul,
-    cdr: Math.min(0.5, h.bonusCdr + lifeCdr + (hasBuff ? 0.15 : 0))
+    cdr: Math.min(0.5, h.bonusCdr + lifeCdr + (hasBuff ? 0.15 : 0) + (hasEpicBuff ? 0.10 : 0))
   };
 }
 function refreshHero(h, keepRatio) {
@@ -487,9 +497,11 @@ function resetPassiveState(h) {
   h.stealthed = false; h.sheikStealthUntil = 0;   // 任務三十四：死亡/復活清隱匿與現形計時
   h.sheikArmorShredUntil = 0; h.sheikArmorShredPct = 0; h.meleeRWindup = null;
   h.castLockTimer = 0; h.castLockTotal = 0;
+  h.attackLockUntil = 0; h.attackLockDur = 0;
+  h.atkChaseTarget = null; h.atkChaseMode = "auto"; h.atkChaseAngle = null; h.atkChaseUntil = 0;
   h.yoneAtkCount = 0; h.yoneQStacks = 0; h.yoneQStackUntil = 0; h.yoneE = null; h.yoneRWindup = null;
   h.brickEWindup = null; h.brickRChannel = null; h.brickHookActive = false;
-  h.mageEShieldUntil = 0; h.mageEBacklashDmg = 0;
+  h.magePassiveCdUntil = 0; h.mageEShieldUntil = 0; h.mageEBacklashDmg = 0;
   if (h.archetype === "sheik") h.dashTime = 0;
   // 任務三十六：死亡/復活清裝備疊層與暫態；死神/涅槃冷卻與 reviveCount 跨死亡保留不清零
   h.steelStacks = 0; h.steelUntil = 0; h.omniArmed = false;
@@ -497,6 +509,7 @@ function resetPassiveState(h) {
   h.demonBurnUntil = 0; h.demonBurnDps = 0; h.demonBurnSource = null;
   h.itemInvincibleUntil = 0; h.tenacityUntil = 0; h.atkSpdDownUntil = 0;
   h.itemSpeedUntil = 0; h.itemSpeedFactor = 0; h.nirvanaUntil = 0; h.nirvanaStasisUntil = 0;
+  h.stunDur = 0; h.stunLabel = ""; h.sleepDur = 0; h.kongSuperArmorDur = 0;
 }
 function makeStructure(team, kind, s, order) {   // 任務十四：以沿線距離 s 生成（d=0）；任務三十碰撞 st.r 塔 40->30、主堡 52->38（視覺底座 render 維持原尺寸）
   // 任務四十六：提高防禦塔/主堡血量（外塔 4000、內塔 4500、主堡 5200）
@@ -519,11 +532,12 @@ function makeMonster(camp) {
     name: spec.label,
     x: c.x, y: c.y, homeX: c.x, homeY: c.y, r: spec.r,
     hp: spec.hp, maxHp: spec.hp, ad: spec.ad, speed: spec.speed, atkCdBase: spec.atkCd,
-    goldValue: spec.gold, xpValue: spec.xp, healPct: spec.healPct,
+    goldValue: spec.gold, xpValue: spec.xp, healPct: spec.healPct, healFlat: spec.healFlat || 0,
     respawnDur: spec.respawn, buffType: spec.buff,
     alive: false, spawnedOnce: false, atkCd: 0, flash: 0,
     facing: c.d < 0 ? (LANE.angle + Math.PI / 2) : (LANE.angle - Math.PI / 2),
     aggro: null, respawnAt: JUNGLE_INITIAL_SPAWN, respawns: 0,
+    leashRange: JUNGLE_LEASH_RANGE, leashOutTimer: 0,
     walkPhase: 0, moving: false, slowUntil: 0, slowFactor: 0, stunUntil: 0,
     shield: 0, shieldUntil: 0, sleepUntil: 0,
     poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
@@ -541,6 +555,11 @@ function setupWorld(diffKey, heroId, aiHeroId) {
     ? aiHeroId : others[Math.floor(Math.random() * others.length)];
   G.aiHeroId = aiArch;
   G.monsters = JUNGLE_CAMPS.map(makeMonster);
+  if (typeof makeEpicMonster === "function") {
+    var epicMon = makeEpicMonster();
+    G.epicMonster = epicMon;
+    G.monsters.push(epicMon);
+  }
   G.monster = G.monsters[0] || null;
   // 任務十二泉水/主堡分離：出生在各自泉水中心（藍 260,1820 / 紅 3640,260）
   var player = makeHero("blue", playerArch, FOUNTAIN_POS.blue.x, FOUNTAIN_POS.blue.y, true);
@@ -561,6 +580,74 @@ function setupWorld(diffKey, heroId, aiHeroId) {
   G.heroes.forEach(function (h) { refreshHero(h, false); h.hp = h.maxHp; h.mp = h.maxMp; });
   aiSpendSkillPoints(ai);   // 任務二十：AI 開局自動點第一招（玩家保留 1 點自選）
   G.cam.x = player.x; G.cam.y = player.y;
+}
+function getHeroSpawnPos(team, indexInTeam, teamCount) {
+  var base = FOUNTAIN_POS[team] || FOUNTAIN_POS.blue;
+  if (!teamCount || teamCount <= 1) return { x: base.x, y: base.y };
+  var step = 72;
+  var offset = (indexInTeam - (teamCount - 1) * 0.5) * step;
+  return {
+    x: clamp(base.x + LANE.nx * offset, 46, WORLD.w - 46),
+    y: clamp(base.y + LANE.ny * offset, 60, WORLD.h - 60)
+  };
+}
+function setupCustomWorld(matchConfig, localPeerId) {
+  var slots = (matchConfig && Array.isArray(matchConfig.slots)) ? matchConfig.slots : [];
+  var mySlot = slots.filter(function (s) { return !s.isBot && s.peerId === localPeerId; })[0] || slots[0];
+  var diffKey = (matchConfig && matchConfig.diffKey) || "normal";
+  G = newGameState(diffKey, (mySlot && mySlot.heroId) || "ranged");
+  G.matchConfig = matchConfig || null;
+  G.monsters = JUNGLE_CAMPS.map(makeMonster);
+  if (typeof makeEpicMonster === "function") {
+    var epicMon = makeEpicMonster();
+    G.epicMonster = epicMon;
+    G.monsters.push(epicMon);
+  }
+  G.monster = G.monsters[0] || null;
+  var teamTotals = { blue: 0, red: 0 };
+  var teamSeen = { blue: 0, red: 0 };
+  slots.forEach(function (sl) { if (sl && (sl.team === "blue" || sl.team === "red")) teamTotals[sl.team]++; });
+  G.heroes = [];
+  var localHero = null, firstEnemy = null;
+  slots.forEach(function (sl) {
+    if (!sl || !sl.heroId || !ARCHETYPES[sl.heroId]) return;
+    var team = sl.team === "red" ? "red" : "blue";
+    var idx = teamSeen[team]++;
+    var sp = getHeroSpawnPos(team, idx, teamTotals[team]);
+    var isMe = !sl.isBot && sl.peerId === localPeerId;
+    var h = makeHero(team, sl.heroId, sp.x, sp.y, isMe);
+    h.slotId = sl.slotId;
+    h.peerId = sl.peerId || null;
+    h.isBot = !!sl.isBot;
+    h.playerName = sl.name || (sl.isBot ? "標準電腦" : "");
+    h.spawnX = sp.x;
+    h.spawnY = sp.y;
+    h.facing = team === "blue" ? LANE.angle : LANE.angle + Math.PI;
+    if (h.isBot) {
+      aiSpendSkillPoints(h);
+    } else {
+      h.skillRanks = { q: 0, w: 0, e: 0, r: 0 };
+      h.skillPoints = 1;
+    }
+    G.heroes.push(h);
+    if (isMe) localHero = h;
+  });
+  if (!localHero) localHero = G.heroes[0];
+  firstEnemy = G.heroes.filter(function (h) { return localHero && h.team !== localHero.team; })[0] || G.heroes[1] || localHero;
+  G.player = localHero;
+  G.aiHero = firstEnemy;
+  G.aiHeroId = firstEnemy ? firstEnemy.archetype : G.heroId;
+  G.heroId = localHero ? localHero.archetype : G.heroId;
+  G.structures = [
+    makeStructure("blue", "nexus", 260, 2),
+    makeStructure("blue", "tower", 695, 1),
+    makeStructure("blue", "tower", 1270, 0),
+    makeStructure("red", "tower", LANE.len - 1270, 0),
+    makeStructure("red", "tower", LANE.len - 695, 1),
+    makeStructure("red", "nexus", LANE.len - 260, 2)
+  ];
+  G.heroes.forEach(function (h) { refreshHero(h, false); h.hp = h.maxHp; h.mp = h.maxMp; });
+  if (localHero) { G.cam.x = localHero.x; G.cam.y = localHero.y; }
 }
 function nexusOf(team) { return G.structures.filter(function (s) { return s.team === team && s.kind === "nexus"; })[0]; }
 function towersOf(team) { return G.structures.filter(function (s) { return s.team === team && s.kind === "tower" && s.alive; }); }
@@ -593,11 +680,10 @@ function gainXp(h, amt) {
     refreshHero(h, true);
     h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.18);
     h.mp = Math.min(h.maxMp, h.mp + h.maxMp * 0.25);
-    addText(h.x, h.y, "升級！Lv." + h.level, "#c084fc", true);
+    h.levelUpFlashUntil = G.time + 2.6;
     addParticles(h.x, h.y, 26, "#c084fc", 150, 0.7, 4);
     if (h.isPlayer) {
       sfx("level");
-      feed("你升到 " + h.level + " 級，獲得 1 技能點（點技能左上金色 + 升級）");
       updateSkillRankUI();
     } else {
       if (!(G && G.online)) aiSpendSkillPoints(h);   // AI 升級立即自動點技（線上對戰紅隊由玩家自選，不自動點）
@@ -649,6 +735,7 @@ function spawnWave() {
         sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
         redBurnUntil: 0, redBurnDps: 0, redBurnSource: null, redBurnTickAt: 0,
         toadShieldUntil: 0, toadOwner: null, toadDps: 0,
+        revealUntil: 0,
         speedBuffUntil: 0, speedBuffFactor: 0   // 任務二十六：碧姬 Q 加速/E 護盾/睡眠/中毒
       });
     });
@@ -659,7 +746,9 @@ function spawnWave() {
 function setLevel(h, lv) {
   // 任務二十：上限 18；技能點總量=等級（已花點數扣除），降到已花點數
   // 以下時重置技能等級（回到 1 級 = 全重置、1 點重選）。AI 立即自動點技。
+  var prevLv = h.level;
   h.level = clamp(lv, 1, MAX_LEVEL);
+  if (h.level > prevLv && G) h.levelUpFlashUntil = G.time + 2.2;
   h.xp = 0;
   h.xpNext = xpToNext(h.level);
   var spent = ["q", "w", "e", "r"].reduce(function (a, k) { return a + skillRankOf(h, k); }, 0);
