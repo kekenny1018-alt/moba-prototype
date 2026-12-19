@@ -1198,22 +1198,24 @@
   /* 任務三十八：平板 HUD 改由邏輯舞台尺寸判定的 :where(html.layout-tablet) 驅動
      （768<=邏輯寬<=1280、620<=邏輯高<=900），不再以物理 viewport 的
      orientation/寬高 media query 判定，直向旋轉與橫向直出同一套座標。 */
-  :where(html.layout-tablet) #topBtns { top: calc(8px + var(--safe-top)); left: calc(8px + var(--safe-left)); }
-  :where(html.layout-tablet) .iconBtn { width: 44px; height: 44px; font-size: 18px; border-radius: 12px; }
-  :where(html.layout-tablet) #settingsBtn { width: 44px; height: 44px; }
-  :where(html.layout-tablet) #shopBtn { min-width: 96px; height: 44px; font-size: 15px; padding: 0 12px; }
-  :where(html.layout-tablet) #shopGoldTag { font-size: 11px; padding: 1px 7px; margin-bottom: 3px; }
-  :where(html.layout-tablet) #quickRec { top: calc(90px + var(--safe-top)); left: calc(56px + var(--safe-left)); width: 140px; }
-  :where(html.layout-tablet) .recBtn { height: 44px; min-height: 44px; padding: 4px 7px; }
-  :where(html.layout-tablet) .recBtn .ric { font-size: 16px; }
-  :where(html.layout-tablet) .recBtn .rnm { font-size: 12px; }
-  :where(html.layout-tablet) .recBtn .rpr { font-size: 10.5px; }
-  :where(html.layout-tablet) .recBtn .rtag { font-size: 10px; }
-  :where(html.layout-tablet) #feed { top: calc(216px + var(--safe-top)); }
-  :where(html.layout-tablet) #minimap { width: 190px; height: 101px; }
-  :where(html.layout-tablet) #scoreChip { right: calc(216px + var(--safe-right)); font-size: 12px; padding: 5px 9px; }
-  :where(html.layout-tablet) #versionTag { right: calc(330px + var(--safe-right)); }
-  :where(html.layout-tablet) .train-quick-btn { top: calc(125px + var(--safe-top)); height: 34px; min-width: 88px; font-size: 12.5px; }
+  :where(html.layout-tablet) #minimapWrap { top: calc(10px + var(--safe-top)); left: calc(10px + var(--safe-left)); right: auto; padding: 5px; border-radius: 14px; z-index: 20; }
+  :where(html.layout-tablet) #minimap { width: 224px; height: 120px; border-radius: 10px; }
+  :where(html.layout-tablet) #topBtns { top: calc(148px + var(--safe-top)); left: calc(10px + var(--safe-left)); gap: 10px; align-items: flex-end; z-index: 20; }
+  :where(html.layout-tablet) .iconBtn { width: 66px; height: 66px; font-size: 27px; border-radius: 16px; }
+  :where(html.layout-tablet) #settingsBtn { width: 66px; height: 66px; }
+  :where(html.layout-tablet) #shopBtn { min-width: 144px; height: 66px; font-size: 22px; padding: 0 18px; border-radius: 16px; }
+  :where(html.layout-tablet) #shopGoldTag { font-size: 16px; padding: 2px 10px; margin-bottom: 4px; }
+  :where(html.layout-tablet) #quickRec { top: calc(250px + var(--safe-top)); left: calc(10px + var(--safe-left)); width: 220px; gap: 8px; z-index: 20; }
+  :where(html.layout-tablet) .recBtn { height: 64px; min-height: 64px; padding: 6px 11px; border-radius: 14px; gap: 9px; }
+  :where(html.layout-tablet) .recBtn .ric { font-size: 24px; }
+  :where(html.layout-tablet) .recBtn .rnm { font-size: 17px; }
+  :where(html.layout-tablet) .recBtn .rpr { font-size: 15px; }
+  :where(html.layout-tablet) .recBtn .rtag { font-size: 14px; }
+  :where(html.layout-tablet) #feed { top: calc(394px + var(--safe-top)); left: calc(10px + var(--safe-left)); max-width: 240px; }
+  :where(html.layout-tablet) #scoreChip { top: calc(10px + var(--safe-top)); right: calc(12px + var(--safe-right)); font-size: 18px; padding: 8px 16px; gap: 8px; z-index: 26; }
+  :where(html.layout-tablet) #scoreChip .sc-caret { font-size: 14px; }
+  :where(html.layout-tablet) #versionTag { top: calc(56px + var(--safe-top)); right: calc(16px + var(--safe-right)); font-size: 11px; }
+  :where(html.layout-tablet) .train-quick-btn { top: calc(74px + var(--safe-top)); right: calc(12px + var(--safe-right)); height: 50px; min-width: 132px; font-size: 18px; padding: 0 16px; z-index: 25; }
   :where(html.layout-tablet) #killBanner { top: calc(44px + var(--safe-top)); }
   :where(html.layout-tablet) #deathBanner { top: calc(46px + var(--safe-top)); }
   :where(html.layout-tablet) #joy { width: 156px; height: 156px; z-index: 12;

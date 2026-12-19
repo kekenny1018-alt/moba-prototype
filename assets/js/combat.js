@@ -189,9 +189,10 @@ function foxBasicHitPassive(source, target) {
 function foxFireTripleShot(h) {
   if (!h || h.archetype !== "fox" || !h.alive || !G || (h.foxTripleShots || 0) <= 0)
     return false;
+  var isFirstShot = h.foxTripleShots === 3;
   h.foxTripleShots -= 1;
   var s = heroStats(h);
-  var crit = nextRand() < s.crit;
+  var crit = isFirstShot ? true : (nextRand() < s.crit);
   var qRank = Math.max(1, h.foxTripleRank || skillRankOf(h, "q") || 1);
   var perShotRatio = 0.37 + (qRank - 1) * 0.015;   // 任務六十五：Lv1 37% ~ Lv5 43% 普攻（3發 111%~129%）
   var dmg = basicDamageOf(h) * perShotRatio * (crit ? s.critDmg : 1);
@@ -339,6 +340,7 @@ function sheikFireNeedle(h, angle, rm, ad, castCounts) {
   return true;
 }
 /* 任務二十八薩姆斯 R 雷射中斷（暈眩/擊退/睡眠/死亡/瞬移；普通傷害不中斷） */
+var SAMUS_BEAM_TURN_RATE = 1.05;   // v1.1-h：薩姆斯 R 雷射最大轉向角速度（約 60°/s）
 function interruptSamusBeam(h) {
   if (!h || !h.samusBeam) return false;
   h.samusBeam = null;
@@ -2569,10 +2571,11 @@ function castSkill(h, key, aim) {
     // 零式雷射光線（任務二十八；二十九縮短加寬）：原地 2.6s 鎖移動，
     // 每 0.2s 共 13 跳矩形 440x80 OBB 結算（updateHeroCommon）；
     // targetAngle 由玩家按住 R 拖曳（ui）或 AI 追蹤更新，實際 angle 以
-    // 2.5 rad/s 上限轉向；暈眩/擊退/睡眠/死亡/瞬移中斷，普通傷害不中斷
+    // SAMUS_BEAM_TURN_RATE (1.05 rad/s) 上限轉向；暈眩/擊退/睡眠/死亡/瞬移中斷，普通傷害不中斷
     h.facing = aim.angle; h.moving = false; h.dashTime = 0;
     h.samusBeam = { active: true, t: 0, dur: 2.6, tickT: 0, ticks: 0,
       angle: aim.angle, targetAngle: aim.angle, len: 440, halfW: 40,
+      turnRate: SAMUS_BEAM_TURN_RATE,
       rm: rm, ap: s.ap };
     addShield(h, Math.round((90 + 0.10 * h.maxHp + 0.45 * s.ap) * rm), 3.2, h);
     addParticles(h.x, h.y - 10, 30, "#38bdf8", 240, 0.55, 5);
@@ -3586,7 +3589,8 @@ function updateHeroCommon(h, dt) {
       var beam = h.samusBeam;
       beam.t += dt;
       h.moving = false;
-      var beamTurn = clamp(angDiff(beam.targetAngle, beam.angle), -2.5 * dt, 2.5 * dt);   // 任務二十九轉速 2.2->2.5
+      var maxTurn = (beam.turnRate || SAMUS_BEAM_TURN_RATE) * dt;
+      var beamTurn = clamp(angDiff(beam.targetAngle, beam.angle), -maxTurn, maxTurn);   // v1.1-h 轉速限速 2.5->1.05 rad/s
       beam.angle += beamTurn;
       h.facing = beam.angle;
       beam.tickT -= dt;

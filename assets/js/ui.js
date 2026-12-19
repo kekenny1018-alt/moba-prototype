@@ -1380,10 +1380,12 @@ document.querySelectorAll(".joyModeBtn").forEach(function (btn) {
     beep(880, 0.08, "triangle", 0.04);
   });
 });
-var minimapPreview = { active: false, pointerId: null, x: 0, y: 0 };
-function resetMinimapPreview() {
+var minimapPreview = { active: false, pointerId: null, x: 0, y: 0, snapBack: false };
+function resetMinimapPreview(shouldSnapBack) {
+  if (shouldSnapBack && minimapPreview.active) minimapPreview.snapBack = true;
   minimapPreview.active = false;
   minimapPreview.pointerId = null;
+  if (shouldSnapBack && typeof updateCamera === "function") updateCamera(0);
 }
 function minimapEventToWorld(e) {
   if (!mm) return null;
@@ -1412,9 +1414,11 @@ function minimapEventToWorld(e) {
     var w = minimapEventToWorld(e);
     if (!w) return;
     minimapPreview.active = true;
+    minimapPreview.snapBack = false;
     minimapPreview.pointerId = e.pointerId;
     minimapPreview.x = w.x;
     minimapPreview.y = w.y;
+    if (typeof updateCamera === "function") updateCamera(0);
     try { mm.setPointerCapture(e.pointerId); } catch (err) {}
   });
   mm.addEventListener("pointermove", function (e) {
@@ -1425,11 +1429,12 @@ function minimapEventToWorld(e) {
     if (!w) return;
     minimapPreview.x = w.x;
     minimapPreview.y = w.y;
+    if (typeof updateCamera === "function") updateCamera(0);
   });
   function onMmEnd(e) {
     if (!minimapPreview.active) return;
     if (e && e.pointerId != null && minimapPreview.pointerId != null && e.pointerId !== minimapPreview.pointerId) return;
-    resetMinimapPreview();
+    resetMinimapPreview(true);
   }
   mm.addEventListener("pointerup", onMmEnd);
   mm.addEventListener("pointercancel", onMmEnd);
