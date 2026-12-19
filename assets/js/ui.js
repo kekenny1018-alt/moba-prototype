@@ -99,48 +99,72 @@ function feed(msg) {
   setTimeout(function () { div.style.opacity = "0"; }, 3800);
   setTimeout(function () { if (div.parentNode) div.parentNode.removeChild(div); }, 4500);
 }
-/* Gemini 任務六：擊殺播報佇列控制器（DOM 快取，不在 updateHUD 內操作；
-   佇列上限 3，依序播放，僅 transform+opacity 動畫） */
+/* v1.1-a：傳說對決風格擊殺播報（DOM 快取；連續擊殺平滑替換更新，不堆疊佔滿畫面） */
 var KB_DOM = null;
-var KB_QUEUE = [];
-var KB_TIMER = 0;
 var KB_HIDE_TIMER = 0;
 function initKillBanner() {
+  var el = document.getElementById("killBanner");
   KB_DOM = {
-    el: document.getElementById("killBanner"),
-    badge: document.getElementById("kbBadge"),
-    title: document.getElementById("kbTitle"),
-    sub: document.getElementById("kbSub")
+    el: el,
+    leftAvatar: document.getElementById("kbLeftAvatar"),
+    leftCanvas: document.getElementById("kbLeftCanvas"),
+    leftName: document.getElementById("kbLeftName"),
+    rightAvatar: document.getElementById("kbRightAvatar"),
+    rightCanvas: document.getElementById("kbRightCanvas"),
+    rightName: document.getElementById("kbRightName"),
+    center: el ? el.querySelector(".kb-center") : null,
+    tag: document.getElementById("kbTag"),
+    label: document.getElementById("kbLabel"),
+    slash: document.getElementById("kbSlash")
   };
 }
-function enqueueKillBanner(badge, title, sub, tone, durMs) {
+function enqueueKillBanner(payload, title, sub, tone, durMs) {
   if (!KB_DOM || !KB_DOM.el) return;
-  if (KB_QUEUE.length >= 3) KB_QUEUE.shift();
-  KB_QUEUE.push({ badge: badge, title: title, sub: sub, tone: tone || "blue", dur: durMs || 2400 });
-  if (!KB_TIMER) playNextKillBanner();
-}
-function playNextKillBanner() {
-  if (!KB_DOM || !KB_DOM.el) return;
-  if (KB_QUEUE.length === 0) { KB_TIMER = 0; return; }
-  var item = KB_QUEUE.shift();
-  KB_DOM.badge.textContent = item.badge;
-  KB_DOM.title.textContent = item.title;
-  KB_DOM.sub.textContent = item.sub;
-  KB_DOM.el.className = "kb-wrap tone-" + item.tone + " show";
+  var data;
+  if (payload && typeof payload === "object") {
+    data = payload;
+  } else {
+    data = {
+      killerArch: null, killerTeam: tone === "red" ? "red" : (tone === "blue" ? "blue" : "neutral"),
+      killerIcon: typeof payload === "string" ? payload : "⚔️", killerName: "",
+      victimArch: null, victimTeam: tone === "red" ? "blue" : "red",
+      victimName: "", label: title || "擊殺", tag: sub || "",
+      tone: tone || "blue", durMs: durMs || 2500
+    };
+  }
+  var el = KB_DOM.el;
+  var kTeam = data.killerTeam === "red" ? "red" : (data.killerTeam === "blue" ? "blue" : "neutral");
+  var vTeam = data.victimTeam === "blue" ? "blue" : (data.victimTeam === "red" ? "red" : "neutral");
+  var bannerTone = data.tone || kTeam;
+  var dur = data.durMs || 2500;
+
+  if (KB_DOM.leftAvatar) KB_DOM.leftAvatar.className = "kb-avatar ring-" + kTeam;
+  if (KB_DOM.rightAvatar) KB_DOM.rightAvatar.className = "kb-avatar ring-" + vTeam;
+  if (typeof drawHeroPortraitCanvas === "function") {
+    drawHeroPortraitCanvas(KB_DOM.leftCanvas, data.killerArch || null, kTeam, data.killerIcon || "⚔️");
+    drawHeroPortraitCanvas(KB_DOM.rightCanvas, data.victimArch || null, vTeam, data.victimIcon || "💀");
+  }
+  if (KB_DOM.leftName) KB_DOM.leftName.textContent = data.killerName || "";
+  if (KB_DOM.rightName) KB_DOM.rightName.textContent = data.victimName || "";
+  if (KB_DOM.label) KB_DOM.label.textContent = data.label || "擊殺";
+  var tagText = data.tag || "";
+  if (KB_DOM.tag) KB_DOM.tag.textContent = tagText;
+  if (KB_DOM.center) KB_DOM.center.classList.toggle("has-tag", !!tagText);
+
+  var wasShown = el.classList.contains("show");
+  el.className = "kb-wrap tone-" + bannerTone;
+  void el.offsetWidth;
+  el.classList.add("show");
+  if (wasShown) el.classList.add("kb-refresh");
+
   clearTimeout(KB_HIDE_TIMER);
   KB_HIDE_TIMER = setTimeout(function () {
-    if (KB_DOM && KB_DOM.el) KB_DOM.el.classList.remove("show");
-  }, item.dur);
-  KB_TIMER = setTimeout(function () {
-    KB_TIMER = 0;
-    playNextKillBanner();
-  }, item.dur + 260);
+    if (KB_DOM && KB_DOM.el) KB_DOM.el.classList.remove("show", "kb-refresh");
+  }, dur);
 }
 function resetKillBanner() {
-  KB_QUEUE.length = 0;
-  clearTimeout(KB_TIMER);
   clearTimeout(KB_HIDE_TIMER);
-  KB_TIMER = 0;
+  KB_HIDE_TIMER = 0;
   if (KB_DOM && KB_DOM.el) KB_DOM.el.className = "kb-wrap";
 }
 function skillFail(key, msg) {

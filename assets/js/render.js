@@ -131,8 +131,41 @@ function drawHeroLowHpFlash(x, y, w, h, ratio, now) {
   ctx.lineWidth = 1.4;
   ctx.strokeRect(x - w / 2 - 1.2, y - 1.2, w + 2.4, h + 2.4);
 }
-function drawLevelHexBadge(cx, cy, r, level) {
+function drawLevelHexBadge(cx, cy, r, level, glow, now) {
   ctx.save();
+  var isBurst = !!(glow && glow.burst);
+  var isPulse = !!(glow && glow.pulse);
+  var lit = isBurst || isPulse;
+  var pulse = 0;
+  if (lit) {
+    pulse = (typeof reducedMotion !== "undefined" && reducedMotion)
+      ? 0.72
+      : (0.5 + 0.5 * Math.sin((now || 0) / (isBurst ? 105 : 220)));
+    var auraR = r * (isBurst ? 2.15 : 1.75);
+    var ag = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, auraR);
+    var alphaCore = isBurst ? (0.48 + 0.42 * pulse) : (0.28 + 0.30 * pulse);
+    ag.addColorStop(0, "rgba(253,224,71," + alphaCore.toFixed(3) + ")");
+    ag.addColorStop(0.55, "rgba(245,158,11," + (alphaCore * 0.48).toFixed(3) + ")");
+    ag.addColorStop(1, "rgba(251,191,36,0)");
+    ctx.fillStyle = ag;
+    ctx.beginPath();
+    ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+    ctx.fill();
+    if (isBurst) {
+      var fl = clamp(glow.flashLeft || 0, 0, 1);
+      var ringR = r + 2 + (1 - fl) * 7.5;
+      ctx.beginPath();
+      for (var ri = 0; ri < 6; ri++) {
+        var ra = -Math.PI / 2 + ri * Math.PI / 3;
+        var rpx = cx + Math.cos(ra) * ringR, rpy = cy + Math.sin(ra) * ringR;
+        if (ri === 0) ctx.moveTo(rpx, rpy); else ctx.lineTo(rpx, rpy);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = "rgba(254,240,138," + (fl * 0.9).toFixed(3) + ")";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+  }
   ctx.beginPath();
   for (var i = 0; i < 6; i++) {
     var a = -Math.PI / 2 + i * Math.PI / 3;
@@ -141,20 +174,65 @@ function drawLevelHexBadge(cx, cy, r, level) {
   }
   ctx.closePath();
   var bg = ctx.createRadialGradient(cx, cy - r * 0.25, 1, cx, cy, r);
-  bg.addColorStop(0, "#1e293b");
-  bg.addColorStop(1, "#090d16");
+  if (lit) {
+    bg.addColorStop(0, isBurst ? "#fde047" : "#f59e0b");
+    bg.addColorStop(0.55, isBurst ? "#b45309" : "#78350f");
+    bg.addColorStop(1, "#1e1b0b");
+  } else {
+    bg.addColorStop(0, "#1e293b");
+    bg.addColorStop(1, "#090d16");
+  }
   ctx.fillStyle = bg;
   ctx.fill();
-  ctx.strokeStyle = "#facc15";
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = lit ? (pulse > 0.55 ? "#fef9c3" : "#fde047") : "#facc15";
+  ctx.lineWidth = isBurst ? 2.2 : (isPulse ? 1.9 : 1.6);
   ctx.stroke();
   ctx.font = "900 10.5px 'PingFang TC','Microsoft JhengHei',sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#fef3c7";
+  if (lit) {
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = "rgba(15,10,0,.9)";
+    ctx.strokeText(String(level), cx, cy + 0.6);
+    ctx.fillStyle = "#ffffff";
+  } else {
+    ctx.fillStyle = "#fef3c7";
+  }
   ctx.fillText(String(level), cx, cy + 0.6);
   ctx.textBaseline = "alphabetic";
   ctx.restore();
+}
+function getHeroOverheadStatus(h) {
+  if (!h || !G) return null;
+  var stunLeft = (typeof isStunned === "function" && isStunned(h)) ? Math.max(0, (h.stunUntil || 0) - G.time) : 0;
+  var sleepLeft = (typeof isSleeping === "function" && isSleeping(h)) ? Math.max(0, (h.sleepUntil || 0) - G.time) : 0;
+  if (stunLeft > 0 || sleepLeft > 0) {
+    if (sleepLeft > stunLeft) {
+      return { kind: "cc", label: "睡眠", ratio: clamp(sleepLeft / Math.max(0.05, h.sleepDur || 2.0), 0, 1) };
+    }
+    return { kind: "cc", label: h.stunLabel || "暈眩", ratio: clamp(stunLeft / Math.max(0.05, h.stunDur || 0.5), 0, 1) };
+  }
+  if (typeof hasSuperArmor === "function" && hasSuperArmor(h)) {
+    var saRatio = 1;
+    if (h.samusBeam) {
+      saRatio = clamp((h.samusBeam.dur - h.samusBeam.t) / Math.max(0.05, h.samusBeam.dur), 0, 1);
+    } else if (h.kongLaunch) {
+      var klCast = h.kongLaunch.castDur || 0.75;
+      var klFly = h.kongLaunch.flyDur || 0.45;
+      var klTot = Math.max(0.05, klCast + klFly);
+      var klEl = h.kongLaunch.phase === "fly" ? (klCast + h.kongLaunch.t) : h.kongLaunch.t;
+      saRatio = clamp(1 - klEl / klTot, 0, 1);
+    } else if (h.kongChargingQ) {
+      var maxH = (typeof KONG_MAX_HOLD === "number" ? KONG_MAX_HOLD : 2.4);
+      saRatio = clamp(1 - (h.kongHoldTime || 0) / Math.max(0.05, maxH), 0, 1);
+    } else if (h.kongWindup) {
+      saRatio = clamp(1 - h.kongWindup.t / Math.max(0.05, h.kongWindup.dur), 0, 1);
+    } else {
+      saRatio = clamp(((h.kongSuperArmorUntil || 0) - G.time) / Math.max(0.05, h.kongSuperArmorDur || 0.25), 0, 1);
+    }
+    return { kind: "armor", label: "霸體", ratio: saRatio };
+  }
+  return null;
 }
 /* 任務三十一：剩餘血量整數數字僅防禦塔/主堡（英雄僅刻度、小兵野怪皆無）；
    血條中央 9.5px 粗白字＋黑描邊，LOW_FX 無陰影濾鏡。 */
@@ -1656,6 +1734,85 @@ function drawHeroPreviewCanvas(canvas, archId, team, now) {
   }
 }
 
+function drawHeroPortraitCanvas(canvas, archId, team, fallbackEmoji) {
+  if (!canvas) return;
+  var pctx = canvas.getContext("2d");
+  if (!pctx) return;
+  var cw = canvas.width || 112, ch = canvas.height || 112;
+  var cx = cw * 0.5, cy = ch * 0.5;
+  var tm = team === "red" ? "red" : (team === "blue" ? "blue" : "neutral");
+  var col = TEAM[tm] || { main: "#fb923c", light: "#fed7aa", dark: "#431407" };
+  pctx.setTransform(1, 0, 0, 1, 0, 0);
+  pctx.clearRect(0, 0, cw, ch);
+
+  var bg = pctx.createRadialGradient(cx, cy * 0.72, 6, cx, cy, cw * 0.52);
+  if (tm === "red") {
+    bg.addColorStop(0, "#5c1724");
+    bg.addColorStop(0.7, "#2a0b12");
+    bg.addColorStop(1, "#120408");
+  } else if (tm === "blue") {
+    bg.addColorStop(0, "#15406b");
+    bg.addColorStop(0.7, "#0b1e36");
+    bg.addColorStop(1, "#040d1a");
+  } else {
+    bg.addColorStop(0, "#4a2c12");
+    bg.addColorStop(0.7, "#211408");
+    bg.addColorStop(1, "#0e0804");
+  }
+  pctx.fillStyle = bg;
+  pctx.beginPath(); pctx.arc(cx, cy, cw * 0.5, 0, Math.PI * 2); pctx.fill();
+
+  pctx.save();
+  pctx.beginPath(); pctx.arc(cx, cy, cw * 0.5 - 1, 0, Math.PI * 2); pctx.clip();
+
+  if (archId && ARCHETYPES[archId]) {
+    var sp = getHeroSprite(archId);
+    if (sp && sp.canvas) {
+      var boxD = cw * 0.96;
+      var sc = Math.min(boxD / sp.w, boxD / sp.h);
+      var dw = sp.w * sc, dh = sp.h * sc;
+      pctx.drawImage(sp.canvas, cx - dw / 2, cy - dh / 2 + 2, dw, dh);
+    } else {
+      var prevCtx = ctx;
+      ctx = pctx;
+      try {
+        var mh = {
+          kind: "hero", team: tm === "neutral" ? "blue" : tm, archetype: archId, alive: true,
+          x: 0, y: 0, r: 24, facing: tm === "red" ? Math.PI : 0,
+          propFlipY: tm === "red" ? -1 : 1, _faceDirCur: tm === "red" ? -1 : 1,
+          walkPhase: 0, moving: false, atkAnim: 0, castAnim: 0, flash: 0, flashCrit: false,
+          shield: 0, kongChargingQ: false, kongChargedAtkReady: false,
+          samusChargingQ: false, samusBeam: null, samusEmpoweredAtk: false
+        };
+        ctx.save();
+        ctx.translate(cx, cy + cw * 0.08);
+        ctx.scale(cw / 64, ch / 64);
+        drawHeroVectorBody(mh, col, 0);
+        ctx.restore();
+      } finally {
+        ctx = prevCtx;
+      }
+      if (typeof Image !== "undefined" && HERO_SPRITES[archId] && HERO_SPRITES[archId].state === "loading") {
+        var loadImg = HERO_SPRITES[archId].img;
+        if (loadImg) {
+          var prevOnload = loadImg.onload;
+          loadImg.onload = function () {
+            if (prevOnload) prevOnload.apply(this, arguments);
+            drawHeroPortraitCanvas(canvas, archId, team, fallbackEmoji);
+          };
+        }
+      }
+    }
+  } else {
+    pctx.font = Math.round(cw * 0.46) + "px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+    pctx.textAlign = "center";
+    pctx.textBaseline = "middle";
+    pctx.fillStyle = "#f8fafc";
+    pctx.fillText(fallbackEmoji || "💀", cx, cy + 2);
+  }
+  pctx.restore();
+}
+
 function drawHero(h, now) {
   if (!h.alive) return;
   var col = TEAM[h.team];
@@ -1928,14 +2085,44 @@ function drawHero(h, now) {
   var barX = h.x - 32, barCx = barX + barW / 2;
   var hpY = h.y - 54, mpY = hpY + hpH + gapH;
 
-  // 角色名稱水平置中於血條正上方
-  ctx.font = "900 13.5px 'PingFang TC','Microsoft JhengHei',sans-serif";
-  ctx.textAlign = "center";
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "rgba(4,10,18,.90)";
-  ctx.strokeText(h.name, barCx, hpY - 6);
-  ctx.fillStyle = h.isPlayer ? "#e0f2fe" : "#ffe4e6";
-  ctx.fillText(h.name, barCx, hpY - 6);
+  // 角色名稱水平置中於血條正上方（硬控／霸體期間暫時取代為狀態字樣＋極細倒數條）
+  var ovStatus = getHeroOverheadStatus(h);
+  if (ovStatus) {
+    var isArmor = ovStatus.kind === "armor";
+    ctx.font = "900 13.5px 'PingFang TC','Microsoft JhengHei',sans-serif";
+    ctx.textAlign = "center";
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = "rgba(4,10,18,.94)";
+    ctx.strokeText(ovStatus.label, barCx, hpY - 9.5);
+    ctx.fillStyle = isArmor ? "#fde047" : "#f8fafc";
+    ctx.fillText(ovStatus.label, barCx, hpY - 9.5);
+
+    var ccBarH = 2.5, ccBarY = hpY - 5.2;
+    ctx.fillStyle = "rgba(4,10,18,.92)";
+    ctx.fillRect(barX - 0.5, ccBarY - 0.5, barW + 1, ccBarH + 1);
+    var ccFillW = Math.max(0, barW * clamp(ovStatus.ratio, 0, 1));
+    if (ccFillW > 0) {
+      var ccg = ctx.createLinearGradient(barX, ccBarY, barX + barW, ccBarY);
+      if (isArmor) {
+        ccg.addColorStop(0, "#f59e0b");
+        ccg.addColorStop(1, "#fef08a");
+      } else {
+        ccg.addColorStop(0, "#fde68a");
+        ccg.addColorStop(0.5, "#f8fafc");
+        ccg.addColorStop(1, "#ffffff");
+      }
+      ctx.fillStyle = ccg;
+      ctx.fillRect(barX, ccBarY, ccFillW, ccBarH);
+    }
+  } else {
+    ctx.font = "900 13.5px 'PingFang TC','Microsoft JhengHei',sans-serif";
+    ctx.textAlign = "center";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(4,10,18,.90)";
+    ctx.strokeText(h.name, barCx, hpY - 6);
+    ctx.fillStyle = h.isPlayer ? "#e0f2fe" : "#ffe4e6";
+    ctx.fillText(h.name, barCx, hpY - 6);
+  }
 
   // 統一深色長方外框與底軌
   ctx.fillStyle = "rgba(4,10,18,.92)";
@@ -2001,12 +2188,20 @@ function drawHero(h, now) {
     ctx.fillRect(barX, mpY, mpW, mpH);
   }
 
-  // 左側深底金邊六角形等級徽章
-  drawLevelHexBadge(barX - 5, hpY + totH / 2, 9.5, h.level);
+  // 左側深底金邊六角形等級徽章（升級瞬間與有未分配技能點時發亮／脈衝提醒）
+  var lvBurst = !!(G.time < (h.levelUpFlashUntil || 0));
+  var lvUnspent = !!(h.isPlayer && (h.skillPoints || 0) > 0 && typeof canLevelSkill === "function" &&
+    (canLevelSkill(h, "q") || canLevelSkill(h, "w") || canLevelSkill(h, "e") || canLevelSkill(h, "r")));
+  var lvGlow = (lvBurst || lvUnspent) ? {
+    burst: lvBurst,
+    pulse: lvUnspent,
+    flashLeft: lvBurst ? clamp((h.levelUpFlashUntil - G.time) / 2.6, 0, 1) : 0
+  } : null;
+  drawLevelHexBadge(barX - 5, hpY + totH / 2, 9.5, h.level, lvGlow, now);
 
   if (isStunned(h)) {
-    ctx.font = "23px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("💫", barCx, hpY - 24);
+    ctx.font = "16px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("💫", barCx, hpY - 26);
   }
   drawUnitStatus(h, now, 86);   // 任務二十六：奇諾比奧盾光環/睡眠 Zzz/中毒氣泡
   if (lockTower && h.isPlayer) {

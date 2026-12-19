@@ -201,8 +201,6 @@ function levelUpSkill(h, key) {
   if (h.isPlayer) {
     beep(990, 0.12, "triangle", 0.07, 1320);
     addParticles(h.x, h.y - 12, 16, "#ffd166", 170, 0.45, 4);
-    feed(skillDef(h, key).name + " 升到 " + h.skillRanks[key] + " 級" +
-      (h.skillPoints > 0 ? "（剩 " + h.skillPoints + " 技能點）" : ""));
     updateSkillRankUI();
   }
   return true;
@@ -301,7 +299,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     redBurnUntil: 0, redBurnDps: 0, redBurnSource: null, redBurnTickAt: 0,
     itemSpeedUntil: 0, itemSpeedFactor: 0,
     cds: { q: 0, w: 0, e: 0, r: 0 }, cdTotals: { q: 1, w: 1, e: 1, r: 1 }, atkCd: 0, atkAnim: 0, atkAnimAngle: 0, atkFaceAngle: initFacing, atkFaceTimer: 0, castAnim: 0,
-    slowUntil: 0, slowFactor: 0, stunUntil: 0, healCutUntil: 0,
+    slowUntil: 0, slowFactor: 0, stunUntil: 0, stunDur: 0, stunLabel: "", healCutUntil: 0,
     blueBuffUntil: 0, redBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99,
     dashTime: 0, dashVx: 0, dashVy: 0, empowered: false, dashHitDone: false, trainHpBonus: 0,
     speedBuffUntil: 0, speedBuffFactor: 0,   // 任務七：刺客幽影步短暫加速計時器（遊俠翻滾加速共用）
@@ -322,7 +320,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     // 任務十森喜鋼專用狀態（開局/復活/死亡重置歸零）
     kongChargingQ: false, kongChargeTime: 0, kongHoldTime: 0, kongMaxCharge: 1.4,
     kongChargedAtkReady: false, kongChargeRatio: 0,
-    kongSuperArmorUntil: 0, kongWindup: null, kongLaunch: null, kongFullNotified: false,
+    kongSuperArmorUntil: 0, kongSuperArmorDur: 0, kongWindup: null, kongLaunch: null, kongFullNotified: false,
     // 任務二十六碧姬公主：被動冷卻（死亡重置）、W 衝刺、R 吟唱；任務二十七移除強化普攻欄位；
     // 睡眠/中毒/奇諾比奧盾為全單位通用狀態（小兵/野怪亦有同欄位）
     peachPassiveCd: 0, peachDash: null, peachChannelR: null,
@@ -345,8 +343,9 @@ function makeHero(team, archetype, x, y, isPlayer) {
     yoneAtkCount: 0, yoneQStacks: 0, yoneQStackUntil: 0, yoneE: null, yoneRWindup: null,
     recoveryMpRate: 0, brickEWindup: null, brickRChannel: null, brickHookActive: false,
     magePermAp: 0, mageEShieldUntil: 0, mageEBacklashDmg: 0, mageECastId: 0, _skillCastSeq: 0,
-    sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
+    sleepUntil: 0, sleepDur: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
+    levelUpFlashUntil: 0,
     alive: true, respawn: 0, flash: 0, flashCrit: false,
     dashAfterimageT: 0, dashAfterimageCount: 0,
     kills: 0, deaths: 0, goldEarned: 0, dmgDealt: 0, streak: 0,
@@ -497,6 +496,7 @@ function resetPassiveState(h) {
   h.demonBurnUntil = 0; h.demonBurnDps = 0; h.demonBurnSource = null;
   h.itemInvincibleUntil = 0; h.tenacityUntil = 0; h.atkSpdDownUntil = 0;
   h.itemSpeedUntil = 0; h.itemSpeedFactor = 0; h.nirvanaUntil = 0; h.nirvanaStasisUntil = 0;
+  h.stunDur = 0; h.stunLabel = ""; h.sleepDur = 0; h.kongSuperArmorDur = 0;
 }
 function makeStructure(team, kind, s, order) {   // 任務十四：以沿線距離 s 生成（d=0）；任務三十碰撞 st.r 塔 40->30、主堡 52->38（視覺底座 render 維持原尺寸）
   // 任務四十六：提高防禦塔/主堡血量（外塔 4000、內塔 4500、主堡 5200）
@@ -593,11 +593,10 @@ function gainXp(h, amt) {
     refreshHero(h, true);
     h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.18);
     h.mp = Math.min(h.maxMp, h.mp + h.maxMp * 0.25);
-    addText(h.x, h.y, "升級！Lv." + h.level, "#c084fc", true);
+    h.levelUpFlashUntil = G.time + 2.6;
     addParticles(h.x, h.y, 26, "#c084fc", 150, 0.7, 4);
     if (h.isPlayer) {
       sfx("level");
-      feed("你升到 " + h.level + " 級，獲得 1 技能點（點技能左上金色 + 升級）");
       updateSkillRankUI();
     } else {
       if (!(G && G.online)) aiSpendSkillPoints(h);   // AI 升級立即自動點技（線上對戰紅隊由玩家自選，不自動點）
@@ -659,7 +658,9 @@ function spawnWave() {
 function setLevel(h, lv) {
   // 任務二十：上限 18；技能點總量=等級（已花點數扣除），降到已花點數
   // 以下時重置技能等級（回到 1 級 = 全重置、1 點重選）。AI 立即自動點技。
+  var prevLv = h.level;
   h.level = clamp(lv, 1, MAX_LEVEL);
+  if (h.level > prevLv && G) h.levelUpFlashUntil = G.time + 2.2;
   h.xp = 0;
   h.xpNext = xpToNext(h.level);
   var spent = ["q", "w", "e", "r"].reduce(function (a, k) { return a + skillRankOf(h, k); }, 0);
