@@ -346,6 +346,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     sleepUntil: 0, sleepDur: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     levelUpFlashUntil: 0,
+    revealUntil: 0,
     playerName: "",
     alive: true, respawn: 0, flash: 0, flashCrit: false,
     dashAfterimageT: 0, dashAfterimageCount: 0,
@@ -649,6 +650,7 @@ function spawnWave() {
         sleepUntil: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
         redBurnUntil: 0, redBurnDps: 0, redBurnSource: null, redBurnTickAt: 0,
         toadShieldUntil: 0, toadOwner: null, toadDps: 0,
+        revealUntil: 0,
         speedBuffUntil: 0, speedBuffFactor: 0   // 任務二十六：碧姬 Q 加速/E 護盾/睡眠/中毒
       });
     });

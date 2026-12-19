@@ -521,6 +521,10 @@ function computeFlickerTarget(h, angle, dist) {
   var d = (typeof dist === "number" && isFinite(dist)) ? dist : FLICKER_DIST;
   var rawX = h.x + Math.cos(angle) * d, rawY = h.y + Math.sin(angle) * d;
   var x = clamp(rawX, 46, WORLD.w - 46), y = clamp(rawY, 60, WORLD.h - 60);
+  if (typeof resolveWallPoint === "function") {
+    var wr = resolveWallPoint(x, y, h.r || 24);
+    x = wr.x; y = wr.y;
+  }
   return { rawX: rawX, rawY: rawY, x: x, y: y,
            clamped: Math.sqrt((x - rawX) * (x - rawX) + (y - rawY) * (y - rawY)) > 1.5 };
 }
@@ -793,6 +797,9 @@ function damage(target, amount, source, opts) {
     addText(target.x, target.y, "⚡ 能量力場", "#7dd3fc", true);
   }
   // 塔仇恨：英雄在塔下打敵方英雄，塔轉火
+  if (source && (source.kind === "hero" || source.kind === "minion") && !opts.isDot && target && target.team !== source.team) {
+    if (typeof markActionReveal === "function") markActionReveal(source, typeof BUSH_REVEAL_DUR === "number" ? BUSH_REVEAL_DUR : 1.5);
+  }
   if (source && source.kind === "hero" && target.kind === "hero" && source.team !== target.team) {
     G.structures.forEach(function (s) {
       // 任務十二：主堡同塔仇恨——在主堡下打其隊友，主堡轉火（射程+30 內）
@@ -801,9 +808,10 @@ function damage(target, amount, source, opts) {
         s.aggroHero = source; s.aggroUntil = G.time + 3;
       }
     });
-    // 附近小兵保護自家英雄
+    // 附近小兵保護自家英雄（需可見才建立仇恨）
     G.minions.forEach(function (m) {
-      if (m.alive && m.team === target.team && dist(m, source) < 320) {
+      if (m.alive && m.team === target.team && dist(m, source) < 320 &&
+          (typeof canTeamSee !== "function" || canTeamSee(m.team, source))) {
         m.aggroTarget = source; m.aggroUntil = G.time + 2.2;
       }
     });
@@ -987,7 +995,7 @@ function killUnit(target, source, opts) {
     if (hh.sheikMarks) delete hh.sheikMarks[target._sheikUid];
   });
   if (target.kind === "minion" || target.kind === "monster") {
-    target.sleepUntil = 0; target.sleepDur = 0; target.stunDur = 0; target.stunLabel = ""; target.poisonUntil = 0; target.poisonDps = 0;
+    target.sleepUntil = 0; target.sleepDur = 0; target.stunDur = 0; target.stunLabel = ""; target.revealUntil = 0; target.poisonUntil = 0; target.poisonDps = 0;
     target.shield = 0; target.toadShieldUntil = 0; target.toadOwner = null; target.toadDps = 0;
   }
   var col = TEAM[target.team].main;
@@ -1059,7 +1067,7 @@ function killUnit(target, source, opts) {
     target.samusChargeAngle = null; target.samusFullNotified = false;
     if (samusWasCharging) samusStartCooldown(target);
     if (target.ai) target.ai.samusReleaseAt = 0;   // 任務二十九：死亡清 AI 蓄能放開排程
-    target.sleepUntil = 0; target.sleepDur = 0; target.stunDur = 0; target.stunLabel = ""; target.poisonUntil = 0; target.poisonDps = 0;
+    target.sleepUntil = 0; target.sleepDur = 0; target.stunDur = 0; target.stunLabel = ""; target.revealUntil = 0; target.poisonUntil = 0; target.poisonDps = 0;
     target.toadShieldUntil = 0; target.toadOwner = null; target.toadDps = 0;
     target.sheikArmorShredUntil = 0; target.sheikArmorShredPct = 0;
     target.meleeRWindup = null; target.yoneRWindup = null;
@@ -1181,11 +1189,13 @@ function nearestEnemyUnit(unit, maxDist, includeHero) {
   var best = null, bd = maxDist;
   G.minions.forEach(function (m) {
     if (!m.alive || m.team === unit.team) return;
+    if (typeof canTeamSee === "function" && !canTeamSee(unit.team, m)) return;
     var d = dist(unit, m);
     if (d < bd) { bd = d; best = m; }
   });
   if (includeHero) G.heroes.forEach(function (h) {
     if (!h.alive || h.team === unit.team || sheikIsStealthed(h)) return;   // 任務三十四：隱匿不可鎖定
+    if (typeof canTeamSee === "function" && !canTeamSee(unit.team, h)) return;
     var d = dist(unit, h);
     if (d < bd) { bd = d; best = h; }
   });
@@ -1201,6 +1211,7 @@ function moveToward(unit, tx, ty, dt, speed) {
   unit.facing = Math.atan2(dy, dx);
   var step = Math.min(d, speed * dt);
   unit.x += dx / d * step; unit.y += dy / d * step;
+  if (typeof resolveTerrainWalls === "function") resolveTerrainWalls(unit);
   unit.moving = true; unit.walkPhase = (unit.walkPhase || 0) + dt * 9;
   return d;
 }
@@ -1219,7 +1230,9 @@ function updateTower(t, dt) {
   t.atkCd -= dt; t.flash = Math.max(0, t.flash - dt);
   var RANGE = structureRange(t), target = null;
 
-  if (t.aggroHero && t.aggroHero.alive && !isKongFlying(t.aggroHero) && !sheikIsStealthed(t.aggroHero) && G.time < t.aggroUntil && dist(t, t.aggroHero) <= RANGE + 30) {   // 任務三十四：塔不可鎖定隱匿希克
+  if (t.aggroHero && t.aggroHero.alive && !isKongFlying(t.aggroHero) && !sheikIsStealthed(t.aggroHero) &&
+      (typeof canTeamSee !== "function" || canTeamSee(t.team, t.aggroHero)) &&
+      G.time < t.aggroUntil && dist(t, t.aggroHero) <= RANGE + 30) {   // 任務三十四：塔不可鎖定隱匿希克
     target = t.aggroHero;
   } else {
     t.aggroHero = null;
@@ -1357,11 +1370,18 @@ function pickAttackTarget(h, aimAngle, targetMode) {
   var mode = (targetMode === "minion" || targetMode === "tower") ? targetMode : "auto";
   var range = heroStats(h).range;
   var candidates = [];
-  G.minions.forEach(function (m) { if (m.alive && m.team !== h.team) candidates.push(m); });
+  G.minions.forEach(function (m) {
+    if (m.alive && m.team !== h.team && (typeof canTeamSee !== "function" || canTeamSee(h.team, m))) candidates.push(m);
+  });
   if (mode !== "minion") {
-    G.heroes.forEach(function (o) { if (o.alive && o.team !== h.team && !isKongFlying(o) && !sheikIsStealthed(o)) candidates.push(o); });   // 飛行/隱匿不吃普攻鎖定；補兵鍵不鎖英雄
+    G.heroes.forEach(function (o) {
+      if (o.alive && o.team !== h.team && !isKongFlying(o) && !sheikIsStealthed(o) &&
+          (typeof canTeamSee !== "function" || canTeamSee(h.team, o))) candidates.push(o);
+    });   // 飛行/隱匿/草叢不可見不吃普攻鎖定；補兵鍵不鎖英雄
   }
-  (G.monsters || []).forEach(function (mon) { if (mon && mon.alive) candidates.push(mon); });
+  (G.monsters || []).forEach(function (mon) {
+    if (mon && mon.alive && (typeof canTeamSee !== "function" || canTeamSee(h.team, mon))) candidates.push(mon);
+  });
   G.structures.forEach(function (s) {
     if (s.alive && s.team !== h.team && !structureInvulnerable(s)) candidates.push(s);
   });
@@ -1425,6 +1445,10 @@ function knockbackUnit(h, u, distPx, angle) {
   }
   nx = clamp(nx, 46, WORLD.w - 46); ny = clamp(ny, 60, WORLD.h - 60);
   clampFountain();
+  if (typeof resolveWallPoint === "function") {
+    var kwr = resolveWallPoint(nx, ny, u.r || 22);
+    nx = kwr.x; ny = kwr.y;
+  }
   u.x = nx; u.y = ny;
   if (u.kind === "hero") { interruptRecall(u); interruptPeachChannel(u); interruptSamusBeam(u); interruptBrickR(u); }   // 擊退中斷回城/碧姬吟唱/薩姆斯雷射/布里克R
 }
@@ -1435,6 +1459,7 @@ function basicAttack(h, aimAngle, targetMode) {
   interruptRecall(h);   // 任務二十四：普攻中斷回城（冷卻中按住普攻亦算出手意圖）
   if (h.atkCd > 0) return false;
   if (h.archetype === "sheik") sheikReveal(h);   // 任務三十四：煙內普攻現形 0.75s
+  if (typeof markActionReveal === "function") markActionReveal(h, typeof BUSH_REVEAL_DUR === "number" ? BUSH_REVEAL_DUR : 1.5);
   var s = heroStats(h);
   var arch = ARCHETYPES[h.archetype];
   h.atkCd = 1 / s.atkSpd;
@@ -1629,6 +1654,7 @@ function smartSkillAim(h, key, moveInfo) {
     var best = null, bd = maxD;
     G.heroes.forEach(function (o) {
       if (!o.alive || o.team === h.team || sheikIsStealthed(o) || isKongFlying(o)) return;
+      if (typeof canTeamSee === "function" && !canTeamSee(h.team, o)) return;
       var d = dist(h, o) - (o.r || 0);
       if (d <= bd) { bd = d; best = o; }
     });
@@ -1638,6 +1664,7 @@ function smartSkillAim(h, key, moveInfo) {
     var best = null, bd = maxD;
     G.minions.forEach(function (m) {
       if (!m.alive || m.team === h.team) return;
+      if (typeof canTeamSee === "function" && !canTeamSee(h.team, m)) return;
       var d = dist(h, m) - (m.r || 0);
       if (d <= bd) { bd = d; best = m; }
     });
@@ -1645,6 +1672,7 @@ function smartSkillAim(h, key, moveInfo) {
       bd = maxD;
       (G.monsters || []).forEach(function (mon) {
         if (!mon || !mon.alive) return;
+        if (typeof canTeamSee === "function" && !canTeamSee(h.team, mon)) return;
         var d = dist(h, mon) - (mon.r || 0);
         if (d <= bd) { bd = d; best = mon; }
       });
@@ -1757,6 +1785,7 @@ function kongReleaseCharge(h) {
   h.kongHoldTime = 0;
   h.castAnim = 0.24;
   kongStartCooldown(h);   // 任務十七：所有放開路徑統一在此進冷卻（吃 CDR/train cdMul）
+  if (typeof markActionReveal === "function") markActionReveal(h, typeof BUSH_REVEAL_DUR === "number" ? BUSH_REVEAL_DUR : 1.5);
   addParticles(h.x, h.y - 10, 20, "#fbbf24", 210, 0.45, 5);
   if (h.isPlayer) sfx("cast");   // 任務十七：放開不顯示倍率文字
   return true;
@@ -1793,7 +1822,6 @@ function samusStartCharge(h, aimAngle) {
   if (G.time < (h.nirvanaUntil || 0)) return false;
   if (isStunned(h)) { if (h.isPlayer) skillFail("q", "暈眩中，無法施放"); return false; }
   if (isSleeping(h)) { if (h.isPlayer) skillFail("q", "睡眠中，無法施放"); return false; }
-  if (isSleeping(h)) { if (h.isPlayer) skillFail("q", "睡眠中，無法施放"); return false; }
   if (h.cds.q > 0) { if (h.isPlayer) skillFail("q", def.name + " 冷卻中"); return false; }
   var freeMana = h.isPlayer && trainOn("infMana");
   if (!freeMana && h.mp < def.mana) { if (h.isPlayer) skillFail("q", "魔力不足"); return false; }
@@ -1811,6 +1839,7 @@ function samusStartCharge(h, aimAngle) {
 }
 function samusReleaseCharge(h, aimAngle) {
   if (!h || !h.samusChargingQ) return false;
+  if (typeof markActionReveal === "function") markActionReveal(h, typeof BUSH_REVEAL_DUR === "number" ? BUSH_REVEAL_DUR : 1.5);
   h.samusChargingQ = false;
   var ratio = clamp(h.samusChargeTime / (h.samusMaxCharge || 1.25), 0, 1);
   var angle = (typeof aimAngle === "number" && isFinite(aimAngle)) ? aimAngle
@@ -1935,6 +1964,7 @@ function castSkill(h, key, aim) {
   var rm = skillRankMul(h, key);   // 任務二十：本招傷害/護盾/附傷等級倍率
   aim = aim || smartSkillAim(h, key);   // 薩姆斯 Q 已於上方蓄能入口處理
   if (arch === "sheik") sheikReveal(h);   // 任務三十四：煙內放技現形 0.75s，之後仍在煙內再隱匿
+  if (typeof markActionReveal === "function") markActionReveal(h, typeof BUSH_REVEAL_DUR === "number" ? BUSH_REVEAL_DUR : 1.5);
   h.castAnim = 0.24;
 
   if (key === "q" && arch === "fox") {
@@ -3232,7 +3262,7 @@ function updateHeroCommon(h, dt) {
       h.peachChannelR = null; h.peachDash = null;
       h.samusBeam = null; h.samusChargingQ = false; h.samusChargeTime = 0;
       h.samusHoldTime = 0; h.samusChargeAngle = null; h.samusFullNotified = false;
-      h.sleepUntil = 0; h.sleepDur = 0; h.poisonUntil = 0; h.poisonDps = 0;
+      h.sleepUntil = 0; h.sleepDur = 0; h.revealUntil = 0; h.poisonUntil = 0; h.poisonDps = 0;
       h.toadShieldUntil = 0; h.toadOwner = null; h.toadDps = 0;
       h.recallActive = false; h.recallTimer = 0;   // 任務二十四：復活清回城/恢復，utilCds 保留
       h.recoveryUntil = 0; h.recoveryRate = 0; h.recoveryMpRate = 0;
@@ -3779,6 +3809,7 @@ function updateHeroCommon(h, dt) {
   }
   h.x = clamp(h.x, 46, WORLD.w - 46);
   h.y = clamp(h.y, 60, WORLD.h - 60);
+  if (typeof resolveTerrainWalls === "function") resolveTerrainWalls(h);
   if (dt > 0.001) {
     var rawVx = (h.x - (h._vPrevX != null ? h._vPrevX : h.x)) / dt;
     var rawVy = (h.y - (h._vPrevY != null ? h._vPrevY : h.y)) / dt;
@@ -3813,9 +3844,10 @@ function separateUnits() {
       }
     }
   }
-  // 任務十五邊界稽核：小兵分散後夾回 3000x1600 世界內
+  // 任務十五邊界稽核：小兵分散後夾回世界內並避開野坑岩壁
   units.forEach(function (u) {
     u.x = clamp(u.x, u.r, WORLD.w - u.r);
     u.y = clamp(u.y, u.r, WORLD.h - u.r);
+    if (typeof resolveTerrainWalls === "function") resolveTerrainWalls(u);
   });
 }

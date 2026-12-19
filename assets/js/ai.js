@@ -23,14 +23,19 @@ function updateMinion(m, dt) {
   var pushSign = teamPushSign(m.team);   // 任務十四：沿 s 軸推向敵方
   var target = null;
 
-  if (m.aggroTarget && m.aggroTarget.alive && !isKongFlying(m.aggroTarget) && !sheikIsStealthed(m.aggroTarget) && G.time < m.aggroUntil && dist(m, m.aggroTarget) < 420)   // 任務三十四：小兵不鎖隱匿
+  if (m.aggroTarget && m.aggroTarget.alive && !isKongFlying(m.aggroTarget) && !sheikIsStealthed(m.aggroTarget) &&
+      (typeof canTeamSee !== "function" || canTeamSee(m.team, m.aggroTarget)) &&
+      G.time < m.aggroUntil && dist(m, m.aggroTarget) < 420)   // 任務三十四 / v1.1-c：進草或隱匿斷小兵仇恨
     target = m.aggroTarget;
   else {
     m.aggroTarget = null;
     // 先打附近敵方小兵；敵方英雄很近時才打英雄
     target = nearestEnemyUnit(m, 265, false);
     if (!target) {
-      var foeHero = G.heroes.filter(function (h) { return h.alive && h.team !== m.team && !isKongFlying(h) && !sheikIsStealthed(h); })[0];
+      var foeHero = G.heroes.filter(function (h) {
+        return h.alive && h.team !== m.team && !isKongFlying(h) && !sheikIsStealthed(h) &&
+          (typeof canTeamSee !== "function" || canTeamSee(m.team, h));
+      })[0];
       if (foeHero && dist(m, foeHero) < 190) target = foeHero;
     }
     if (!target) target = frontStructure(enemyOf(m.team));
@@ -200,8 +205,10 @@ function updateAI(h, dt) {
   /* 任務三十四 AI 隱匿應對：玩家希克煙內隱匿時，AI 不取得精確座標，
      只用隱匿前最後已知位置移動/範圍技覆蓋，不貼身普攻精確鎖定。
      knownFoe 在可見時即敵方英雄本體座標、隱匿時凍結為 lastKnown。 */
-  var foeStealthed = !!(foe && foe.alive && typeof sheikIsStealthed === "function" &&
-    sheikIsStealthed(foe));
+  var foeStealthed = !!(foe && foe.alive && (
+    (typeof sheikIsStealthed === "function" && sheikIsStealthed(foe)) ||
+    (typeof canTeamSee === "function" && !canTeamSee(h.team, foe))
+  ));
   if (foe && foe.alive && !foeStealthed) {
     ai.lastKnownX = foe.x; ai.lastKnownY = foe.y; ai.lastKnownAt = G.time;
   }
@@ -497,7 +504,7 @@ function updateAI(h, dt) {
         var ms = toLaneCoord(m.x, m.y).s;
         if (!front || (pushSign > 0 ? ms > frontS : ms < frontS)) { front = m; frontS = ms; }
       });
-      var playerNear = foe.alive && dist(h, knownFoe) < (ai.state === "chase" ? engageRange + 150 : engageRange);
+      var playerNear = foe.alive && !foeStealthed && dist(h, knownFoe) < (ai.state === "chase" ? engageRange + 150 : engageRange);
       var enemyPressure = !!(myTower && G.minions.some(function (m) {
         return m.alive && m.team === enemyTeam && dist(m, myTower) < 430;
       }));
@@ -579,8 +586,8 @@ function updateAI(h, dt) {
     ai.strafeT -= rMin;
     if (ai.strafeT <= 0) { ai.strafeDir *= -1; ai.strafeT = 1.6 + Math.random() * 1.6; }
 
-    // 施放技能（依定位與難度 comboDelay 節奏）
-    if ((ai.state === "push" || ai.state === "chase") && foe.alive) {
+    // 施放技能（依定位與難度 comboDelay 節奏；草叢/迷霧不可見時不主動施放）
+    if ((ai.state === "push" || ai.state === "chase") && foe.alive && !foeStealthed) {
       var dP = dist(h, knownFoe);
       var err = function () { return (Math.random() * 2 - 1) * (diff.aimErr || 0.15); };
       var aimAtPlayer = function () {

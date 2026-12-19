@@ -42,6 +42,8 @@ var decor = [];
       return distXY(x, y, c.x, c.y) < (c.campType === "small" ? 95 : 120);
     });
     if (nearCamp) continue;
+    if (typeof isNearEpicPit === "function" && isNearEpicPit(x, y, 52)) continue;
+    if (typeof isNearBush === "function" && isNearBush(x, y, 26)) continue;
     decor.push({ x: x, y: y, r: 16 + rnd() * 30, type: rnd() < 0.72 ? "tree" : "rock", tone: rnd() });
   }
 })();
@@ -408,6 +410,8 @@ function drawMapStatic(ctx) {
       ctx.fillText(c.campType === "blue" ? "🔵 藍區" : "🔴 紅區", px, py + 80);
     }
   });
+  // v1.1-c：雙側 180° 對稱 C 字形史詩野坑（烘焙至靜態離屏地圖快取）
+  if (typeof drawEpicPitsStatic === "function") drawEpicPitsStatic(ctx);
   // 裝飾樹石（生成時已排除兵線/河道/基地/藍 buff，見 decor）
   decor.forEach(function (d) {
     if (d.type === "tree") {
@@ -537,12 +541,15 @@ function drawStructure(s, now) {
     });
     return;
   }
-  // 任務二十一/六十二：防禦塔與主堡攻擊範圍常態顯示（平時低透明度虛線，進入範圍琥珀警戒、被鎖定高亮紅框＋鎖定線）
+  var localTeam = (G && G.player && G.player.team) ? G.player.team : "blue";
+  var structVis = s.team === localTeam || (typeof isPointVisibleToTeam !== "function") || isPointVisibleToTeam(localTeam, s.x, s.y);
+  // 任務二十一/六十二：防禦塔與主堡攻擊範圍常態顯示（迷霧中隱藏動態範圍與鎖定提示，保留建築本體輪廓）
   var sRange = structureRange(s);
   var isEnemyStruct = !!(G.player && s.team !== G.player.team);
   var playerAlive = !!(G.player && G.player.alive);
   var playerNear = isEnemyStruct && playerAlive && dist(s, G.player) <= sRange + 16;
-  var danger = isEnemyStruct && playerAlive && s.currentTarget === G.player;
+  var danger = structVis && isEnemyStruct && playerAlive && s.currentTarget === G.player;
+  if (structVis) {
   if (danger) {
     ctx.fillStyle = "rgba(255,60,80,.18)";
     ctx.beginPath(); ctx.arc(s.x, s.y, sRange, 0, Math.PI * 2); ctx.fill();
@@ -585,6 +592,7 @@ function drawStructure(s, now) {
     roundRect(s.x - stw / 2 - 9, s.y - 152, stw + 18, 24, 11); ctx.fill();
     ctx.fillStyle = "#fecdd3";
     ctx.fillText(stackLabel, s.x, s.y - 135);
+  }
   }
   ctx.fillStyle = "rgba(0,0,0,.28)";
   ctx.beginPath(); ctx.ellipse(s.x + 6, s.y + vr * 0.8, vr * 1.05, vr * 0.36, 0, 0, Math.PI * 2); ctx.fill();
@@ -662,11 +670,13 @@ function drawStructure(s, now) {
     ctx.fillStyle = "rgba(255,255,255," + (s.flash * 3.2) + ")";
     ctx.beginPath(); ctx.arc(s.x, s.y - 20, vr + 14, 0, Math.PI * 2); ctx.fill();
   }
-  // 血條與名稱
+  // 血條與名稱（迷霧中保留建築輪廓與名稱，不顯示即時動態血量數字）
   var bw = s.kind === "nexus" ? 128 : 92;
   var by = s.y - (s.kind === "nexus" ? 132 : 118);
-  drawBar(s.x, by, bw, 11, s.hp / s.maxHp, hpBarColor(s.team, "structure"), now);   // 任務十八：我方塔/主堡綠 #22c55e、敵方紅 #ef4444
-  drawStructureHpNumber(s.x, by + 5.5, s.hp);   // 任務三十一：塔/主堡剩餘血量數字（無刻度）
+  if (structVis) {
+    drawBar(s.x, by, bw, 11, s.hp / s.maxHp, hpBarColor(s.team, "structure"), now);   // 任務十八：我方塔/主堡綠 #22c55e、敵方紅 #ef4444
+    drawStructureHpNumber(s.x, by + 5.5, s.hp);   // 任務三十一：塔/主堡剩餘血量數字（無刻度）
+  }
   ctx.font = "800 14px 'PingFang TC','Microsoft JhengHei',sans-serif";
   ctx.textAlign = "center";
   ctx.fillStyle = "rgba(4,12,22,.65)";
@@ -1985,8 +1995,11 @@ function drawHero(h, now) {
     ctx.scale(1 + 0.05 * cf, 1 - 0.05 * cf);
   }
   if (Math.abs(walkTilt) > 0.002) ctx.rotate(walkTilt);
+  var inBushHidden = (typeof isUnitHiddenInBush === "function") && isUnitHiddenInBush(h);
   if (typeof sheikIsStealthed === "function" && sheikIsStealthed(h))
     ctx.globalAlpha = 0.35;   // 任務三十四：隱匿本體 35% 半透明暗影輪廓
+  else if (inBushHidden)
+    ctx.globalAlpha = 0.58;   // v1.1-c：草叢內未被揭露之本體半透明回饋
   if (heroSp) {
     drawHeroToken(h, heroSp, now);
   } else {
@@ -2206,6 +2219,22 @@ function drawHero(h, now) {
     flashLeft: lvBurst ? clamp((h.levelUpFlashUntil - G.time) / 2.6, 0, 1) : 0
   } : null;
   drawLevelHexBadge(barX - 5, hpY + totH / 2, 9.5, h.level, lvGlow, now);
+
+  if (inBushHidden) {
+    ctx.save();
+    ctx.fillStyle = "rgba(6, 56, 34, 0.88)";
+    ctx.strokeStyle = "rgba(110, 231, 183, 0.85)";
+    ctx.lineWidth = 1.2;
+    var bxBadge = barX + barW + 4, byBadge = hpY - 0.5;
+    roundRect(bxBadge, byBadge, 18, totH + 1, 5);
+    ctx.fill(); ctx.stroke();
+    ctx.font = "900 10px sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#a7f3d0";
+    ctx.fillText("🌿", bxBadge + 9, byBadge + (totH + 1) / 2 + 0.5);
+    ctx.textBaseline = "alphabetic";
+    ctx.restore();
+  }
 
   if (isStunned(h)) {
     ctx.font = "16px sans-serif"; ctx.textAlign = "center";
@@ -2641,7 +2670,9 @@ function render(now) {
   ctx.scale(s, s);
   ctx.translate(-G.cam.x, -G.cam.y);
 
+  var localTeam = (G && G.player && G.player.team) ? G.player.team : "blue";
   drawMap(now);
+  if (typeof drawBushes === "function") drawBushes(ctx, now, localTeam);
   drawAttackRange(now);   // 任務三十：普攻距離圈（瞄準中自動隱藏）
   drawAimIndicator(now);
   drawKongTelegraphs(now);
@@ -2978,22 +3009,36 @@ function render(now) {
     ctx.restore();
   });
   G.structures.forEach(function (st) { drawStructure(st, now); });
-  (G.monsters || []).forEach(function (mon) { if (mon && !mon.alive) drawMonster(mon, now); });
-  var units = G.minions.filter(function (m) { return m.alive; })
-    .concat(G.heroes.filter(function (h) { return h.alive; }));
-  (G.monsters || []).forEach(function (mon) { if (mon && mon.alive) units.push(mon); });
+  (G.monsters || []).forEach(function (mon) {
+    if (!mon || mon.alive) return;
+    if (mon.side === localTeam || typeof isPointVisibleToTeam !== "function" || isPointVisibleToTeam(localTeam, mon.homeX, mon.homeY)) {
+      drawMonster(mon, now);
+    }
+  });
+  var units = G.minions.filter(function (m) {
+      return m.alive && (m.team === localTeam || typeof canTeamSee !== "function" || canTeamSee(localTeam, m));
+    })
+    .concat(G.heroes.filter(function (h) {
+      return h.alive && (h.team === localTeam || typeof canTeamSee !== "function" || canTeamSee(localTeam, h));
+    }));
+  (G.monsters || []).forEach(function (mon) {
+    if (mon && mon.alive && (typeof isPointVisibleToTeam !== "function" || isPointVisibleToTeam(localTeam, mon.x, mon.y))) {
+      units.push(mon);
+    }
+  });
   units.sort(function (a, b) { return a.y - b.y; });
   units.forEach(function (u) {
     if (u.kind === "hero") drawHero(u, now);
     else if (u.kind === "monster") drawMonster(u, now);
     else drawMinion(u, now);
   });
-  // 任務三十三影針印記：目標頭頂紫青菱形＋層數，4 層紅金斬殺環
+  // 任務三十三影針印記：目標頭頂紫青菱形＋層數，4 層紅金斬殺環（僅顯示可見目標）
   G.heroes.forEach(function (h) {
     if (!h.alive || h.archetype !== "sheik" || !h.sheikMarks) return;
     for (var mk in h.sheikMarks) {
       var mm = h.sheikMarks[mk], tu = mm.target;
       if (!tu || !tu.alive || G.time >= mm.until) continue;
+      if (tu.team !== localTeam && typeof canTeamSee === "function" && !canTeamSee(localTeam, tu)) continue;
       var full = mm.stacks >= 6;
       if (full) {
         ctx.save();
@@ -3419,6 +3464,10 @@ function render(now) {
     }
   });
   ctx.globalAlpha = 1;
+  // v1.1-c：1/4 解析度離屏戰爭迷霧（低負擔合成，保留盲丟命中傷害浮字可讀性）
+  if (G && G.mode === "playing" && typeof drawFogOfWar === "function") {
+    drawFogOfWar(ctx, VW, VH, dprX, dprY, G.cam.x, G.cam.y, s, localTeam);
+  }
   // 浮字
   ctx.textAlign = "center";
   G.texts.forEach(function (t) {
@@ -3461,11 +3510,14 @@ function drawMinimap() {
   mmx.strokeStyle = "#b39c72"; mmx.lineWidth = 210 * sx;
   mmx.beginPath(); mmx.moveTo(FOUNTAIN_POS.blue.x * sx, FOUNTAIN_POS.blue.y * sy);
   mmx.lineTo(FOUNTAIN_POS.red.x * sx, FOUNTAIN_POS.red.y * sy); mmx.stroke();
+  var localTeam = (G && G.player && G.player.team) ? G.player.team : "blue";
   var bridgeA = lanePoint(LANE.midS - 90, 0), bridgeB = lanePoint(LANE.midS + 90, 0);
   mmx.strokeStyle = "#8a6844"; mmx.lineWidth = 226 * sx;
   mmx.beginPath(); mmx.moveTo(bridgeA.x * sx, bridgeA.y * sy);
   mmx.lineTo(bridgeB.x * sx, bridgeB.y * sy); mmx.stroke();
   mmx.lineCap = "butt";
+  if (typeof drawMinimapTerrain === "function") drawMinimapTerrain(mmx, sx, sy);
+  if (typeof drawMinimapFog === "function") drawMinimapFog(mmx, W, H, sx, sy, localTeam);
   // 任務十二：泉水點（與主堡方塊分離顯示）
   ["blue", "red"].forEach(function (team) {
     var f = FOUNTAIN_POS[team];
@@ -3482,12 +3534,15 @@ function drawMinimap() {
   });
   G.minions.forEach(function (m) {
     if (!m.alive) return;
+    if (m.team !== localTeam && typeof canTeamSee === "function" && !canTeamSee(localTeam, m)) return;
     mmx.fillStyle = TEAM[m.team].main;
     mmx.beginPath(); mmx.arc(m.x * sx, m.y * sy, 3.4, 0, Math.PI * 2); mmx.fill();
   });
-  // 6 組野怪：藍點／紅點／小黃點，死亡轉灰＋Buff 顯示倒數
+  // 6 組野怪：藍點／紅點／小黃點，死亡轉灰＋Buff 顯示倒數（敵側未進視野不洩漏即時狀態）
   (G.monsters || []).forEach(function (mon) {
     if (!mon) return;
+    var monKnown = mon.side === localTeam || typeof isPointVisibleToTeam !== "function" || isPointVisibleToTeam(localTeam, mon.homeX, mon.homeY);
+    if (!monKnown) return;
     var mx = mon.homeX * sx, my = mon.homeY * sy;
     var isSmall = mon.campType === "small", isRed = mon.campType === "red";
     var mr = isSmall ? 5.5 : 8.5;
@@ -3515,7 +3570,9 @@ function drawMinimap() {
     if (!h.alive) return;
     var mmStealthed = typeof sheikIsStealthed === "function" && sheikIsStealthed(h);
     if (mmStealthed && !h.isPlayer) return;   // 任務三十四：敵方隱匿不顯示小地圖點
-    mmx.globalAlpha = mmStealthed ? 0.35 : 1;
+    if (h.team !== localTeam && typeof canTeamSee === "function" && !canTeamSee(localTeam, h)) return;
+    var mmBushHidden = h.team === localTeam && typeof isUnitHiddenInBush === "function" && isUnitHiddenInBush(h);
+    mmx.globalAlpha = mmStealthed ? 0.35 : (mmBushHidden ? 0.62 : 1);
     mmx.fillStyle = TEAM[h.team].main;
     mmx.beginPath(); mmx.arc(h.x * sx, h.y * sy, 8, 0, Math.PI * 2); mmx.fill();
     var hasBB = G.time < (h.blueBuffUntil || 0), hasRB = G.time < (h.redBuffUntil || 0);
