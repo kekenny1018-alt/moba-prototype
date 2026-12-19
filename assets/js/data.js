@@ -8,7 +8,7 @@ var MAX_ITEMS = 6;
 var ITEM_CATS = ["全部", "散件", "物理", "法術", "防禦", "移速"];
 /* 任務三十七：僅保留物理 14／魔攻 9／防禦 7／鞋 5 共 35 件大裝與
    合成所需 13 件散件（未被新裝引用的散件一併移除）。
-   recipe 兩散件、總價高於散件和＝合成費；持有散件依 getItemPurchaseInfo 折抵。
+   recipe 3 散件（5 雙鞋維持 2 散件）、總價高於散件和＝合成費；持有散件依 getItemPurchaseInfo 折抵。
    apply 只寫 bonus 欄位（不直接加 hp/mp），購買/合成後由 recalcHeroItems
    歸零重套並以比例維持 HP/MP。移速為固定值 bonusSpeedFlat，
    防禦/攻速/暴擊/穿透/吸血/CDR 為小數。 */
@@ -31,38 +31,38 @@ var ITEMS = [
   /* ===== 物理 14 =====
      任務五十二：大裝可重複購買（基礎屬性疊加），唯一被動（applyUnique／bootsSpeed／hasItem）
      同名／同類不疊加；重傷（拘魂刀/拘魂錄）共用 healCutUntil 刷新不疊、緩速取較強者、百分比穿透與韌性有總上限。 */
-  { id: "steel_spear", tier: 2, recipe: ["c_sword", "c_ruby"], cat: "物理", icon: "🔱", name: "鋼鐵長槍", shortTag: "破甲疊層", price: 2150, fit: "鬥士/刺客", desc: "攻擊力 +45，冷卻縮減 +10%，最大生命 +250。被動：固定物理穿透 +20；物理傷害命中敵方英雄使其物防降低 3.5%（持續 3 秒，最多 5 層、共 -17.5%，命中刷新）。", apply: function (h) { h.bonusAd += 45; h.bonusCdr += 0.10; h.bonusHp += 250; }, applyUnique: function (h) { h.flatArmorPen += 20; } },
-  { id: "dragon_sword", tier: 2, recipe: ["c_sword", "c_dagger"], cat: "物理", icon: "🐉", name: "龍骨劍", shortTag: "當前生命", price: 2050, fit: "射手/鬥士", desc: "攻擊力 +30，攻擊速度 +20%，普攻吸血 +8%。被動：普攻命中附帶目標當前生命 2.5% 物理傷害（內建冷卻 0.3 秒；對小兵/野怪單次上限 80）。", apply: function (h) { h.bonusAd += 30; h.bonusAtkSpd += 0.20; h.lifesteal += 0.08; } },
-  { id: "holy_sword", tier: 2, recipe: ["c_sword", "c_cloak"], cat: "物理", icon: "✨", name: "聖劍", shortTag: "暴擊爆發", price: 2350, fit: "射手", desc: "攻擊力 +52，暴擊率 +20%，暴擊傷害 +10%（暴擊造成 165% 傷害）。被動：暴擊時移速 +12%（持續 1.2 秒）。", apply: function (h) { h.bonusAd += 52; h.bonusCrit += 0.20; }, applyUnique: function (h) { h.bonusCritDmg += 0.10; } },
-  { id: "muramasa", tier: 2, recipe: ["c_sword", "c_pen"], cat: "物理", icon: "🗡️", name: "天叢雲", shortTag: "百分比物穿", price: 2200, fit: "刺客/鬥士", desc: "攻擊力 +44，冷卻縮減 +10%，最大生命 +200。被動：百分比物理穿透 +22%（先算百分比、再扣固定穿透）。", apply: function (h) { h.bonusAd += 44; h.bonusCdr += 0.10; h.bonusHp += 200; }, applyUnique: function (h) { h.armorPen += 0.22; } },
-  { id: "satan", tier: 2, recipe: ["c_vamp", "c_ruby"], cat: "物理", icon: "😈", name: "撒旦", shortTag: "吸血續航", price: 2250, fit: "鬥士/射手", desc: "攻擊力 +55，普攻吸血 +13%，最大生命 +320。", apply: function (h) { h.bonusAd += 55; h.lifesteal += 0.13; h.bonusHp += 320; } },
-  { id: "omni_weapon", tier: 2, recipe: ["c_dagger", "c_charm"], cat: "物理", icon: "🌐", name: "全能武器", shortTag: "技能普攻", price: 2150, fit: "刺客/鬥士", desc: "攻擊力 +40，攻擊速度 +15%，冷卻縮減 +10%，最大生命 +250。被動：施放技能後下次普攻命中額外造成 0.36 攻擊力物理傷害（內建冷卻 1.5 秒）。", apply: function (h) { h.bonusAd += 40; h.bonusAtkSpd += 0.15; h.bonusCdr += 0.10; h.bonusHp += 250; } },
-  { id: "hurricane", tier: 2, recipe: ["c_dagger", "c_cloak"], cat: "物理", icon: "🌪️", name: "颶風雙刀", shortTag: "暴擊韌性", price: 2050, fit: "射手", desc: "攻擊速度 +20%，暴擊率 +15%，移動速度 +6%。被動：暴擊時獲得 25% 韌性（持續 2 秒；韌性總上限 40%）。", apply: function (h) { h.bonusAtkSpd += 0.20; h.bonusCrit += 0.15; h.bonusSpeed += 0.06; } },
-  { id: "king_sword", tier: 2, recipe: ["c_sword", "c_sword"], cat: "物理", icon: "👑", name: "王者之劍", shortTag: "斬殺增傷", price: 2400, fit: "刺客/射手", desc: "攻擊力 +58，冷卻縮減 +10%。被動：對生命低於 50% 的敵人造成額外 12% 傷害（對建築不生效）。", apply: function (h) { h.bonusAd += 58; h.bonusCdr += 0.10; } },
-  { id: "fury_hammer", tier: 2, recipe: ["c_dagger", "c_cloak"], cat: "物理", icon: "🔨", name: "炎怒之錘", shortTag: "普攻疊速", price: 1950, fit: "射手/鬥士", desc: "攻擊速度 +25%，暴擊率 +15%，移動速度 +5%。被動：每次普攻命中攻速 +5%（最多 5 層、共 +25%，每層持續 2 秒、命中刷新）。", apply: function (h) { h.bonusAtkSpd += 0.25; h.bonusCrit += 0.15; h.bonusSpeed += 0.05; } },
-  { id: "break_spear", tier: 2, recipe: ["c_sword", "c_pen"], cat: "物理", icon: "🏹", name: "破陣戰矛", shortTag: "固定物穿", price: 2250, fit: "刺客", desc: "攻擊力 +50。被動：固定物理穿透 +26（先算百分比物穿、再扣固定穿透）。", apply: function (h) { h.bonusAd += 50; }, applyUnique: function (h) { h.flatArmorPen += 26; } },
-  { id: "morning_bow", tier: 2, recipe: ["c_dagger", "c_cloak"], cat: "物理", icon: "🌅", name: "晨星之弓", shortTag: "遠程附傷", price: 2300, fit: "遠程射手", desc: "攻擊力 +42，攻擊速度 +15%，暴擊率 +15%。被動：僅遠程英雄（基礎射程 ≥150）生效——普攻附帶 12 物理傷害、百分比物理穿透 +15%。", apply: function (h) { h.bonusAd += 42; h.bonusAtkSpd += 0.15; h.bonusCrit += 0.15; }, applyUnique: function (h) { if (ARCHETYPES[h.archetype] && ARCHETYPES[h.archetype].range >= 150) h.armorPen += 0.15; } },
-  { id: "demon_slash", tier: 2, recipe: ["c_sword", "c_mantle"], cat: "物理", icon: "🛡️", name: "御魔斬", shortTag: "低血魔盾", price: 2150, fit: "鬥士/射手", desc: "攻擊力 +50，攻擊速度 +15%，魔法減傷 +14%。被動：生命低於 40% 時獲得 160 + 0.70 攻擊力魔法吸收護盾（持續 3 秒，冷卻 75 秒）。", apply: function (h) { h.bonusAd += 50; h.bonusAtkSpd += 0.15; h.bonusMr += 0.14; } },
-  { id: "soul_blade", tier: 2, recipe: ["c_sword", "c_ruby"], cat: "物理", icon: "🩸", name: "拘魂刀", shortTag: "重傷克制", price: 2100, fit: "打回復型對手", desc: "攻擊力 +50，冷卻縮減 +10%，最大生命 +250。被動【重傷】：普攻或技能命中敵方英雄使其治療與回血效果降低 40%（持續 3 秒，與其他重傷刷新不疊加）。", apply: function (h) { h.bonusAd += 50; h.bonusCdr += 0.10; h.bonusHp += 250; } },
-  { id: "death_scythe", tier: 2, recipe: ["c_sword", "c_ruby"], cat: "物理", icon: "💀", name: "死神鐮刀", shortTag: "致命保命", price: 2400, fit: "刺客/射手", desc: "攻擊力 +44，攻擊速度 +15%，最大生命 +280。被動：受到致命傷害時以 1 點生命存活並無敵 1 秒（免疫傷害與控制，冷卻 120 秒），觸發時移速 +15%（持續 1 秒）。", apply: function (h) { h.bonusAd += 44; h.bonusAtkSpd += 0.15; h.bonusHp += 280; } },
+  { id: "steel_spear", tier: 2, recipe: ["c_sword", "c_ruby", "c_charm"], cat: "物理", icon: "🔱", name: "鋼鐵長槍", shortTag: "破甲疊層", price: 2150, fit: "鬥士/刺客", desc: "攻擊力 +45，冷卻縮減 +10%，最大生命 +250。被動：固定物理穿透 +20；物理傷害命中敵方英雄使其物防降低 3.5%（持續 3 秒，最多 5 層、共 -17.5%，命中刷新）。", apply: function (h) { h.bonusAd += 45; h.bonusCdr += 0.10; h.bonusHp += 250; }, applyUnique: function (h) { h.flatArmorPen += 20; } },
+  { id: "dragon_sword", tier: 2, recipe: ["c_sword", "c_dagger", "c_vamp"], cat: "物理", icon: "🐉", name: "龍骨劍", shortTag: "當前生命", price: 2050, fit: "射手/鬥士", desc: "攻擊力 +30，攻擊速度 +20%，普攻吸血 +8%。被動：普攻命中附帶目標當前生命 2.5% 物理傷害（內建冷卻 0.3 秒；對小兵/野怪單次上限 80）。", apply: function (h) { h.bonusAd += 30; h.bonusAtkSpd += 0.20; h.lifesteal += 0.08; } },
+  { id: "holy_sword", tier: 2, recipe: ["c_sword", "c_cloak", "c_sword"], cat: "物理", icon: "✨", name: "聖劍", shortTag: "暴擊爆發", price: 2350, fit: "射手", desc: "攻擊力 +52，暴擊率 +20%，暴擊傷害 +10%（暴擊造成 165% 傷害）。被動：暴擊時移速 +12%（持續 1.2 秒）。", apply: function (h) { h.bonusAd += 52; h.bonusCrit += 0.20; }, applyUnique: function (h) { h.bonusCritDmg += 0.10; } },
+  { id: "muramasa", tier: 2, recipe: ["c_sword", "c_pen", "c_ruby"], cat: "物理", icon: "🗡️", name: "天叢雲", shortTag: "百分比物穿", price: 2200, fit: "刺客/鬥士", desc: "攻擊力 +44，冷卻縮減 +10%，最大生命 +200。被動：百分比物理穿透 +22%（先算百分比、再扣固定穿透）。", apply: function (h) { h.bonusAd += 44; h.bonusCdr += 0.10; h.bonusHp += 200; }, applyUnique: function (h) { h.armorPen += 0.22; } },
+  { id: "satan", tier: 2, recipe: ["c_vamp", "c_ruby", "c_sword"], cat: "物理", icon: "😈", name: "撒旦", shortTag: "吸血續航", price: 2250, fit: "鬥士/射手", desc: "攻擊力 +55，普攻吸血 +13%，最大生命 +320。", apply: function (h) { h.bonusAd += 55; h.lifesteal += 0.13; h.bonusHp += 320; } },
+  { id: "omni_weapon", tier: 2, recipe: ["c_dagger", "c_charm", "c_sword"], cat: "物理", icon: "🌐", name: "全能武器", shortTag: "技能普攻", price: 2150, fit: "刺客/鬥士", desc: "攻擊力 +40，攻擊速度 +15%，冷卻縮減 +10%，最大生命 +250。被動：施放技能後下次普攻命中額外造成 0.36 攻擊力物理傷害（內建冷卻 1.5 秒）。", apply: function (h) { h.bonusAd += 40; h.bonusAtkSpd += 0.15; h.bonusCdr += 0.10; h.bonusHp += 250; } },
+  { id: "hurricane", tier: 2, recipe: ["c_dagger", "c_cloak", "c_dagger"], cat: "物理", icon: "🌪️", name: "颶風雙刀", shortTag: "暴擊韌性", price: 2050, fit: "射手", desc: "攻擊速度 +20%，暴擊率 +15%，移動速度 +6%。被動：暴擊時獲得 25% 韌性（持續 2 秒；韌性總上限 40%）。", apply: function (h) { h.bonusAtkSpd += 0.20; h.bonusCrit += 0.15; h.bonusSpeed += 0.06; } },
+  { id: "king_sword", tier: 2, recipe: ["c_sword", "c_sword", "c_charm"], cat: "物理", icon: "👑", name: "王者之劍", shortTag: "斬殺增傷", price: 2400, fit: "刺客/射手", desc: "攻擊力 +58，冷卻縮減 +10%。被動：對生命低於 50% 的敵人造成額外 12% 傷害（對建築不生效）。", apply: function (h) { h.bonusAd += 58; h.bonusCdr += 0.10; } },
+  { id: "fury_hammer", tier: 2, recipe: ["c_dagger", "c_cloak", "c_dagger"], cat: "物理", icon: "🔨", name: "炎怒之錘", shortTag: "普攻疊速", price: 1950, fit: "射手/鬥士", desc: "攻擊速度 +25%，暴擊率 +15%，移動速度 +5%。被動：每次普攻命中攻速 +5%（最多 5 層、共 +25%，每層持續 2 秒、命中刷新）。", apply: function (h) { h.bonusAtkSpd += 0.25; h.bonusCrit += 0.15; h.bonusSpeed += 0.05; } },
+  { id: "break_spear", tier: 2, recipe: ["c_sword", "c_pen", "c_sword"], cat: "物理", icon: "🏹", name: "破陣戰矛", shortTag: "固定物穿", price: 2250, fit: "刺客", desc: "攻擊力 +50。被動：固定物理穿透 +26（先算百分比物穿、再扣固定穿透）。", apply: function (h) { h.bonusAd += 50; }, applyUnique: function (h) { h.flatArmorPen += 26; } },
+  { id: "morning_bow", tier: 2, recipe: ["c_dagger", "c_cloak", "c_sword"], cat: "物理", icon: "🌅", name: "晨星之弓", shortTag: "遠程附傷", price: 2300, fit: "遠程射手", desc: "攻擊力 +42，攻擊速度 +15%，暴擊率 +15%。被動：僅遠程英雄（基礎射程 ≥150）生效——普攻附帶 12 物理傷害、百分比物理穿透 +15%。", apply: function (h) { h.bonusAd += 42; h.bonusAtkSpd += 0.15; h.bonusCrit += 0.15; }, applyUnique: function (h) { if (ARCHETYPES[h.archetype] && ARCHETYPES[h.archetype].range >= 150) h.armorPen += 0.15; } },
+  { id: "demon_slash", tier: 2, recipe: ["c_sword", "c_mantle", "c_dagger"], cat: "物理", icon: "🛡️", name: "御魔斬", shortTag: "低血魔盾", price: 2150, fit: "鬥士/射手", desc: "攻擊力 +50，攻擊速度 +15%，魔法減傷 +14%。被動：生命低於 40% 時獲得 160 + 0.70 攻擊力魔法吸收護盾（持續 3 秒，冷卻 75 秒）。", apply: function (h) { h.bonusAd += 50; h.bonusAtkSpd += 0.15; h.bonusMr += 0.14; } },
+  { id: "soul_blade", tier: 2, recipe: ["c_sword", "c_ruby", "c_charm"], cat: "物理", icon: "🩸", name: "拘魂刀", shortTag: "重傷克制", price: 2100, fit: "打回復型對手", desc: "攻擊力 +50，冷卻縮減 +10%，最大生命 +250。被動【重傷】：普攻或技能命中敵方英雄使其治療與回血效果降低 40%（持續 3 秒，與其他重傷刷新不疊加）。", apply: function (h) { h.bonusAd += 50; h.bonusCdr += 0.10; h.bonusHp += 250; } },
+  { id: "death_scythe", tier: 2, recipe: ["c_sword", "c_ruby", "c_dagger"], cat: "物理", icon: "💀", name: "死神鐮刀", shortTag: "致命保命", price: 2400, fit: "刺客/射手", desc: "攻擊力 +44，攻擊速度 +15%，最大生命 +280。被動：受到致命傷害時以 1 點生命存活並無敵 1 秒（免疫傷害與控制，冷卻 120 秒），觸發時移速 +15%（持續 1 秒）。", apply: function (h) { h.bonusAd += 44; h.bonusAtkSpd += 0.15; h.bonusHp += 280; } },
   /* ===== 魔攻 9 ===== */
-  { id: "burst_staff", tier: 2, recipe: ["c_tome", "c_ruby"], cat: "法術", icon: "💥", name: "爆裂法杖", shortTag: "技能爆炸", price: 2250, fit: "法師", desc: "法術強度 +75，最大生命 +150。被動：技能命中敵方單位時於目標周圍半徑 85 爆炸，造成 35 + 0.18 法術強度魔法傷害（內建冷卻 5 秒）。", apply: function (h) { h.bonusAp += 75; h.bonusHp += 150; } },
-  { id: "crown", tier: 2, recipe: ["c_tome", "c_tome"], cat: "法術", icon: "👑", name: "皇冠", shortTag: "總法強", price: 2500, fit: "法師", desc: "法術強度 +90。被動：總法術強度提升 18%。", apply: function (h) { h.bonusAp += 90; }, applyUnique: function (h) { h.apPct += 0.18; } },
-  { id: "life_staff", tier: 2, recipe: ["c_spellvamp", "c_ruby"], cat: "法術", icon: "🌿", name: "生命法杖", shortTag: "魔吸冷卻", price: 2200, fit: "法師", desc: "法術強度 +65，法術吸血 +10%，最大生命 +300。被動：每 10% 法術吸血轉化為 3% 冷卻縮減（轉化上限 +12%）。", apply: function (h) { h.bonusAp += 65; h.spellVamp += 0.10; h.bonusHp += 300; } },
-  { id: "frostheart", tier: 2, recipe: ["c_tome", "c_ruby"], cat: "法術", icon: "🧊", name: "寒心", shortTag: "技能減速", price: 2150, fit: "法師/輔助", desc: "法術強度 +70，最大生命 +320。被動：技能命中敵方英雄附加 20% 減速（持續 1.5 秒，刷新不疊加；對小兵減速減半）。", apply: function (h) { h.bonusAp += 70; h.bonusHp += 320; } },
-  { id: "demon_smile", tier: 2, recipe: ["c_tome", "c_ruby"], cat: "法術", icon: "😈", name: "惡魔的微笑", shortTag: "持續灼燒", price: 2250, fit: "法師", desc: "法術強度 +72，最大生命 +250。被動：技能命中敵方英雄施加 3 秒灼燒，每秒造成 10 + 0.045 法術強度魔法傷害（刷新時間、不疊層）。", apply: function (h) { h.bonusAp += 72; h.bonusHp += 250; } },
-  { id: "holy_codex", tier: 2, recipe: ["c_tome", "c_charm"], cat: "法術", icon: "📜", name: "神聖法典", shortTag: "攻防法強", price: 2550, fit: "法師", desc: "法術強度 +110，冷卻縮減 +10%。被動：每 100 法術強度提供 0.5% 造成傷害提升與 0.5% 受到傷害減免（各上限 3.5%）。", apply: function (h) { h.bonusAp += 110; h.bonusCdr += 0.10; } },
-  { id: "extreme_cold", tier: 2, recipe: ["c_tome", "c_ruby"], cat: "法術", icon: "🥶", name: "極寒", shortTag: "法強雙防", price: 2300, fit: "法師/輔助", desc: "法術強度 +60，最大生命 +320，冷卻縮減 +10%。被動：獲得等同法術強度 10% 的額外物理減傷與魔法減傷（各上限 22%）。", apply: function (h) { h.bonusAp += 60; h.bonusHp += 320; h.bonusCdr += 0.10; } },
-  { id: "soul_record", tier: 2, recipe: ["c_tome", "c_ruby"], cat: "法術", icon: "📕", name: "拘魂錄", shortTag: "重傷克制", price: 2100, fit: "法師/輔助", desc: "法術強度 +70，冷卻縮減 +10%，最大生命 +250。被動【重傷】：普攻或技能命中敵方英雄使其治療與回血效果降低 40%（持續 3 秒，與其他重傷刷新不疊加）。", apply: function (h) { h.bonusAp += 70; h.bonusCdr += 0.10; h.bonusHp += 250; } },
-  { id: "chaos", tier: 2, recipe: ["c_tome", "c_mpen"], cat: "法術", icon: "🌀", name: "混沌", shortTag: "百分比魔穿", price: 2400, fit: "法師打坦克", desc: "法術強度 +75。被動：百分比魔法穿透 +32%（先算百分比、再扣固定穿透）。", apply: function (h) { h.bonusAp += 75; }, applyUnique: function (h) { h.magicPen += 0.32; } },
+  { id: "burst_staff", tier: 2, recipe: ["c_tome", "c_ruby", "c_tome"], cat: "法術", icon: "💥", name: "爆裂法杖", shortTag: "技能爆炸", price: 2250, fit: "法師", desc: "法術強度 +75，最大生命 +150。被動：技能命中敵方單位時於目標周圍半徑 85 爆炸，造成 35 + 0.18 法術強度魔法傷害（內建冷卻 5 秒）。", apply: function (h) { h.bonusAp += 75; h.bonusHp += 150; } },
+  { id: "crown", tier: 2, recipe: ["c_tome", "c_tome", "c_tome"], cat: "法術", icon: "👑", name: "皇冠", shortTag: "總法強", price: 2500, fit: "法師", desc: "法術強度 +90。被動：總法術強度提升 18%。", apply: function (h) { h.bonusAp += 90; }, applyUnique: function (h) { h.apPct += 0.18; } },
+  { id: "life_staff", tier: 2, recipe: ["c_spellvamp", "c_ruby", "c_tome"], cat: "法術", icon: "🌿", name: "生命法杖", shortTag: "魔吸冷卻", price: 2200, fit: "法師", desc: "法術強度 +65，法術吸血 +10%，最大生命 +300。被動：每 10% 法術吸血轉化為 3% 冷卻縮減（轉化上限 +12%）。", apply: function (h) { h.bonusAp += 65; h.spellVamp += 0.10; h.bonusHp += 300; } },
+  { id: "frostheart", tier: 2, recipe: ["c_tome", "c_ruby", "c_tome"], cat: "法術", icon: "🧊", name: "寒心", shortTag: "技能減速", price: 2150, fit: "法師/輔助", desc: "法術強度 +70，最大生命 +320。被動：技能命中敵方英雄附加 20% 減速（持續 1.5 秒，刷新不疊加；對小兵減速減半）。", apply: function (h) { h.bonusAp += 70; h.bonusHp += 320; } },
+  { id: "demon_smile", tier: 2, recipe: ["c_tome", "c_ruby", "c_tome"], cat: "法術", icon: "😈", name: "惡魔的微笑", shortTag: "持續灼燒", price: 2250, fit: "法師", desc: "法術強度 +72，最大生命 +250。被動：技能命中敵方英雄施加 3 秒灼燒，每秒造成 10 + 0.045 法術強度魔法傷害（刷新時間、不疊層）。", apply: function (h) { h.bonusAp += 72; h.bonusHp += 250; } },
+  { id: "holy_codex", tier: 2, recipe: ["c_tome", "c_charm", "c_tome"], cat: "法術", icon: "📜", name: "神聖法典", shortTag: "攻防法強", price: 2550, fit: "法師", desc: "法術強度 +110，冷卻縮減 +10%。被動：每 100 法術強度提供 0.5% 造成傷害提升與 0.5% 受到傷害減免（各上限 3.5%）。", apply: function (h) { h.bonusAp += 110; h.bonusCdr += 0.10; } },
+  { id: "extreme_cold", tier: 2, recipe: ["c_tome", "c_ruby", "c_charm"], cat: "法術", icon: "🥶", name: "極寒", shortTag: "法強雙防", price: 2300, fit: "法師/輔助", desc: "法術強度 +60，最大生命 +320，冷卻縮減 +10%。被動：獲得等同法術強度 10% 的額外物理減傷與魔法減傷（各上限 22%）。", apply: function (h) { h.bonusAp += 60; h.bonusHp += 320; h.bonusCdr += 0.10; } },
+  { id: "soul_record", tier: 2, recipe: ["c_tome", "c_ruby", "c_charm"], cat: "法術", icon: "📕", name: "拘魂錄", shortTag: "重傷克制", price: 2100, fit: "法師/輔助", desc: "法術強度 +70，冷卻縮減 +10%，最大生命 +250。被動【重傷】：普攻或技能命中敵方英雄使其治療與回血效果降低 40%（持續 3 秒，與其他重傷刷新不疊加）。", apply: function (h) { h.bonusAp += 70; h.bonusCdr += 0.10; h.bonusHp += 250; } },
+  { id: "chaos", tier: 2, recipe: ["c_tome", "c_mpen", "c_tome"], cat: "法術", icon: "🌀", name: "混沌", shortTag: "百分比魔穿", price: 2400, fit: "法師打坦克", desc: "法術強度 +75。被動：百分比魔法穿透 +32%（先算百分比、再扣固定穿透）。", apply: function (h) { h.bonusAp += 75; }, applyUnique: function (h) { h.magicPen += 0.32; } },
   /* ===== 防禦 7 ===== */
-  { id: "flame_armor", tier: 2, recipe: ["c_cloth", "c_ruby"], cat: "防禦", icon: "🔥", name: "炎魔戰甲", shortTag: "灼燒光環", price: 2100, fit: "坦克/鬥士", desc: "最大生命 +420，物理減傷 +14%。被動：每 0.5 秒對周圍 135 內敵方單位造成自身最大生命 0.85% 魔法傷害（對小兵/野怪單次上限 35）。", apply: function (h) { h.bonusHp += 420; h.bonusArmor += 0.14; } },
-  { id: "guard_shield", tier: 2, recipe: ["c_cloth", "c_ruby"], cat: "防禦", icon: "🛡️", name: "護衛軍戰盾", shortTag: "降攻速", price: 2050, fit: "坦克", desc: "最大生命 +400，物理減傷 +17%。被動：受到普攻物理傷害時，使攻擊者攻速降低 20%（持續 2 秒）。", apply: function (h) { h.bonusHp += 400; h.bonusArmor += 0.17; } },
-  { id: "paladin_shield", tier: 2, recipe: ["c_cloth", "c_charm"], cat: "防禦", icon: "⚜️", name: "聖騎戰盾", shortTag: "攻速光環", price: 2150, fit: "坦克/輔助", desc: "最大生命 +400，物理減傷 +16%，冷卻縮減 +10%。被動光環：周圍 180 內敵方單位攻速降低 16%。", apply: function (h) { h.bonusHp += 400; h.bonusArmor += 0.16; h.bonusCdr += 0.10; } },
-  { id: "fairy_pendant", tier: 2, recipe: ["c_mantle", "c_ruby"], cat: "防禦", icon: "🧚", name: "仙靈吊綴", shortTag: "脫戰魔盾", price: 2000, fit: "法師/輔助", desc: "最大生命 +320，魔法減傷 +17%。被動：脫戰 4 秒後獲得 145 + 0.5 法術強度魔法吸收護盾（持續 5 秒）。", apply: function (h) { h.bonusHp += 320; h.bonusMr += 0.17; } },
-  { id: "nirvana", tier: 2, recipe: ["c_cloth", "c_mantle"], cat: "防禦", icon: "🪷", name: "涅槃", shortTag: "原地復活", price: 2400, fit: "通用保命", desc: "最大生命 +320，物理減傷 +10%，魔法減傷 +10%。被動：受到致命傷害時於原地進入 2 秒復活吟唱（含 1 秒停滯保護），以 45% 生命復活（冷卻 150 秒；整場最多觸發 2 次）。", apply: function (h) { h.bonusHp += 320; h.bonusArmor += 0.10; h.bonusMr += 0.10; } },
-  { id: "longevity", tier: 2, recipe: ["c_ruby", "c_ruby"], cat: "防禦", icon: "🌳", name: "長生", shortTag: "生命回復", price: 2300, fit: "坦克/鬥士", desc: "最大生命 +460，物理減傷 +8%，魔法減傷 +8%。被動：脫戰 4 秒後每秒回復 3.2% 最大生命；戰鬥中每秒回復 0.8% 最大生命（受重傷影響）。", apply: function (h) { h.bonusHp += 460; h.bonusArmor += 0.08; h.bonusMr += 0.08; } },
-  { id: "thornmail", tier: 2, recipe: ["c_cloth", "c_ruby"], cat: "防禦", icon: "🌵", name: "反甲", shortTag: "真傷反彈", price: 2150, fit: "坦克", desc: "最大生命 +400，物理減傷 +19%。被動：受到物理傷害時將 4% 傷害以真實傷害反彈給攻擊者（僅對英雄生效）。", apply: function (h) { h.bonusHp += 400; h.bonusArmor += 0.19; } },
+  { id: "flame_armor", tier: 2, recipe: ["c_cloth", "c_ruby", "c_ruby"], cat: "防禦", icon: "🔥", name: "炎魔戰甲", shortTag: "灼燒光環", price: 2100, fit: "坦克/鬥士", desc: "最大生命 +420，物理減傷 +14%。被動：每 0.5 秒對周圍 135 內敵方單位造成自身最大生命 0.85% 魔法傷害（對小兵/野怪單次上限 35）。", apply: function (h) { h.bonusHp += 420; h.bonusArmor += 0.14; } },
+  { id: "guard_shield", tier: 2, recipe: ["c_cloth", "c_ruby", "c_cloth"], cat: "防禦", icon: "🛡️", name: "護衛軍戰盾", shortTag: "降攻速", price: 2050, fit: "坦克", desc: "最大生命 +400，物理減傷 +17%。被動：受到普攻物理傷害時，使攻擊者攻速降低 20%（持續 2 秒）。", apply: function (h) { h.bonusHp += 400; h.bonusArmor += 0.17; } },
+  { id: "paladin_shield", tier: 2, recipe: ["c_cloth", "c_charm", "c_ruby"], cat: "防禦", icon: "⚜️", name: "聖騎戰盾", shortTag: "攻速光環", price: 2150, fit: "坦克/輔助", desc: "最大生命 +400，物理減傷 +16%，冷卻縮減 +10%。被動光環：周圍 180 內敵方單位攻速降低 16%。", apply: function (h) { h.bonusHp += 400; h.bonusArmor += 0.16; h.bonusCdr += 0.10; } },
+  { id: "fairy_pendant", tier: 2, recipe: ["c_mantle", "c_ruby", "c_mantle"], cat: "防禦", icon: "🧚", name: "仙靈吊綴", shortTag: "脫戰魔盾", price: 2000, fit: "法師/輔助", desc: "最大生命 +320，魔法減傷 +17%。被動：脫戰 4 秒後獲得 145 + 0.5 法術強度魔法吸收護盾（持續 5 秒）。", apply: function (h) { h.bonusHp += 320; h.bonusMr += 0.17; } },
+  { id: "nirvana", tier: 2, recipe: ["c_cloth", "c_mantle", "c_ruby"], cat: "防禦", icon: "🪷", name: "涅槃", shortTag: "原地復活", price: 2400, fit: "通用保命", desc: "最大生命 +320，物理減傷 +10%，魔法減傷 +10%。被動：受到致命傷害時於原地進入 2 秒復活吟唱（含 1 秒停滯保護），以 45% 生命復活（冷卻 150 秒；整場最多觸發 2 次）。", apply: function (h) { h.bonusHp += 320; h.bonusArmor += 0.10; h.bonusMr += 0.10; } },
+  { id: "longevity", tier: 2, recipe: ["c_ruby", "c_ruby", "c_cloth"], cat: "防禦", icon: "🌳", name: "長生", shortTag: "生命回復", price: 2300, fit: "坦克/鬥士", desc: "最大生命 +460，物理減傷 +8%，魔法減傷 +8%。被動：脫戰 4 秒後每秒回復 3.2% 最大生命；戰鬥中每秒回復 0.8% 最大生命（受重傷影響）。", apply: function (h) { h.bonusHp += 460; h.bonusArmor += 0.08; h.bonusMr += 0.08; } },
+  { id: "thornmail", tier: 2, recipe: ["c_cloth", "c_ruby", "c_cloth"], cat: "防禦", icon: "🌵", name: "反甲", shortTag: "真傷反彈", price: 2150, fit: "坦克", desc: "最大生命 +400，物理減傷 +19%。被動：受到物理傷害時將 4% 傷害以真實傷害反彈給攻擊者（僅對英雄生效）。", apply: function (h) { h.bonusHp += 400; h.bonusArmor += 0.19; } },
   /* ===== 鞋 5（移速 +22，所有鞋子共用唯一移速上限） ===== */
   { id: "armor_boots", tier: 2, recipe: ["c_boots", "c_cloth"], cat: "移速", icon: "🥾", name: "物防鞋", shortTag: "物防減傷", price: 950, fit: "對物理對手", bootsSpeed: 22, desc: "移動速度 +22，物理減傷 +12%。被動：受到的物理普攻傷害降低 10%。", apply: function (h) { h.bonusArmor += 0.12; } },
   { id: "mr_boots", tier: 2, recipe: ["c_boots", "c_mantle"], cat: "移速", icon: "👢", name: "魔防鞋", shortTag: "魔防韌性", price: 950, fit: "對法師/控制", bootsSpeed: 22, desc: "移動速度 +22，魔法減傷 +12%。被動：韌性 +25%（降低暈眩、睡眠、緩速持續時間；韌性總上限 40%）。", apply: function (h) { h.bonusMr += 0.12; }, applyUnique: function (h) { h.bonusTenacity += 0.25; } },
@@ -90,9 +90,9 @@ var ARCHETYPES = {
   ranged: {
     // 任務九重設計：純普攻核心（高攻速、普攻強化、走位拉打；技能全服務普攻）
     id: "ranged", role: "遠程射手", blueName: "蒼藍遊俠", redName: "緋紅遊俠", icon: "🏹",
-    hp: 775, hpGrowth: 156, mp: 300, mpGrowth: 34, ad: 64, adGrowth: 8.4, ap: 0, apGrowth: 0,   // 任務六十五：墊高前期地板 +9%HP/+6AD、遠程射程+25
+    hp: 730, hpGrowth: 106, mp: 300, mpGrowth: 34, ad: 64, adGrowth: 8.4, ap: 0, apGrowth: 0,
     // 任務二十四 1 等平衡：攻速 1.18->1.05、AD 68->62、AD 成長 8.5->9.0（後期持平）
-    atkSpd: 1.05, speed: 206, range: 230, armor: 0.04, armorGrowth: 0.011, mr: 0.05, mrGrowth: 0.009, dashDist: 135, basicType: "phys",
+    atkSpd: 1.05, speed: 206, range: 230, armor: 0.04, armorGrowth: 0.005, mr: 0.05, mrGrowth: 0.005, dashDist: 135, basicType: "phys",
     passive: { name: "疾風連射", icon: "🏹", desc: "普攻命中疊加 1 層專注（上限 5 層，3.5 秒），每層攻速 +3%。" },
     skills: {
       q: { name: "疾射連弩", icon: "🎯", cd: 4.8, mana: 35, aim: "self", aimRadius: 80,
@@ -108,9 +108,9 @@ var ARCHETYPES = {
   melee: {
     // 任務九重設計：技能連段銜接（E 附標記 → Q 定身 → 普攻/W → R 收尾）
     id: "melee", role: "近戰鬥士", blueName: "蒼藍劍士", redName: "緋紅劍士", icon: "🗡️",
-    hp: 860, hpGrowth: 118, mp: 300, mpGrowth: 34, ad: 72, adGrowth: 8.8, ap: 0, apGrowth: 0,
+    hp: 860, hpGrowth: 124, mp: 300, mpGrowth: 34, ad: 72, adGrowth: 8.8, ap: 0, apGrowth: 0,
     // 任務二十四：劍士 HP 840->860、物防 0.14->0.16；任務四十五雙防成長＋Q/R 目標最大生命附傷
-    atkSpd: 0.96, speed: 211, range: 86, armor: 0.16, armorGrowth: 0.005, mr: 0.10, mrGrowth: 0.005, dashDist: 155, basicType: "phys",
+    atkSpd: 0.96, speed: 211, range: 86, armor: 0.16, armorGrowth: 0.007, mr: 0.10, mrGrowth: 0.006, dashDist: 155, basicType: "phys",
     passive: { name: "連斬劍意", icon: "⚔️", desc: "施放技能後 4 秒內下次普攻回復 20 + 0.20 AD 生命並使 Q 冷卻 -0.8 秒。" },
     skills: {
       q: { name: "斷空斬",   icon: "🌙", cd: 4.2, mana: 28, aim: "fan", aimRadius: 150,
@@ -126,8 +126,8 @@ var ARCHETYPES = {
   mage: {
     // 任務六十八：秘法師(mage)重做為「莉安格」（永久被動疊 AP、Q 延遲法陣、W 暈眩法球、E 破盾反噬、R 超遠轟炸）
     id: "mage", role: "爆發法師", blueName: "蒼藍莉安格", redName: "緋紅莉安格", icon: "✨",
-    hp: 660, hpGrowth: 136, mp: 430, mpGrowth: 48, ad: 36, adGrowth: 3, ap: 62, apGrowth: 8.6,
-    atkSpd: 0.85, speed: 204, range: 240, armor: 0.06, armorGrowth: 0.010, mr: 0.05, mrGrowth: 0.009, dashDist: 150, basicType: "phys",
+    hp: 660, hpGrowth: 100, mp: 430, mpGrowth: 48, ad: 36, adGrowth: 3, ap: 62, apGrowth: 8.6,
+    atkSpd: 0.85, speed: 204, range: 240, armor: 0.06, armorGrowth: 0.005, mr: 0.05, mrGrowth: 0.005, dashDist: 150, basicType: "phys",
     passive: { name: "秘法蓄積", icon: "✨", desc: "技能命中敵方英雄永久 +2 AP（冷卻 4 秒），擊殺英雄額外 +5 AP。" },
     skills: {
       q: { name: "星芒衝擊", icon: "✨", cd: 4.5, mana: 40, aim: "area", aimRadius: 75, castRange: 280,
@@ -143,8 +143,8 @@ var ARCHETYPES = {
   tank: {
     // 任務六十七/六十八：守護者(tank)重做為鉤子角「布里克」，Q 312、E 近身暈眩、R 135
     id: "tank", role: "開戰鉤手", blueName: "蒼藍布里克", redName: "緋紅布里克", icon: "🪝",
-    hp: 840, hpGrowth: 92, mp: 330, mpGrowth: 34, ad: 46, adGrowth: 5.0, ap: 30, apGrowth: 4,
-    atkSpd: 0.88, speed: 207, range: 80, armor: 0.17, armorGrowth: 0.003, mr: 0.14, mrGrowth: 0.003, dashDist: 140, basicType: "phys",
+    hp: 920, hpGrowth: 138, mp: 330, mpGrowth: 34, ad: 46, adGrowth: 5.0, ap: 30, apGrowth: 4,
+    atkSpd: 0.88, speed: 207, range: 80, armor: 0.17, armorGrowth: 0.008, mr: 0.14, mrGrowth: 0.007, dashDist: 140, basicType: "phys",
     passive: { name: "能量力場", icon: "⚡", desc: "生命低於 30% 時自動獲得 100 + 18% 最大生命護盾（3.5 秒，冷卻 35 秒）。" },
     skills: {
       q: { name: "重力鐵鉤", icon: "🪝", cd: 9.5,  mana: 55, aim: "line", aimLength: 312,
@@ -160,8 +160,8 @@ var ARCHETYPES = {
   assassin: {
     // 任務六十六：影刃重做為類犽凝雙刃刺客/鬥士技能組
     id: "assassin", role: "雙刃刺客", blueName: "蒼藍影刃", redName: "緋紅影刃", icon: "⚔️",
-    hp: 720, hpGrowth: 96, mp: 300, mpGrowth: 30, ad: 62, adGrowth: 6.5, ap: 0, apGrowth: 0,
-    atkSpd: 1.04, speed: 216, range: 90, armor: 0.09, armorGrowth: 0.008, mr: 0.07, mrGrowth: 0.007, dashDist: 165, basicType: "phys",
+    hp: 740, hpGrowth: 110, mp: 300, mpGrowth: 30, ad: 62, adGrowth: 7.6, ap: 0, apGrowth: 0,
+    atkSpd: 1.04, speed: 216, range: 90, armor: 0.09, armorGrowth: 0.006, mr: 0.07, mrGrowth: 0.006, dashDist: 165, basicType: "phys",
     passive: { name: "雙刃", icon: "⚔️", desc: "暴擊率 +10%，每第 2 次普攻額外造成 20 + 0.28 AD 魔法傷害。" },
     skills: {
       q: { name: "鋼鐵風暴", icon: "🌪️", cd: 2.8, mana: 20, aim: "line", aimLength: 194, aimWidth: 64,
@@ -181,8 +181,8 @@ var ARCHETYPES = {
     // 任務十三：Q 滿蓄爆發 3.70x（任務三十五）＋滿蓄附傷/暈眩/擊退（打建築夾 2.0x）、E 矩形錘擊
     // 任務二十四：E 矩形 205x116 -> 136x112（長縮短 1/3、寬幾乎不變），傷害/暈眩/前搖不變
     id: "kong", role: "戰士/坦克", blueName: "蒼藍森喜鋼", redName: "緋紅森喜鋼", icon: "🦍", faceDir: 1,
-    hp: 940, hpGrowth: 122, mp: 300, mpGrowth: 34, ad: 68, adGrowth: 8.4, ap: 0, apGrowth: 0,
-    atkSpd: 0.90, speed: 206, range: 68, armor: 0.15, armorGrowth: 0.002, mr: 0.11, mrGrowth: 0.004, dashDist: 108, basicType: "phys",
+    hp: 940, hpGrowth: 132, mp: 300, mpGrowth: 34, ad: 68, adGrowth: 8.4, ap: 0, apGrowth: 0,
+    atkSpd: 0.90, speed: 206, range: 68, armor: 0.15, armorGrowth: 0.007, mr: 0.11, mrGrowth: 0.006, dashDist: 108, basicType: "phys",
     passive: { name: "鋼鐵蠻力", icon: "🦍", desc: "每損失 10% 生命獲得 2% 物理減傷（上限 16%）。" },
     skills: {
       q: { name: "重拳蓄力", icon: "✊", cd: 6.0, mana: 35, aim: "self", aimRadius: 140,
@@ -200,8 +200,8 @@ var ARCHETYPES = {
     // 任務二十七被動改純輔助皇室庇護、Q 穿透小兵減半、W 沿施放方向擊退 100、
     // R 桃子強化；E 群盾＋中毒反傷。任務七十：普攻統一改為物理傷害（吃物攻 AD）
     id: "peach", role: "輔助", blueName: "蒼藍碧姬公主", redName: "緋紅碧姬公主", icon: "👑",
-    hp: 660, hpGrowth: 80, mp: 340, mpGrowth: 32, ad: 42, adGrowth: 3.2, ap: 58, apGrowth: 7.8,
-    atkSpd: 0.88, speed: 204, range: 220, armor: 0.08, armorGrowth: 0.003, mr: 0.08, mrGrowth: 0.003, dashDist: 165, basicType: "phys",
+    hp: 690, hpGrowth: 102, mp: 340, mpGrowth: 32, ad: 42, adGrowth: 3.2, ap: 58, apGrowth: 7.8,
+    atkSpd: 0.88, speed: 204, range: 220, armor: 0.08, armorGrowth: 0.005, mr: 0.08, mrGrowth: 0.005, dashDist: 165, basicType: "phys",
     passive: { name: "皇室庇護", icon: "👑", desc: "技能施加控制或治療/護盾友方時，為自身與最低血友方套 38 + 0.28 AP 護盾並回 12 魔（冷卻 4.5 秒）。" },
     skills: {
       q: { name: "白蘿蔔", icon: "🤍", cd: 5.0, mana: 35, aim: "line", aimLength: 420,
@@ -220,8 +220,8 @@ var ARCHETYPES = {
     // 任務二十九：Q 蓄滿待機放開才射、E 側弧二段加速強追蹤、R 440x80、全技能傷害上調。
     // 任務七十：普攻統一改為物理傷害（吃物攻 AD）
     id: "samus", role: "法師", blueName: "蒼藍薩姆斯", redName: "緋紅薩姆斯", icon: "🔫",
-    hp: 680, hpGrowth: 132, mp: 320, mpGrowth: 30, ad: 52, adGrowth: 3.8, ap: 60, apGrowth: 8.6,
-    atkSpd: 0.92, speed: 206, range: 230, armor: 0.06, armorGrowth: 0.010, mr: 0.06, mrGrowth: 0.009, dashDist: 175, basicType: "phys",
+    hp: 680, hpGrowth: 104, mp: 320, mpGrowth: 30, ad: 52, adGrowth: 3.8, ap: 60, apGrowth: 8.6,
+    atkSpd: 0.92, speed: 206, range: 230, armor: 0.06, armorGrowth: 0.005, mr: 0.06, mrGrowth: 0.005, dashDist: 175, basicType: "phys",
     passive: { name: "能量過載", icon: "🔫", desc: "技能命中敵方英雄獲得強化普攻（冷卻 3.5 秒），額外造成 20 + 0.25 AP 法傷並減 Q 冷卻 0.8 秒。" },
     skills: {
       q: { name: "蓄能射擊", icon: "🔵", cd: 6.0, mana: 35, aim: "line", aimLength: 440,
@@ -230,7 +230,7 @@ var ARCHETYPES = {
            desc: "翻滾 175 並在起點留下炸彈，0.50 秒後造成 82 + 0.46 AP 法傷並緩速 25%（1.2 秒）。" },
       e: { name: "追蹤導彈", icon: "🚀", cd: 8.0, mana: 50, aim: "line", aimLength: 400,
            desc: "發射側弧加速追蹤導彈，命中爆開造成 80 + 0.42 AP 魔法傷害。" },
-      r: { name: "零式雷射光線", icon: "⚡", cd: 68.0, mana: 100, aim: "line", aimLength: 440,
+      r: { name: "零式雷射光線", icon: "⚡", cd: 58.0, mana: 100, aim: "line", aimLength: 440,
            desc: "獲盾並於霸體狀態發射 2.6 秒穿透雷射（共 13 跳，拖曳轉向上限 0.70 rad/s）。" }
     }
   },
@@ -238,8 +238,8 @@ var ARCHETYPES = {
     // 任務三十二第九英雄：射手（烈焰橘 #fb923c／星際青 #38bdf8）；
     // Q 三連普攻、W 幻影突進、E 反射罩、R 五段三輪推進轟炸（任務三十五，移除戰機），普攻為物理雷射
     id: "fox", role: "射手", blueName: "蒼藍火狐", redName: "緋紅火狐", icon: "🦊",
-    hp: 750, hpGrowth: 150, mp: 260, mpGrowth: 24, ad: 65, adGrowth: 8.4, ap: 0, apGrowth: 0,
-    atkSpd: 1.08, speed: 213, range: 220, armor: 0.06, armorGrowth: 0.011, mr: 0.06, mrGrowth: 0.009, dashDist: 185, basicType: "phys",
+    hp: 720, hpGrowth: 104, mp: 260, mpGrowth: 24, ad: 65, adGrowth: 8.4, ap: 0, apGrowth: 0,
+    atkSpd: 1.08, speed: 213, range: 220, armor: 0.06, armorGrowth: 0.005, mr: 0.06, mrGrowth: 0.005, dashDist: 185, basicType: "phys",
     passive: { name: "光速連攜", icon: "🦊", desc: "施放技能後 3 秒內下次普攻使 Q/W/E 冷卻各 -0.5 秒並攻速 +30%（冷卻 2 秒）。" },
     skills: {
       q: { name: "雷射三連", icon: "⚡", cd: 4.5, mana: 25, aim: "self", aimRadius: 220,
@@ -256,8 +256,8 @@ var ARCHETYPES = {
     // 任務三十三第十英雄：刺客/打野（暗影紫 #a855f7／翠青 #2dd4bf）；
     // Q 飛針疊印、W 瞬身踢引爆、E 煙霧隱匿、R 影舞瞬殺，普攻近戰影刃（range 115）
     id: "sheik", role: "刺客", blueName: "蒼藍希克", redName: "緋紅希克", icon: "🥷",
-    hp: 715, hpGrowth: 126, mp: 280, mpGrowth: 26, ad: 64, adGrowth: 8.4, ap: 20, apGrowth: 3.0,
-    atkSpd: 1.12, speed: 218, range: 115, armor: 0.08, armorGrowth: 0.008, mr: 0.07, mrGrowth: 0.007, dashDist: 255, basicType: "phys",   // 任務三十五希克切入：W 235->255
+    hp: 715, hpGrowth: 108, mp: 280, mpGrowth: 26, ad: 64, adGrowth: 8.4, ap: 20, apGrowth: 3.0,
+    atkSpd: 1.12, speed: 218, range: 115, armor: 0.08, armorGrowth: 0.006, mr: 0.07, mrGrowth: 0.006, dashDist: 255, basicType: "phys",   // 任務三十五希克切入：W 235->255
     passive: { name: "影針印記", icon: "🥷", desc: "Q 疊加印記（上限 6 層，單層 16 + 0.14 AD 法傷）。普攻單消 1 層；W 全引爆 1.15×；R 末斬全引爆 1.22×（滿層 +1 層）。" },
     skills: {
       q: { name: "飛針連射", icon: "🪡", cd: 2.6, mana: 25, aim: "line", aimLength: 340,
