@@ -197,6 +197,38 @@ function findEnemyWarningThreat(h) {
   }
   return null;
 }
+/* v1.1-f：史詩野坑口導航繞牆輔助（確保從背面或側翼也能從坑口進坑打遠古巨龍，不撞 C 字岩壁） */
+function steerAroundEpicPit(h, tx, ty) {
+  if (typeof EPIC_PITS === "undefined" || !EPIC_PITS || !EPIC_PITS.length) {
+    return { x: tx, y: ty };
+  }
+  for (var i = 0; i < EPIC_PITS.length; i++) {
+    var pit = EPIC_PITS[i];
+    if (distXY(tx, ty, pit.x, pit.y) >= pit.wallArcR + pit.wallThickR + 20) continue;
+    var heroDist = distXY(h.x, h.y, pit.x, pit.y);
+    var heroAng = Math.atan2(h.y - pit.y, h.x - pit.x);
+    var diff = angDiff(heroAng, pit.mouthAngle);
+    if (heroDist < pit.pitR - 12 || Math.abs(diff) < 0.85) {
+      return { x: tx, y: ty };
+    }
+    if (Math.abs(diff) > 1.75) {
+      var sideSign = diff >= 0 ? 1 : -1;
+      var sideAng = pit.mouthAngle + sideSign * 1.15;
+      var sideR = pit.wallArcR + pit.wallThickR + 62;
+      return {
+        x: clamp(pit.x + Math.cos(sideAng) * sideR, 70, WORLD.w - 70),
+        y: clamp(pit.y + Math.sin(sideAng) * sideR, 80, WORLD.h - 80)
+      };
+    }
+    var mouthR = pit.wallArcR + pit.wallThickR + 52;
+    return {
+      x: clamp(pit.x + Math.cos(pit.mouthAngle) * mouthR, 70, WORLD.w - 70),
+      y: clamp(pit.y + Math.sin(pit.mouthAngle) * mouthR, 80, WORLD.h - 80)
+    };
+  }
+  return { x: tx, y: ty };
+}
+
 function updateAI(h, dt) {
   if (!h.alive) return;
   if ((h.skillPoints || 0) > 0) aiSpendSkillPoints(h);   // 任務二十：有點先點（未學技能 castSkill 亦會擋）
@@ -403,19 +435,21 @@ function updateAI(h, dt) {
 
     var enemyMinionsNearMyTower = G.minions.some(function (m) {
       if (!m.alive || m.team !== enemyTeam) return false;
-      if (myTower && dist(m, myTower) < 620) return true;
+      if (myTower && dist(m, myTower) < 580) return true;
       var ms = toLaneCoord(m.x, m.y).s;
-      return (ms - LANE.midS) * ownSign > -120;
+      return (ms - LANE.midS) * ownSign > -80;
     });
-    var laneWaveActive = G.minions.some(function (m) {
+    var laneWaveNearMe = G.minions.some(function (m) {
       if (!m.alive || m.team !== enemyTeam) return false;
-      if (dist(h, m) < 760) return true;
+      if (dist(h, m) < 540) return true;
+      var ms = toLaneCoord(m.x, m.y).s;
+      if ((ms - LANE.midS) * ownSign <= -140) return false;
       return G.minions.some(function (am) {
         return am.alive && am.team === h.team && dist(am, m) < 420;
       });
     });
     var nearFoeTowerPush = foeTowerAlive && dist(h, foeTower) < 680 && allyWaveNearFoeTower;
-    var waveClearedAndSafe = !enemyMinionsNearMyTower && !laneWaveActive && !hasPushPriority && !nearFoeTowerPush;
+    var waveClearedAndSafe = !enemyMinionsNearMyTower && !laneWaveNearMe && !hasPushPriority && !nearFoeTowerPush;
 
     // 狀態機（嚴格依 4 層優先級 + 0.35s stateLockUntil 保護）
     if (ai.state === "retreat" || ai.state === "heal") {
@@ -469,13 +503,13 @@ function updateAI(h, dt) {
         (G.monsters || []).forEach(function (cand) {
           if (!cand || !cand.alive) return;
           var dCand = dist(h, cand);
-          if (dCand > 1250) return;
+          if (dCand > (cand.isEpic ? 1850 : 1350)) return;
           var sc;
           if (cand.isEpic) {
-            if (h.level < 5 || hpRatio < 0.72 || (diff.kiteChance || 0) < 0.50) return;
+            if (h.level < 4 || hpRatio < 0.65 || (diff.kiteChance || 0) < 0.25) return;
             var foeToEpic = foe.alive ? dist(knownFoe, cand) : 9999;
-            if (foe.alive && foeToEpic <= 650 && pHpRatio >= 0.35) return;
-            sc = (!foe.alive ? 260 : 140) - dCand * 0.18;
+            if (foe.alive && foeToEpic <= 520 && pHpRatio >= hpRatio - 0.15) return;
+            sc = (!foe.alive ? 320 : 210) - dCand * 0.14;
           } else {
             var ownSide = cand.side === h.team;
             if (!ownSide && ((diff.kiteChance || 0) < 0.85 || hpRatio < 0.78)) return;
@@ -491,7 +525,7 @@ function updateAI(h, dt) {
           }
           if (sc > bestMonScore) { bestMonScore = sc; bestMon = cand; }
         });
-        if (bestMon && Math.random() < (bestMon.isEpic ? 0.65 : 0.45)) {
+        if (bestMon && Math.random() < (bestMon.isEpic ? ((diff.kiteChance || 0) >= 0.55 ? 0.85 : 0.60) : 0.45)) {
           ai.state = "jungle";
           ai.jungleTarget = bestMon;
           ai.stateLockUntil = G.time + 0.5;
@@ -510,8 +544,9 @@ function updateAI(h, dt) {
         var eMouth = (typeof getEpicPit === "function" && G.epic)
           ? getEpicPit(G.epic.pitIndex).mouthAngle
           : (jt.facing || 0);
-        ai.tx = jt.homeX + Math.cos(eMouth) * eAnchorD;
-        ai.ty = jt.homeY + Math.sin(eMouth) * eAnchorD;
+        var eGoal = steerAroundEpicPit(h, jt.homeX + Math.cos(eMouth) * eAnchorD, jt.homeY + Math.sin(eMouth) * eAnchorD);
+        ai.tx = eGoal.x;
+        ai.ty = eGoal.y;
       } else {
         var hc = toLaneCoord(jt.homeX, jt.homeY);
         var mp = lanePoint(hc.s + ownSign * (meleeLike ? 52 : Math.min(140, aiRange * 0.72)), hc.d + (hc.d < 0 ? 18 : -18));
@@ -525,6 +560,16 @@ function updateAI(h, dt) {
       }
       if (arch === "tank" && hpRatio < 0.75 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
         tryAiCast("w", { angle: h.facing, x: h.x, y: h.y });
+      if (jt.isEpic && h.mp >= h.maxMp * 0.35 && dist(h, jt) < (meleeLike ? 190 : 440)) {
+        var jtAng = Math.atan2(jt.y - h.y, jt.x - h.x);
+        if ((arch === "ranged" || arch === "mage" || arch === "melee" || arch === "peach" || arch === "samus" || arch === "sheik") &&
+            h.cds.w <= 0 && h.mp >= skillDef(h, "w").mana) {
+          tryAiCast("w", { angle: jtAng, x: jt.x, y: jt.y });
+        } else if ((arch === "melee" || arch === "kong" || arch === "fox" || arch === "ranged") &&
+            h.cds.e <= 0 && h.mp >= skillDef(h, "e").mana) {
+          tryAiCast("e", { angle: jtAng, x: jt.x, y: jt.y });
+        }
+      }
     } else {
       // 跟著最前線的自家小兵推進；沒有兵線就守在自家塔後
       var front = null, frontS = 0;
@@ -549,7 +594,7 @@ function updateAI(h, dt) {
         ai.tx = knownFoe.x + Math.cos(away) * want + Math.cos(away + Math.PI / 2) * ai.strafeDir * strafeAmt;
         ai.ty = knownFoe.y + Math.sin(away) * want + Math.sin(away + Math.PI / 2) * ai.strafeDir * strafeAmt;
         var ec = toLaneCoord(ai.tx, ai.ty);
-        var ep = lanePoint(ec.s, clamp(ec.d, -250, 250));
+        var ep = lanePoint(ec.s, clamp(ec.d, -820, 820));
         ai.tx = ep.x; ai.ty = ep.y;
         if (foeTower) {
           var minionsUnder = G.minions.some(function (m) {
@@ -609,8 +654,8 @@ function updateAI(h, dt) {
               ownSign * (myTower.kind === "nexus" ? -140 : 150), 0);
         ai.tx = gp.x; ai.ty = gp.y;
       }
-      ai.tx = clamp(ai.tx, 120, WORLD.w - 120);
-      ai.ty = clamp(ai.ty, 90, WORLD.h - 90);
+      ai.tx = clamp(ai.tx, 70, WORLD.w - 70);
+      ai.ty = clamp(ai.ty, 80, WORLD.h - 80);
     }
     ai.strafeT -= rMin;
     if (ai.strafeT <= 0) { ai.strafeDir *= -1; ai.strafeT = 1.6 + Math.random() * 1.6; }
@@ -854,10 +899,22 @@ function updateAI(h, dt) {
     if (bestPeach) { ai.tx = bestPeach.x; ai.ty = bestPeach.y; }
   }
   if (G.time < ai.unstuckUntil && !towerRetreat) {
-    var hc = toLaneCoord(h.x, h.y);
-    var up = lanePoint(hc.s + pushSign * 120, ai.unstuckDirY * 115);
-    ai.tx = clamp(up.x, 120, WORLD.w - 120);
-    ai.ty = clamp(up.y, 140, WORLD.h - 140);
+    if (ai.state === "jungle" && ai.jungleTarget && ai.jungleTarget.alive) {
+      var ujt = ai.jungleTarget;
+      if (ujt.isEpic) {
+        var uGoal = steerAroundEpicPit(h, ujt.homeX, ujt.homeY);
+        ai.tx = uGoal.x;
+        ai.ty = uGoal.y;
+      } else {
+        ai.tx = clamp(ujt.homeX + ai.strafeDir * 42, 70, WORLD.w - 70);
+        ai.ty = clamp(ujt.homeY + ai.unstuckDirY * 32, 80, WORLD.h - 80);
+      }
+    } else {
+      var hc = toLaneCoord(h.x, h.y);
+      var up = lanePoint(hc.s + pushSign * 120, ai.unstuckDirY * 115);
+      ai.tx = clamp(up.x, 120, WORLD.w - 120);
+      ai.ty = clamp(up.y, 140, WORLD.h - 140);
+    }
   }
   var clampedToEdge = false;
   var tc0 = toLaneCoord(ai.tx, ai.ty);
@@ -904,6 +961,12 @@ function updateAI(h, dt) {
   if (distXY(h.x, h.y, enemyFountain.x, enemyFountain.y) < FOUNTAIN_BAN_R) {
     var bpD = lanePoint(efS + ownSign * (FOUNTAIN_BAN_R + 120), 0);
     ai.tx = bpD.x; ai.ty = bpD.y;
+  }
+
+  if (!towerRetreat && ai.state !== "retreat" && ai.state !== "heal") {
+    var routed = steerAroundEpicPit(h, ai.tx, ai.ty);
+    ai.tx = routed.x;
+    ai.ty = routed.y;
   }
 
   // 任務四十六防抖：目標點死區 (28px) + 移動施密特觸發遲滯 (38px 開動 / 18px 停步)

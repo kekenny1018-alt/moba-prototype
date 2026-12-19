@@ -117,6 +117,7 @@ var SMALL_CAMP_RESPAWN = 42;     // 任務五十三：小野怪重生 42 秒
 var BUFF_DURATION = 50;          // 任務五十三：藍／紅 Buff 持續 50 秒
 var JUNGLE_LEASH_RANGE = 380;    // 任務五十三／v1.1-e：野怪拉脫半徑（適度放大避免輕微位移重置）
 var JUNGLE_LEASH_GRACE = 1.1;    // v1.1-e：超出拉脫半徑後的緩衝秒數
+var KILL_CREDIT_WINDOW = 7.0;    // v1.1-f：非英雄最後一擊時，近期敵方英雄造成傷害的擊殺歸屬窗口（秒）
 var JUNGLE_LEASH_HEAL_RATE = 0.22; // 任務六十一：野怪拉脫回巢每秒回血比例調回 22%/s（0.15 -> 0.22）
 var BLUE_BUFF_RESPAWN = BUFF_RESPAWN;
 var TOWER_HP_OUTER = 4000, TOWER_HP_INNER = 3000, NEXUS_HP = 3600;

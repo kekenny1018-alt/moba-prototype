@@ -742,12 +742,47 @@ function renderQuickRec(force) {
       '<span class="rline"><span class="rnm">' + (isPreOrder ? "📌 " : "") + item.name + '</span>' +
       '<span class="rpr">🪙' + getItemPurchaseInfo(p, item).cost + '</span></span>' +
       '<span class="rtag">' + (isPreOrder ? "預購推薦" : (item.shortTag || "")) + "</span></span>";
-    btn.addEventListener("click", function () { buyQuick(item.id, btn); });
+    btn.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      lastPointerRecAt = Date.now();
+      buyQuick(item.id, btn);
+    });
+    btn.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (Date.now() - lastPointerRecAt < 600) return;
+      buyQuick(item.id, btn);
+    });
     list.appendChild(btn);
   });
 }
+var lastPointerRecAt = 0;
+var lastPointerShopBtnAt = 0;
+var lastPointerShopActAt = 0;
+var lastPointerShopPreAt = 0;
+var lastPointerCloseShopAt = 0;
+function bindShopInstantBtn(btn, getLast, setLast) {
+  if (!btn || btn._shopInstantBound) return;
+  btn._shopInstantBound = true;
+  btn.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (btn.disabled || typeof btn._action !== "function") return;
+    setLast(Date.now());
+    btn._action();
+  });
+  btn.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+  btn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (Date.now() - getLast() < 600) return;
+    if (btn.disabled || typeof btn._action !== "function") return;
+    btn._action();
+  });
+}
+
 function buyQuick(id, btn) {
-  if (!G || G.mode !== "playing") return;
+  if (!G || (G.mode !== "playing" && G.mode !== "shop")) return;
   var item = itemById(id);
   var cost = getItemPurchaseInfo(G.player, item).cost;   // 任務十九：折抵後價格
   if (G.player.gold < cost) {
@@ -1465,15 +1500,18 @@ window.addEventListener("keydown", function (e) {
     else if (e.code === "KeyH") playerUtil("recall");
     else if (e.code === "KeyG") playerUtil("heal");
     else if (e.code === "KeyV") playerUtil("flicker");
-    else if (e.code === "KeyB") openShop();
+    else if (e.code === "KeyB") toggleShop();
     else if (e.code === "KeyT" && G.training) openTrain();
-    else if (e.code === "KeyP" || e.code === "Escape") openPause("pause");
+    else if (e.code === "KeyP" || e.code === "Escape") {
+      if ($("shopOverlay") && $("shopOverlay").classList.contains("show")) closeShop();
+      else openPause("pause");
+    }
   } else if (G.mode === "train") {
     if (e.code === "KeyT" || e.code === "Escape") closeTrain();
   } else if (G.mode === "paused") {
     if (e.code === "KeyP" || e.code === "Escape") closePause();
   } else if (G.mode === "shop") {
-    if (e.code === "KeyB" || e.code === "Escape") closeShop();
+    if (e.code === "KeyB" || e.code === "Escape") toggleShop();
   } else if (G.mode === "info") {
     if (e.code === "Escape") closeMatchInfo();
   } else if (G.mode === "ended" && e.code === "Enter") {
@@ -2247,7 +2285,7 @@ function renderShopDetail(p, msg) {
       preBtn.classList.remove("hidden");
       preBtn.classList.toggle("active", isPreNow);
       preBtn.textContent = isPreNow ? "✕ 取消預購" : "📌 預購";
-      preBtn.onclick = function () { togglePreOrderItem(item.id); };
+      preBtn._action = function () { togglePreOrderItem(item.id); };
     }
   }
   if (isSlot) {
@@ -2256,11 +2294,11 @@ function renderShopDetail(p, msg) {
     if (Date.now() < shopPendingUntil) {
       act.disabled = true;
       act.textContent = "處理中…";
-      act.onclick = null;
+      act._action = null;
     } else {
       act.disabled = false;
       act.textContent = "出售（+🪙 " + refund + "）";
-      act.onclick = function () { sellPlayerItem(shopSel.slotIdx); };
+      act._action = function () { sellPlayerItem(shopSel.slotIdx); };
     }
   } else {
     var pinfo = getItemPurchaseInfo(p, item);
@@ -2268,21 +2306,23 @@ function renderShopDetail(p, msg) {
     if (Date.now() < shopPendingUntil) {
       act.disabled = true;
       act.textContent = "處理中…";
-      act.onclick = null;
+      act._action = null;
     } else if (!pinfo.canFit) {
       act.disabled = true;
       act.textContent = "裝備欄已滿 (" + MAX_ITEMS + "/" + MAX_ITEMS + ")";
-      act.onclick = null;
+      act._action = null;
     } else if (p.gold < pinfo.cost) {
       act.disabled = true;
       act.textContent = "🪙 " + pinfo.cost + " 金幣不足";
-      act.onclick = null;
+      act._action = null;
     } else {
       act.disabled = false;
       act.textContent = "🪙 " + pinfo.cost + (pinfo.deduct > 0 ? " 合成" : " 購買");
-      act.onclick = function () { buyItem(item.id); };
+      act._action = function () { buyItem(item.id); };
     }
   }
+  bindShopInstantBtn(act, function () { return lastPointerShopActAt; }, function (v) { lastPointerShopActAt = v; });
+  bindShopInstantBtn(preBtn, function () { return lastPointerShopPreAt; }, function (v) { lastPointerShopPreAt = v; });
 }
 
 var shopPendingUntil = 0;
@@ -2327,6 +2367,7 @@ function refreshShopGoldOnly() {
   }
   if (Date.now() < shopPendingUntil) return;
   var act = $("shopActionBtn");
+  var preBtn = $("shopPreOrderBtn");
   if (!act) return;
   var isSlot = shopSel.mode === "slot" && shopSel.slotIdx >= 0 && shopSel.slotIdx < p.items.length;
   var item = isSlot ? itemById(p.items[shopSel.slotIdx]) : itemById(shopSel.itemId);
@@ -2334,37 +2375,39 @@ function refreshShopGoldOnly() {
   if (preBtn) {
     if (isSlot) {
       preBtn.classList.add("hidden");
-      preBtn.onclick = null;
+      preBtn._action = null;
     } else {
       var isPreNow = p.preOrderItemId === item.id;
       preBtn.classList.remove("hidden");
       preBtn.classList.toggle("active", isPreNow);
       preBtn.textContent = isPreNow ? "✕ 取消預購" : "📌 預購";
-      preBtn.onclick = function () { togglePreOrderItem(item.id); };
+      preBtn._action = function () { togglePreOrderItem(item.id); };
     }
   }
   if (isSlot) {
     act.className = "aov-action-btn sell";
     act.disabled = false;
     act.textContent = "出售（+🪙 " + sellItemPrice(item) + "）";
-    act.onclick = function () { sellPlayerItem(shopSel.slotIdx); };
+    act._action = function () { sellPlayerItem(shopSel.slotIdx); };
   } else {
     var pinfo = getItemPurchaseInfo(p, item);
     act.className = "aov-action-btn";
     if (!pinfo.canFit) {
       act.disabled = true;
       act.textContent = "裝備欄已滿 (" + MAX_ITEMS + "/" + MAX_ITEMS + ")";
-      act.onclick = null;
+      act._action = null;
     } else if (p.gold < pinfo.cost) {
       act.disabled = true;
       act.textContent = "🪙 " + pinfo.cost + " 金幣不足";
-      act.onclick = null;
+      act._action = null;
     } else {
       act.disabled = false;
       act.textContent = "🪙 " + pinfo.cost + (pinfo.deduct > 0 ? " 合成" : " 購買");
-      act.onclick = function () { buyItem(item.id); };
+      act._action = function () { buyItem(item.id); };
     }
   }
+  bindShopInstantBtn(act, function () { return lastPointerShopActAt; }, function (v) { lastPointerShopActAt = v; });
+  bindShopInstantBtn(preBtn, function () { return lastPointerShopPreAt; }, function (v) { lastPointerShopPreAt = v; });
 }
 
 function renderShopInvBar(p) {
@@ -2489,12 +2532,21 @@ function buyItem(id, fromQuick) {
   updateHUD();
   return true;
 }
+function toggleShop() {
+  if (!G) return;
+  var ov = $("shopOverlay");
+  var isOpen = G.mode === "shop" || !!(ov && ov.classList.contains("show"));
+  if (isOpen) closeShop();
+  else if (G.mode === "playing") openShop();
+}
 function openShop() {
   if (G.mode !== "playing") return;
-  endAim(false);
-  input.atkHeld = attackPressed = false;
-  resetFloatingJoy();
-  if (!G.online) G.mode = "shop";
+  if (!G.online) {
+    endAim(false);
+    input.atkHeld = attackPressed = false;
+    resetFloatingJoy();
+    G.mode = "shop";
+  }
   var tabItems = getShopItemsForTab(G.player, shopTab);
   if (shopSel.mode !== "shop" || !shopSel.itemId)
     shopSel = { mode: "shop", itemId: tabItems[0] ? tabItems[0].id : null, slotIdx: -1 };
@@ -2506,9 +2558,17 @@ function closeShop() {
   if (G.mode === "shop") G.mode = "playing";
   $("shopOverlay").classList.remove("show");
 }
-$("shopBtn").addEventListener("click", function () {
-  if (G.mode === "playing") openShop();
-  else if (G.mode === "shop") closeShop();
+$("shopBtn").addEventListener("pointerdown", function (e) {
+  e.preventDefault();
+  e.stopPropagation();
+  lastPointerShopBtnAt = Date.now();
+  toggleShop();
+});
+$("shopBtn").addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+$("shopBtn").addEventListener("click", function (e) {
+  e.stopPropagation();
+  if (Date.now() - lastPointerShopBtnAt < 600) return;
+  toggleShop();
 });
 $("shopOverlay").addEventListener("click", function (e) {
   e.stopPropagation();
@@ -2675,12 +2735,22 @@ $("btnTrainMenu").addEventListener("click", toMenu);
 /* 任務十七：四彈窗右上固定 ✕ 統一綁定（head 固定列，捲動不消失；
    stopPropagation 防誤觸底層搖桿/技能，data-close 分派對應關閉函式） */
 document.querySelectorAll("[data-close]").forEach(function (btn) {
-  btn.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+  btn.addEventListener("pointerdown", function (e) {
+    e.stopPropagation();
+    if (btn.getAttribute("data-close") === "shop") {
+      e.preventDefault();
+      lastPointerCloseShopAt = Date.now();
+      closeShop();
+    }
+  });
   btn.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
   btn.addEventListener("click", function (e) {
     e.stopPropagation();
     var t = btn.getAttribute("data-close");
-    if (t === "shop") closeShop();
+    if (t === "shop") {
+      if (Date.now() - lastPointerCloseShopAt < 600) return;
+      closeShop();
+    }
     else if (t === "pause") closePause();
     else if (t === "train") closeTrain();
     else if (t === "info") closeMatchInfo();

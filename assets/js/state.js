@@ -268,6 +268,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
   var initFacing = team === "blue" ? LANE.angle : LANE.angle + Math.PI;
   return {
     kind: "hero", team: team, archetype: archetype,
+    heroId: (team === "blue" ? "b_" : "r_") + (typeof G !== "undefined" && G ? (G._heroSeq = (G._heroSeq || 0) + 1) : 1),
     name: team === "blue" ? arch.blueName : arch.redName, isPlayer: !!isPlayer,
     x: x, y: y, r: 24, facing: initFacing,   // 任務十四：出生朝向沿兵線主軸
     propFlipY: Math.cos(initFacing) < 0 ? -1 : 1,
@@ -303,6 +304,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     cds: { q: 0, w: 0, e: 0, r: 0 }, cdTotals: { q: 1, w: 1, e: 1, r: 1 }, atkCd: 0, atkAnim: 0, atkAnimAngle: 0, atkFaceAngle: initFacing, atkFaceTimer: 0, castAnim: 0,
     slowUntil: 0, slowFactor: 0, stunUntil: 0, stunDur: 0, stunLabel: "", healCutUntil: 0,
     blueBuffUntil: 0, redBuffUntil: 0, epicBuffUntil: 0, lastDamagedAt: -99, lastHeroDamagedAt: -99,
+    lastDamageHero: null, lastDamageHeroId: null, lastDamageTeam: null, lastDamageAt: -99,
     dashTime: 0, dashVx: 0, dashVy: 0, empowered: false, dashHitDone: false, trainHpBonus: 0,
     speedBuffUntil: 0, speedBuffFactor: 0,   // 任務七：刺客幽影步短暫加速計時器（遊俠翻滾加速共用）
     // 任務九 BUFF/標記計時器（makeHero 初始化清零、復活時亦清零，避免狀態殘留）

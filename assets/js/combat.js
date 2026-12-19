@@ -765,7 +765,13 @@ function damage(target, amount, source, opts) {
   }
   if (target.kind === "hero") {
     target.lastDamagedAt = G.time;
-    if (source && source.kind === "hero") target.lastHeroDamagedAt = G.time;
+    if (source && source.kind === "hero" && source.team !== target.team && (amount > 0 || dealt > 0)) {
+      target.lastHeroDamagedAt = G.time;
+      target.lastDamageHero = source;
+      target.lastDamageHeroId = source.heroId || (source.team + ":" + source.archetype);
+      target.lastDamageTeam = source.team;
+      target.lastDamageAt = G.time;
+    }
   }
   if (target.kind === "monster" && source && source.kind === "hero") { target.aggro = source; target.leashOutTimer = 0; }
   if (source && source.kind === "hero") {
@@ -1086,7 +1092,28 @@ function killUnit(target, source, opts) {
     target.recoveryUntil = 0; target.recoveryRate = 0; target.recoveryMpRate = 0;
     target.recallActive = false; target.recallTimer = 0;   // 任務二十四：死亡清回城/恢復，utilCds 不重置
     target.recoveryUntil = 0; target.recoveryRate = 0; target.recoveryMpRate = 0;
-    var killer = (source && source.kind === "hero") ? source : null;
+    var killer = (source && source.kind === "hero" && source.team !== target.team) ? source : null;
+    var creditWin = (typeof KILL_CREDIT_WINDOW === "number") ? KILL_CREDIT_WINDOW : 7.0;
+    if (!killer && target.lastDamageTeam && target.lastDamageTeam !== target.team &&
+        (G.time - (target.lastDamageAt || -99)) <= creditWin) {
+      var candK = target.lastDamageHero;
+      if (candK && candK.kind === "hero" && candK.team === target.lastDamageTeam &&
+          G.heroes && G.heroes.indexOf(candK) !== -1) {
+        killer = candK;
+      } else if (target.lastDamageHeroId && G.heroes) {
+        for (var ki = 0; ki < G.heroes.length; ki++) {
+          var kh = G.heroes[ki];
+          if (kh && kh.team === target.lastDamageTeam && kh.heroId === target.lastDamageHeroId) {
+            killer = kh;
+            break;
+          }
+        }
+      }
+    }
+    target.lastDamageHero = null;
+    target.lastDamageHeroId = null;
+    target.lastDamageTeam = null;
+    target.lastDamageAt = -99;
     // 藍／紅 buff 規則：死亡時轉移給擊殺者（剩餘時間照算），無擊殺者則消失
     if (G.time < target.blueBuffUntil) {
       if (killer && killer.alive) {
@@ -3361,6 +3388,7 @@ function updateHeroCommon(h, dt) {
       h.atkFaceTimer = 0; h.atkFaceAngle = h.facing;
       h.hp = h.maxHp; h.mp = h.maxMp; h.shield = 0;
       h.magicShield = 0; h.magicShieldUntil = 0; h.lastCombatAt = G.time;   // 任務三十六復活清魔盾/脫戰計時
+      h.lastDamageHero = null; h.lastDamageHeroId = null; h.lastDamageTeam = null; h.lastDamageAt = -99;
       h.stunUntil = 0; h.stunDur = 0; h.stunLabel = ""; h.slowUntil = 0; h.healCutUntil = 0; h.blueBuffUntil = 0; h.redBuffUntil = 0; h.epicBuffUntil = 0; clearDotEffects(h);
       h.fountainHealCutUntil = 0;   // 任務二十：復活清泉水禁療（技能等級/點數不重置）
       // 任務九：復活清 BUFF/標記/連段狀態，避免殘留
