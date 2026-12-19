@@ -2210,3 +2210,48 @@
   :where(html.layout-phone) .hs-diff-row .diffBtn { min-height: 28px; font-size: 11px; }
   :where(html.layout-phone) .hs-online-hint { padding: 5px 6px; font-size: 10px; }
   :where(html.layout-phone) .hs-primary-btn { min-height: 38px; font-size: 13.5px; }
+
+/* v1.1-i：全模式通用 VS 陣容轉場（簡潔邊框、藍／紅陣營色線；無華麗裝飾） */
+#vsOverlay { z-index: 60; background: rgba(6, 10, 18, .94); opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+#vsOverlay.show { opacity: 1; pointer-events: auto; }
+#vsOverlay.vs-out { opacity: 0; transition: opacity .35s ease; }
+#vsOverlay .vs-wrap { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: calc(14px + var(--safe-top)) calc(24px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(24px + var(--safe-left)); box-sizing: border-box; }
+#vsOverlay .vs-team-row { display: flex; align-items: center; justify-content: center; gap: 16px; }
+#vsOverlay .vs-team-head { font-size: 15px; font-weight: 900; letter-spacing: .12em; padding: 6px 14px; border-radius: 6px; background: rgba(255,255,255,.05); white-space: nowrap; }
+#vsOverlay .vs-blue .vs-team-head { color: #7dd3fc; border: 1.5px solid #38bdf8; }
+#vsOverlay .vs-red .vs-team-head { color: #fda4af; border: 1.5px solid #f43f5e; }
+#vsOverlay .vs-cards { display: flex; gap: 12px; justify-content: center; }
+#vsOverlay .vs-card { display: flex; align-items: center; gap: 12px; min-width: 250px; padding: 10px 16px 10px 10px; background: rgba(15, 23, 42, .85); border-radius: 8px; border: 1.5px solid #475569; }
+#vsOverlay .vs-blue .vs-card { border-color: #38bdf8; }
+#vsOverlay .vs-red .vs-card { border-color: #f43f5e; }
+#vsOverlay .vs-av-canvas { width: 76px; height: 76px; border-radius: 50%; display: block; border: 2px solid #64748b; background: #0b1324; flex: none; }
+#vsOverlay .vs-blue .vs-av-canvas { border-color: #38bdf8; }
+#vsOverlay .vs-red .vs-av-canvas { border-color: #f43f5e; }
+#vsOverlay .vs-card-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+#vsOverlay .vs-hero { font-size: 20px; font-weight: 900; color: #f1f5f9; white-space: nowrap; }
+#vsOverlay .vs-role { font-size: 12px; font-weight: 700; color: #94a3b8; }
+#vsOverlay .vs-player { font-size: 14px; font-weight: 800; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+#vsOverlay .vs-mid { display: flex; align-items: center; gap: 14px; }
+#vsOverlay .vs-line { flex: 1 1 auto; height: 2px; }
+#vsOverlay .vs-line-blue { background: linear-gradient(90deg, transparent, #38bdf8); }
+#vsOverlay .vs-line-red { background: linear-gradient(90deg, #f43f5e, transparent); }
+#vsOverlay .vs-center-box { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 170px; }
+#vsOverlay .vs-mark { font-size: 46px; font-weight: 900; letter-spacing: .08em; color: #f8fafc; text-shadow: 0 2px 8px rgba(0,0,0,.7); line-height: 1; }
+#vsOverlay .vs-mode-tag { font-size: 13px; font-weight: 800; color: #cbd5e1; white-space: nowrap; }
+#vsOverlay .vs-bar-track { width: 160px; height: 4px; background: rgba(148,163,184,.3); border-radius: 2px; overflow: hidden; }
+#vsOverlay .vs-bar-fill { width: 0; height: 100%; background: #e2e8f0; }
+:where(html.layout-tablet) #vsOverlay .vs-card { min-width: 220px; }
+:where(html.layout-tablet) #vsOverlay .vs-av-canvas { width: 66px; height: 66px; }
+:where(html.layout-tablet) #vsOverlay .vs-mark { font-size: 40px; }
+:where(html.layout-phone) #vsOverlay .vs-wrap { gap: 4px; padding-top: calc(8px + var(--safe-top)); padding-bottom: calc(8px + var(--safe-bottom)); }
+:where(html.layout-phone) #vsOverlay .vs-team-row { gap: 8px; }
+:where(html.layout-phone) #vsOverlay .vs-team-head { font-size: 11px; padding: 4px 8px; }
+:where(html.layout-phone) #vsOverlay .vs-card { min-width: 0; gap: 8px; padding: 6px 10px 6px 6px; }
+:where(html.layout-phone) #vsOverlay .vs-av-canvas { width: 46px; height: 46px; }
+:where(html.layout-phone) #vsOverlay .vs-hero { font-size: 14px; }
+:where(html.layout-phone) #vsOverlay .vs-role { font-size: 10px; }
+:where(html.layout-phone) #vsOverlay .vs-player { font-size: 11px; max-width: 110px; }
+:where(html.layout-phone) #vsOverlay .vs-center-box { min-width: 110px; gap: 3px; }
+:where(html.layout-phone) #vsOverlay .vs-mark { font-size: 28px; }
+:where(html.layout-phone) #vsOverlay .vs-mode-tag { font-size: 10.5px; }
+:where(html.layout-phone) #vsOverlay .vs-bar-track { width: 110px; }

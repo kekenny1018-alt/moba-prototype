@@ -1954,9 +1954,75 @@ function updateSkillButtons(archId) {
   $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "✨", tank: "🪝", assassin: "⚔️", kong: "🦍", peach: "👑", samus: "🔫", fox: "🦊", sheik: "🥷" }[archId] || "⚔️";
 }
 function hideOverlays() {
-  ["menuOverlay", "homeHelpOverlay", "pauseOverlay", "shopOverlay", "endOverlay", "trainOverlay", "matchInfoOverlay"].forEach(function (id) {
-    if ($(id)) $(id).classList.remove("show");
+  ["menuOverlay", "homeHelpOverlay", "pauseOverlay", "shopOverlay", "endOverlay", "trainOverlay", "matchInfoOverlay", "vsOverlay"].forEach(function (id) {
+    if ($(id)) $(id).classList.remove("show", "vs-out");
   });
+}
+/* v1.1-i：全模式通用 VS 陣容轉場（約 5 秒）。轉場期間 G.mode="vs"：單機 update 與線上 Lockstep 步進皆暫停（tick 停在 0），
+   結束後雙端各自切回 playing 並送出初始 Lockstep 回合，模擬狀態與 checksum 不受影響。 */
+var VS_DURATION_MS = 5000, VS_FADEOUT_MS = 350;
+var vsTimers = { fade: 0, done: 0, tick: 0 };
+function cancelVsTransition() {
+  clearTimeout(vsTimers.fade); clearTimeout(vsTimers.done); clearInterval(vsTimers.tick);
+  vsTimers.fade = vsTimers.done = vsTimers.tick = 0;
+  var ov = $("vsOverlay");
+  if (ov) ov.classList.remove("show", "vs-out");
+}
+function buildVsCard(h) {
+  var arch = ARCHETYPES[h.archetype];
+  var card = document.createElement("div");
+  card.className = "vs-card";
+  var cv = document.createElement("canvas");
+  cv.className = "vs-av-canvas"; cv.width = 112; cv.height = 112;
+  if (typeof drawHeroPortraitCanvas === "function") drawHeroPortraitCanvas(cv, h.archetype, h.team, "⚔️");
+  var heroName = (typeof shortHeroName === "function" && arch) ? shortHeroName(arch) : h.name;
+  var player;
+  if (G.online) {
+    player = h.playerName || (h.team === "blue" ? "藍方玩家" : "紅方玩家");
+  } else {
+    player = h.isPlayer ? (h.playerName || "玩家") : ("電腦 AI" + (G.training ? "" : " · " + G.diff.label));
+  }
+  var info = document.createElement("div");
+  info.className = "vs-card-info";
+  var n1 = document.createElement("div"); n1.className = "vs-hero"; n1.textContent = heroName;
+  var n2 = document.createElement("div"); n2.className = "vs-role"; n2.textContent = arch ? arch.role : "";
+  var n3 = document.createElement("div"); n3.className = "vs-player"; n3.textContent = player;
+  info.appendChild(n1); info.appendChild(n2); info.appendChild(n3);
+  card.appendChild(cv); card.appendChild(info);
+  return card;
+}
+function enterVsTransition(modeLabel, onReady) {
+  cancelVsTransition();
+  var ov = $("vsOverlay");
+  if (!ov || !G) { if (onReady) onReady(); return; }
+  G.mode = "vs";
+  ["blue", "red"].forEach(function (team) {
+    var box = $(team === "blue" ? "vsBlueCards" : "vsRedCards");
+    box.innerHTML = "";
+    G.heroes.forEach(function (h) { if (h.team === team) box.appendChild(buildVsCard(h)); });
+  });
+  var fill = $("vsBarFill"), tag = $("vsModeTag");
+  var t0 = performance.now();
+  fill.style.transition = "none"; fill.style.width = "0%";
+  tag.textContent = modeLabel + " · " + Math.ceil(VS_DURATION_MS / 1000) + "s";
+  ov.classList.remove("vs-out");
+  ov.classList.add("show");
+  void ov.offsetWidth;
+  fill.style.transition = "width " + VS_DURATION_MS + "ms linear"; fill.style.width = "100%";
+  beep(440, 0.12, "triangle", 0.05);
+  vsTimers.tick = setInterval(function () {
+    var rem = Math.max(0, Math.ceil((VS_DURATION_MS - (performance.now() - t0)) / 1000));
+    tag.textContent = modeLabel + " · " + rem + "s";
+  }, 200);
+  vsTimers.fade = setTimeout(function () { ov.classList.add("vs-out"); }, VS_DURATION_MS - VS_FADEOUT_MS);
+  vsTimers.done = setTimeout(function () {
+    cancelVsTransition();
+    if (!G || G.mode !== "vs") return;
+    G.mode = "playing";
+    lastTs = performance.now();
+    lockstepAccum = 0;
+    if (onReady) onReady();
+  }, VS_DURATION_MS);
 }
 function startGame(diffKey, heroId, aiHeroId, modeKey) {
   // 任務十一：未明示對手時用選角畫面的 selectedAiHeroId（一般/訓練/重開皆適用，
@@ -1983,16 +2049,19 @@ function startGame(diffKey, heroId, aiHeroId, modeKey) {
   lastRecSig = "";
   resetCdVisualCache();
   updateSkillButtons(G.heroId);
-  announce(G.training ? "🎯 訓練場" : "⚔️ 戰鬥開始",
-    G.training ? "點小地圖下方「🛠️ 訓練」可調冷卻/無敵/金錢/等級/AI，死亡 1.5 秒復活"
-               : G.player.name + " vs " + G.aiHero.name + "，摧毀敵方主堡！");
-  feed("難度：" + G.diff.label + " · 你是" + G.player.name + "，AI 是" + G.aiHero.name +
-    "（" + ARCHETYPES[G.aiHero.archetype].role + "）");
-  feed("🪙 左上推薦裝備點了直接買，或開商店挑裝備（上限 6 件）");
-  feed("✨ 開局有 1 技能點：點技能左上金色 + 學第一招，大招 Lv6 解鎖");
-  feed("🔵 河道左上方有藍 buff 野怪；⚠️ 塔連續打你會越打越痛");
-  beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
   updateHUD();
+  enterVsTransition(G.training ? "訓練場" : ("對戰 · " + G.diff.label), function () {
+    announce(G.training ? "🎯 訓練場" : "⚔️ 戰鬥開始",
+      G.training ? "點小地圖下方「🛠️ 訓練」可調冷卻/無敵/金錢/等級/AI，死亡 1.5 秒復活"
+                 : G.player.name + " vs " + G.aiHero.name + "，摧毀敵方主堡！");
+    feed("難度：" + G.diff.label + " · 你是" + G.player.name + "，AI 是" + G.aiHero.name +
+      "（" + ARCHETYPES[G.aiHero.archetype].role + "）");
+    feed("🪙 左上推薦裝備點了直接買，或開商店挑裝備（上限 6 件）");
+    feed("✨ 開局有 1 技能點：點技能左上金色 + 學第一招，大招 Lv6 解鎖");
+    feed("🔵 河道左上方有藍 buff 野怪；⚠️ 塔連續打你會越打越痛");
+    beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
+    updateHUD();
+  });
 }
 function startOnlineGame(localTeam, blueArch, redArch, seed) {
   var myTeam = localTeam === "red" ? "red" : "blue";
@@ -2037,14 +2106,17 @@ function startOnlineGame(localTeam, blueArch, redArch, seed) {
   scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = ""; lastRecSig = ""; netBadgeSig = ""; respawnBarSig = "";
   resetCdVisualCache();
   updateSkillButtons(G.heroId);
-  if (typeof NET !== "undefined" && NET.isOnline()) emitLocalLockstepTurn(NET.inputDelay);
-  var myDisp = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(G.player, false) : G.player.name;
-  var foeDisp = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(G.aiHero, false) : G.aiHero.name;
-  announce("🌐 線上 1v1 開始", myDisp + " vs " + foeDisp);
-  feed("🌐 線上 1v1 幀同步（" + (typeof NET !== "undefined" ? NET.lockstepHz : 30) + "Hz Lockstep）已啟動");
-  feed(myTeam === "blue" ? "🔵 你是房主（藍隊）" : "🔴 你是挑戰者（紅隊）");
-  beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
   updateHUD();
+  enterVsTransition("線上 1v1", function () {
+    if (typeof NET !== "undefined" && NET.isOnline()) emitLocalLockstepTurn(NET.inputDelay);
+    var myDisp = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(G.player, false) : G.player.name;
+    var foeDisp = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(G.aiHero, false) : G.aiHero.name;
+    announce("🌐 線上 1v1 開始", myDisp + " vs " + foeDisp);
+    feed("🌐 線上 1v1 幀同步（" + (typeof NET !== "undefined" ? NET.lockstepHz : 30) + "Hz Lockstep）已啟動");
+    feed(myTeam === "blue" ? "🔵 你是房主（藍隊）" : "🔴 你是挑戰者（紅隊）");
+    beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
+    updateHUD();
+  });
 }
 function restartGame() {
   if (G && G.online) return;
@@ -2053,6 +2125,7 @@ function restartGame() {
 }
 function toMenu(skipNetLeave) {
   stopPickCountdown();
+  cancelVsTransition();
   if (skipNetLeave !== true && typeof NET !== "undefined" && NET.isOnline()) {
     NET.leaveRoom("", true);
   }
@@ -3229,7 +3302,7 @@ function loop(ts) {
     if (isOnlineLockstep()) NET.queueEvent(["ca", "r", playerAim().angle]);
     else if (G.player.samusBeam) G.player.samusBeam.targetAngle = playerAim().angle;
   }
-  var onlineActive = !!(G.online && typeof NET !== "undefined" && NET.isOnline() && G.mode !== "menu" && G.mode !== "ended");
+  var onlineActive = !!(G.online && typeof NET !== "undefined" && NET.isOnline() && G.mode !== "menu" && G.mode !== "ended" && G.mode !== "vs");
   if (G.mode === "playing" || onlineActive) {
     if (onlineActive) stepOnlineLockstep(rawDt);
     else update(dt);

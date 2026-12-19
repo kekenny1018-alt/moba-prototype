@@ -186,13 +186,15 @@ function foxBasicHitPassive(source, target) {
    (10+0.43ad)*Q等級倍率（任務三十七微調）、逐發暴擊、普攻附傷與物理吸血照常，
    對建築 0.65 倍（updateProjectiles 判定 foxTriple，不吃普攻拆塔
    1.25 倍）。目標死亡時重新挑選射程內目標，無目標朝原角度直射。 */
+// v1.1-i：火的 Q 三連射期間額外暴擊率（確定性加算，每發仍只呼叫 1 次 nextRand）
+var FOX_TRIPLE_CRIT_BONUS = 0.28;
 function foxFireTripleShot(h) {
   if (!h || h.archetype !== "fox" || !h.alive || !G || (h.foxTripleShots || 0) <= 0)
     return false;
-  var isFirstShot = h.foxTripleShots === 3;
   h.foxTripleShots -= 1;
   var s = heroStats(h);
-  var crit = isFirstShot ? true : (nextRand() < s.crit);
+  var critRate = Math.min(1, s.crit + FOX_TRIPLE_CRIT_BONUS);
+  var crit = nextRand() < critRate;
   var qRank = Math.max(1, h.foxTripleRank || skillRankOf(h, "q") || 1);
   var perShotRatio = 0.37 + (qRank - 1) * 0.015;   // 任務六十五：Lv1 37% ~ Lv5 43% 普攻（3發 111%~129%）
   var dmg = basicDamageOf(h) * perShotRatio * (crit ? s.critDmg : 1);
@@ -340,7 +342,7 @@ function sheikFireNeedle(h, angle, rm, ad, castCounts) {
   return true;
 }
 /* 任務二十八薩姆斯 R 雷射中斷（暈眩/擊退/睡眠/死亡/瞬移；普通傷害不中斷） */
-var SAMUS_BEAM_TURN_RATE = 1.05;   // v1.1-h：薩姆斯 R 雷射最大轉向角速度（約 60°/s）
+var SAMUS_BEAM_TURN_RATE = 0.70;   // v1.1-i：薩姆斯 R 雷射最大轉向角速度（約 40°/s）
 function interruptSamusBeam(h) {
   if (!h || !h.samusBeam) return false;
   h.samusBeam = null;
@@ -2571,7 +2573,7 @@ function castSkill(h, key, aim) {
     // 零式雷射光線（任務二十八；二十九縮短加寬）：原地 2.6s 鎖移動，
     // 每 0.2s 共 13 跳矩形 440x80 OBB 結算（updateHeroCommon）；
     // targetAngle 由玩家按住 R 拖曳（ui）或 AI 追蹤更新，實際 angle 以
-    // SAMUS_BEAM_TURN_RATE (1.05 rad/s) 上限轉向；暈眩/擊退/睡眠/死亡/瞬移中斷，普通傷害不中斷
+    // SAMUS_BEAM_TURN_RATE (0.70 rad/s) 上限轉向；暈眩/擊退/睡眠/死亡/瞬移中斷，普通傷害不中斷
     h.facing = aim.angle; h.moving = false; h.dashTime = 0;
     h.samusBeam = { active: true, t: 0, dur: 2.6, tickT: 0, ticks: 0,
       angle: aim.angle, targetAngle: aim.angle, len: 440, halfW: 40,
