@@ -13,6 +13,10 @@ var VISION_RADIUS = {
 };
 var BUSH_REVEAL_DUR = 1.5;
 
+function isVisionDisabled() {
+  return !!(typeof G !== "undefined" && G && G.training && !G.online);
+}
+
 /* ---------- 180° 點對稱雙側 C 字形史詩野坑與岩壁碰撞 ---------- */
 var EPIC_PITS = (function () {
   var defs = [
@@ -225,6 +229,7 @@ function getTeamVisionSources(team) {
 }
 
 function isPointVisibleToTeam(observerTeam, x, y) {
+  if (isVisionDisabled()) return true;
   if (!G || !isFinite(x) || !isFinite(y)) return true;
   var sources = getTeamVisionSources(observerTeam);
   for (var i = 0; i < sources.length; i++) {
@@ -236,6 +241,7 @@ function isPointVisibleToTeam(observerTeam, x, y) {
 }
 
 function isAreaVisibleToTeam(observerTeam, x, y, r) {
+  if (isVisionDisabled()) return true;
   if (!G || !isFinite(x) || !isFinite(y)) return true;
   var rad = Math.max(0, r || 0);
   var sources = getTeamVisionSources(observerTeam);
@@ -249,6 +255,7 @@ function isAreaVisibleToTeam(observerTeam, x, y, r) {
 }
 
 function canTeamSee(observerTeam, target) {
+  if (isVisionDisabled()) return true;
   if (!target || !G) return false;
   if (target.team === observerTeam) return true;
   if (target.kind === "tower" || target.kind === "nexus") return true;
@@ -286,6 +293,7 @@ function canTeamSee(observerTeam, target) {
 }
 
 function isUnitHiddenInBush(u) {
+  if (isVisionDisabled()) return false;
   if (!u || !u.alive || !G) return false;
   if (!getBrushAt(u.x, u.y)) return false;
   return !canTeamSee(enemyOf(u.team), u);
@@ -308,6 +316,7 @@ function isBrushOccupiedByTeam(team, brush) {
 
 /* 純視覺點位可見度：草叢內未進草且無人暴露時視為不可見（隱藏強化/蓄力/位移特效） */
 function isPointOrBrushVisibleToTeam(observerTeam, x, y) {
+  if (isVisionDisabled()) return true;
   if (!G || !isFinite(x) || !isFinite(y)) return true;
   if (!isPointVisibleToTeam(observerTeam, x, y)) return false;
   var b = getBrushAt(x, y);
@@ -324,6 +333,7 @@ function isPointOrBrushVisibleToTeam(observerTeam, x, y) {
 }
 
 function isAoeVisibleToTeam(observerTeam, a) {
+  if (isVisionDisabled()) return true;
   if (!a || !G || a.team === observerTeam || a.team === "neutral") return true;
   var k = a.kind;
   // 純自身強化光環／瞬移與回城圈：僅在施法者可見或落點不在隱藏草叢內時顯示
@@ -349,6 +359,7 @@ function isAoeVisibleToTeam(observerTeam, a) {
 }
 
 function isParticleVisibleToTeam(observerTeam, pt) {
+  if (isVisionDisabled()) return true;
   if (!pt || !G) return true;
   return isPointOrBrushVisibleToTeam(observerTeam, pt.x, pt.y);
 }
@@ -519,6 +530,7 @@ function drawBushes(c, now, localTeam) {
 var FOG_CANVAS = null;
 var FOG_CTX = null;
 function drawFogOfWar(mainCtx, vw, vh, dprX, dprY, camX, camY, scale, localTeam) {
+  if (isVisionDisabled()) return;
   if (!mainCtx || !G || vw <= 0 || vh <= 0 || typeof document === "undefined") return;
   var fw = Math.max(64, Math.ceil(vw / 4));
   var fh = Math.max(64, Math.ceil(vh / 4));
@@ -599,6 +611,7 @@ function drawMinimapTerrain(mmx, sx, sy) {
 var MM_FOG_CANVAS = null;
 var MM_FOG_CTX = null;
 function drawMinimapFog(mmx, W, H, sx, sy, localTeam) {
+  if (isVisionDisabled()) return;
   if (!mmx || !G || typeof document === "undefined") return;
   if (!MM_FOG_CANVAS) {
     MM_FOG_CANVAS = document.createElement("canvas");

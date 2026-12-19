@@ -828,11 +828,16 @@ function damage(target, amount, source, opts) {
   // 任務二十四：小兵打英雄（我方與敵方皆）不跳傷害數字，畫面保持乾淨；
   // 玩家打小兵、英雄互打、塔/主堡/野怪/泉水打英雄維持顯示
   var hideMinionDmgText = source && source.kind === "minion" && target.kind === "hero";
-  if (!opts.isDot && !hideMinionDmgText && (!G.training || G.train.showDmg) &&
+  var shownDmg = dealtBeforeShield > 0 ? Math.max(1, Math.round(dealtBeforeShield)) : 0;
+  if (shownDmg > 0 && !opts.isDot && !hideMinionDmgText && (!G.training || G.train.showDmg) &&
       ((source && source.isPlayer) || target.isPlayer || opts.fountain || target.kind === "tower" || target.kind === "nexus" || target.kind === "monster")) {
-    addText(target.x, target.y, (opts.crit ? "暴擊 " : "") + Math.round(dealt),
-      target.isPlayer ? "#ff8fa0" : (opts.crit ? "#ffb35c" : (opts.skill ? "#ffd97a" : "#ffffff")),
-      opts.skill || opts.crit);
+    var dmgCol = type === "phys"
+      ? (opts.crit ? "#ff4d4f" : (target.isPlayer ? "#ff6b7a" : "#f87171"))
+      : (type === "magic"
+          ? (opts.crit ? "#38bdf8" : (target.isPlayer ? "#7dd3fc" : "#60a5fa"))
+          : "#ffffff");
+    addText(target.x, target.y, (opts.crit ? "暴擊 " : "") + shownDmg,
+      dmgCol, opts.skill || opts.crit || type === "true");
   }
   if (opts.towerStacks >= 2 && target.isPlayer)
     addText(target.x, target.y - 26, "被塔鎖定", "#ff465e", true);   // 任務十七：無倍率數字
@@ -1040,9 +1045,11 @@ function killUnit(target, source, opts) {
             feed("你獲得紅 buff（" + BUFF_DURATION + " 秒）");
             sfx("level");
           }
-        } else if ((target.healPct || 0) > 0) {
-          var healed = healHero(source, source.maxHp * target.healPct, source);
-          if (healed > 0 && srcVisM) addText(source.x, source.y - 16, "💚 +" + Math.round(healed), "#86efac");
+        }
+        var flatHeal = target.healFlat || 0;
+        if (flatHeal > 0 && source.alive) {
+          var healed = healHero(source, flatHeal, source, { silent: true });
+          if (healed > 0 && srcVisM) addText(source.x, source.y - 18, "💚 +" + Math.round(healed), "#86efac");
           if (srcVisM) addParticles(source.x, source.y - 10, 14, "#4ade80", 140, 0.45, 4);
         }
       }
@@ -1443,6 +1450,8 @@ function updateMonster(mon, dt) {
       mon.maxHp = Math.round(spec.hp + mon.respawns * spec.hpPerRespawn + G.time / 60 * spec.hpPerMin);
       mon.hp = mon.maxHp;
       mon.ad = spec.ad + mon.respawns * spec.adPerRespawn;
+      mon.poisonUntil = 0; mon.redBurnUntil = 0; mon.slowUntil = 0;
+      mon.stunUntil = 0; mon.sleepUntil = 0; mon.leashOutTimer = 0;
       var spCol = mon.campType === "red" ? "#ef4444" : (mon.campType === "small" ? "#4ade80" : "#60a5fa");
       addParticles(mon.x, mon.y, mon.campType === "small" ? 20 : 38, spCol, 220, 0.85, 5.5);
       if (!mon.spawnedOnce) {
@@ -1536,10 +1545,17 @@ function pickAttackTarget(h, aimAngle, targetMode) {
     if (d > range) return;
     var ang = safeAngleTo(h, c, (aimAngle !== null && aimAngle !== undefined) ? aimAngle : h.facing);   // 任務二十九：重疊沿瞄準/facing
     var score;
-    if (mode === "auto" && aimAngle !== null && aimAngle !== undefined) {
-      var ad = Math.abs(angDiff(ang, aimAngle));
-      if (ad > 1.15) return;
-      score = ad * 320 + d * 0.55 - (c.kind === "hero" ? 60 : 0);
+    if (mode === "auto") {
+      if (c.kind === "hero") {
+        // v1.1-g：普攻範圍內有敵方英雄時永遠優先鎖定英雄
+        score = -10000 + d + ((aimAngle !== null && aimAngle !== undefined) ? Math.abs(angDiff(ang, aimAngle)) * 120 : 0);
+      } else if (aimAngle !== null && aimAngle !== undefined) {
+        var ad = Math.abs(angDiff(ang, aimAngle));
+        if (ad > 1.15) return;
+        score = ad * 320 + d * 0.55;
+      } else {
+        score = d - (c.hp < basicDamageOf(h) ? 45 : 0) + (c.kind === "monster" ? 90 : 0);
+      }
     } else {
       score = d - (c.kind === "hero" ? 70 : 0) - (c.hp < basicDamageOf(h) ? 45 : 0) +
         (c.kind === "monster" ? 90 : 0);

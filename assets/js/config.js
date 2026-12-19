@@ -150,9 +150,9 @@ initLane(260, 1820, 3640, 260);   // 任務六十九：左下->右上斜向放�
 
 /* 任務五十三/六十九：斜向地圖 180° 點對稱野區配置（藍側 3 組＋紅側 180° 鏡像 3 組） */
 var JUNGLE_CAMP_TYPES = {
-  blue:  { label: "藍 Buff", icon: "🔵", r: 30, hp: 1350, hpPerMin: 55, hpPerRespawn: 200, ad: 38, adPerRespawn: 4, atkCd: 1.10, speed: 110, gold: 130, xp: 145, healPct: 0,    respawn: BUFF_RESPAWN,       buff: "blue" },
-  red:   { label: "紅 Buff", icon: "🔴", r: 30, hp: 1350, hpPerMin: 55, hpPerRespawn: 200, ad: 42, adPerRespawn: 4, atkCd: 1.05, speed: 112, gold: 130, xp: 145, healPct: 0,    respawn: BUFF_RESPAWN,       buff: "red"  },
-  small: { label: "小野怪",  icon: "🌿", r: 21, hp: 580,  hpPerMin: 26, hpPerRespawn: 85,  ad: 16, adPerRespawn: 2, atkCd: 1.15, speed: 105, gold: 75,  xp: 85,  healPct: 0.08, respawn: SMALL_CAMP_RESPAWN, buff: null   }
+  blue:  { label: "藍 Buff", icon: "🔵", r: 30, hp: 1350, hpPerMin: 55, hpPerRespawn: 200, ad: 38, adPerRespawn: 4, atkCd: 1.10, speed: 110, gold: 130, xp: 145, healPct: 0, healFlat: 240, respawn: BUFF_RESPAWN,       buff: "blue" },
+  red:   { label: "紅 Buff", icon: "🔴", r: 30, hp: 1350, hpPerMin: 55, hpPerRespawn: 200, ad: 42, adPerRespawn: 4, atkCd: 1.05, speed: 112, gold: 130, xp: 145, healPct: 0, healFlat: 240, respawn: BUFF_RESPAWN,       buff: "red"  },
+  small: { label: "小野怪",  icon: "🌿", r: 21, hp: 580,  hpPerMin: 26, hpPerRespawn: 85,  ad: 16, adPerRespawn: 2, atkCd: 1.15, speed: 105, gold: 75,  xp: 85,  healPct: 0, healFlat: 140, respawn: SMALL_CAMP_RESPAWN, buff: null   }
 };
 var JUNGLE_CAMPS = (function () {
   var defs = [

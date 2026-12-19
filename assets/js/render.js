@@ -5,6 +5,11 @@ function updateCamera(dt) {
   var p = G.player;
   var tx = p.x, ty = p.y;
   if (G.mode === "menu") { var mp0 = lanePoint(LANE.midS + Math.sin(performance.now() / 5200) * 520, 0); tx = mp0.x; ty = mp0.y; }   // 選單沿斜向主軸平移（不偏移）
+  // v1.1-g：按住／拖曳小地圖預覽該處視野（放開即平滑跟回角色，不中斷操作）
+  else if (typeof minimapPreview !== "undefined" && minimapPreview && minimapPreview.active) {
+    tx = clamp(minimapPreview.x, 0, WORLD.w);
+    ty = clamp(minimapPreview.y, 0, WORLD.h);
+  }
   // 任務十一：瞄準猩猩 R（全場支援）時相機 lerp 至落點預覽，看得見遠處警戒圈；
   // 放開施放/取消後 aiming 清除，目標點回玩家，平滑跟回（下方邊界夾制照常套用，不偏移）
   else if (aiming && aiming.key === "r" && p.archetype === "kong" && p.alive && aiming.aim) {
@@ -18,7 +23,8 @@ function updateCamera(dt) {
     var camOffsetY = (VH / viewScale()) * 0.055;
     ty = p.y - camOffsetY;
   }
-  var k = 1 - Math.pow(0.0018, dt);   // 平滑跟隨
+  var isMmPrev = (typeof minimapPreview !== "undefined" && minimapPreview && minimapPreview.active);
+  var k = isMmPrev ? (1 - Math.pow(0.00001, dt)) : (1 - Math.pow(0.0018, dt));   // 小地圖預覽加速跟隨
   G.cam.x += (tx - G.cam.x) * k;
   G.cam.y += (ty - G.cam.y) * k;
   var s = viewScale();

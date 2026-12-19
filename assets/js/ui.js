@@ -1380,6 +1380,62 @@ document.querySelectorAll(".joyModeBtn").forEach(function (btn) {
     beep(880, 0.08, "triangle", 0.04);
   });
 });
+var minimapPreview = { active: false, pointerId: null, x: 0, y: 0 };
+function resetMinimapPreview() {
+  minimapPreview.active = false;
+  minimapPreview.pointerId = null;
+}
+function minimapEventToWorld(e) {
+  if (!mm) return null;
+  var r = mm.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return null;
+  var pt = toStagePoint(e.clientX, e.clientY);
+  var tl = toStagePoint(r.left, r.top);
+  var br = toStagePoint(r.right, r.bottom);
+  var minX = Math.min(tl.x, br.x), maxX = Math.max(tl.x, br.x);
+  var minY = Math.min(tl.y, br.y), maxY = Math.max(tl.y, br.y);
+  var u = clamp((pt.x - minX) / Math.max(1, maxX - minX), 0, 1);
+  var v = clamp((pt.y - minY) / Math.max(1, maxY - minY), 0, 1);
+  return { x: u * WORLD.w, y: v * WORLD.h };
+}
+(function initMinimapPreviewEvents() {
+  var wrap = $("minimapWrap");
+  if (wrap) {
+    wrap.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+    wrap.addEventListener("touchmove", function (e) { e.stopPropagation(); }, { passive: true });
+  }
+  if (!mm) return;
+  mm.addEventListener("pointerdown", function (e) {
+    if (!G || G.mode !== "playing") return;
+    e.preventDefault();
+    e.stopPropagation();
+    var w = minimapEventToWorld(e);
+    if (!w) return;
+    minimapPreview.active = true;
+    minimapPreview.pointerId = e.pointerId;
+    minimapPreview.x = w.x;
+    minimapPreview.y = w.y;
+    try { mm.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  mm.addEventListener("pointermove", function (e) {
+    if (!minimapPreview.active || e.pointerId !== minimapPreview.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var w = minimapEventToWorld(e);
+    if (!w) return;
+    minimapPreview.x = w.x;
+    minimapPreview.y = w.y;
+  });
+  function onMmEnd(e) {
+    if (!minimapPreview.active) return;
+    if (e && e.pointerId != null && minimapPreview.pointerId != null && e.pointerId !== minimapPreview.pointerId) return;
+    resetMinimapPreview();
+  }
+  mm.addEventListener("pointerup", onMmEnd);
+  mm.addEventListener("pointercancel", onMmEnd);
+  mm.addEventListener("lostpointercapture", onMmEnd);
+})();
+
 initFloatingJoystickEvents(stageEl);
 initRotatedScrollPanels();
 setJoystickMode("floating");
@@ -1529,7 +1585,7 @@ window.addEventListener("keyup", function (e) {
 });
 window.addEventListener("blur", function () {
   input.keys = {}; input.atkHeld = attackPressed = false; input.atkTapPending = false; input.atkMode = 0;
-  endAim(false); resetFloatingJoy();
+  endAim(false); resetFloatingJoy(); resetMinimapPreview();
 });
 document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
 document.addEventListener("dblclick", function (e) { e.preventDefault(); });
@@ -1914,6 +1970,7 @@ function startGame(diffKey, heroId, aiHeroId, modeKey) {
   endAim(false);
   input.atkHeld = attackPressed = false;
   resetFloatingJoy();
+  resetMinimapPreview();
   $("feed").innerHTML = "";
   resetKillBanner();
   scoreSig = ""; goldPrev = -1; statusSig = "";   // 任務十六/二十五：比分/金錢/狀態列髒檢查重置
@@ -1969,6 +2026,7 @@ function startOnlineGame(localTeam, blueArch, redArch, seed) {
   input.atkHeld = attackPressed = false;
   input.atkTapPending = false;
   resetFloatingJoy();
+  resetMinimapPreview();
   $("feed").innerHTML = "";
   resetKillBanner();
   scoreSig = ""; goldPrev = -1; statusSig = ""; skillRankSig = ""; lastRecSig = ""; netBadgeSig = ""; respawnBarSig = "";
@@ -2001,6 +2059,7 @@ function toMenu(skipNetLeave) {
   endAim(false);
   input.atkHeld = attackPressed = false;
   resetFloatingJoy();
+  resetMinimapPreview();
   hideOverlays();
   lastRecSig = "";
   updateSkillButtons(selectedHero);

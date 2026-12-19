@@ -45,7 +45,7 @@
   #scoreChip {
     position: absolute; z-index: 26; pointer-events: auto; cursor: pointer;
     top: calc(6px + var(--safe-top));
-    right: calc(204px + var(--safe-right));
+    right: calc(240px + var(--safe-right));
     display: flex; align-items: center; gap: 5px;
     padding: 5px 10px; border-radius: 999px;
     background: rgba(8, 20, 34, .9); border: 1px solid rgba(125, 190, 255, .4);
@@ -60,7 +60,7 @@
   /* 任務三十九：比分旁極小淡字版本標記，不佔點擊、截圖確認非舊快取 */
   #versionTag {
     position: absolute; z-index: 26; pointer-events: none;
-    top: calc(12px + var(--safe-top)); right: calc(322px + var(--safe-right));
+    top: calc(12px + var(--safe-top)); right: calc(358px + var(--safe-right));
     font-size: 9px; font-weight: 700; letter-spacing: .04em;
     color: rgba(185, 220, 247, .45); font-variant-numeric: tabular-nums;
   }
@@ -141,15 +141,16 @@
     top: calc(8px + var(--safe-top)); right: calc(8px + var(--safe-right));
     background: rgba(8,20,34,.78); border: 1px solid rgba(125,190,255,.35);
     border-radius: 12px; padding: 4px; backdrop-filter: blur(6px);
+    pointer-events: auto; touch-action: none; cursor: pointer; z-index: 18;
   }
-  #minimap { display: block; width: 180px; height: 96px; border-radius: 8px; }   /* 任務十五：配合 3000x1600 比例 */
+  #minimap { display: block; width: 216px; height: 115px; border-radius: 8px; pointer-events: auto; touch-action: none; }   /* v1.1-g：略微放大並支援點擊／拖曳預覽視野 */
 
   /* 任務十八：訓練模式常駐按鈕貼小地圖正下方（設定面板入口保留）。
      平板/桌面小地圖下緣約 106，top 114 間距約 8；手機見下方 media（top 94）。
      不用 backdrop-filter（LOW_FX 無額外成本），深底＋亮青邊維持可讀性。 */
   .train-quick-btn {
     position: absolute; z-index: 25; pointer-events: auto; cursor: pointer;
-    top: calc(114px + var(--safe-top));
+    top: calc(133px + var(--safe-top));
     right: calc(10px + var(--safe-right));
     height: 36px; min-width: 96px; padding: 0 10px;
     font-family: inherit; font-size: 13px; font-weight: 700; line-height: 1;
@@ -1003,10 +1004,10 @@
   :where(html.layout-phone) #topBtns { top: 0; left: 0; right: 0; height: 0; }
   :where(html.layout-phone) .iconBtn { width: calc(32px * var(--phone-hud-scale)); height: calc(32px * var(--phone-hud-scale)); font-size: 16px; border-radius: 9px; }
   :where(html.layout-phone) #settingsBtn { position: absolute; top: calc(6px + var(--safe-top)); right: calc(6px + var(--safe-right)); width: calc(32px * var(--phone-hud-scale)); height: calc(32px * var(--phone-hud-scale)); }
-  :where(html.layout-phone) #shopCol { position: absolute; top: calc(6px + 77px * var(--phone-hud-scale) + var(--safe-top)); left: calc(6px + var(--safe-left)); width: calc(112px * var(--phone-hud-scale)); }
+  :where(html.layout-phone) #shopCol { position: absolute; top: calc(6px + 86px * var(--phone-hud-scale) + var(--safe-top)); left: calc(6px + var(--safe-left)); width: calc(112px * var(--phone-hud-scale)); }
   :where(html.layout-phone) #shopBtn { width: calc(112px * var(--phone-hud-scale)); min-width: calc(112px * var(--phone-hud-scale)); height: calc(34px * var(--phone-hud-scale)); font-size: 14px; padding: 0 8px; border-radius: 10px; }
   :where(html.layout-phone) #minimapWrap { top: calc(6px + var(--safe-top)); left: calc(6px + var(--safe-left)); right: auto; padding: 3px; border-radius: 10px; }
-  :where(html.layout-phone) #minimap { width: calc(118px * var(--phone-hud-scale)); height: calc(64px * var(--phone-hud-scale)); border-radius: 7px; }   /* 任務四十一：118x64 貼邏輯左上，wrap 約 126x72 */
+  :where(html.layout-phone) #minimap { width: calc(136px * var(--phone-hud-scale)); height: calc(73px * var(--phone-hud-scale)); border-radius: 7px; }   /* v1.1-g：放大至 136x73 */
   :where(html.layout-phone) #scoreChip { top: calc(6px + var(--safe-top)); right: calc(12px + 32px * var(--phone-hud-scale) + var(--safe-right)); width: calc(108px * var(--phone-hud-scale)); height: calc(32px * var(--phone-hud-scale)); justify-content: center; font-size: 11px; padding: 0 8px; gap: 3px; }
   :where(html.layout-phone) #versionTag { top: calc(6px + 10.5px * var(--phone-hud-scale) + var(--safe-top)); right: calc(16px + 140px * var(--phone-hud-scale) + var(--safe-right)); width: calc(24px * var(--phone-hud-scale)); text-align: center; }
     /* 任務四十一手機訓練鈕：併入右上頂欄單排（v41 淡字左側），高 32 與
@@ -1041,7 +1042,7 @@
        --phone-hud-scale 縮、字級固定，<390 時文字撐出外框；本版圖示/名稱/
        價格/標籤字級與 padding/gap 全隨 scale 等比，名稱/標籤 ellipsis、
        價格 flex none、卡片 overflow hidden，390 與 <390 皆不跑出外框。 */
-  :where(html.layout-phone) #quickRec { top: calc(6px + 139px * var(--phone-hud-scale) + var(--safe-top)); left: calc(6px + var(--safe-left)); width: calc(124px * var(--phone-hud-scale)); }
+  :where(html.layout-phone) #quickRec { top: calc(6px + 148px * var(--phone-hud-scale) + var(--safe-top)); left: calc(6px + var(--safe-left)); width: calc(124px * var(--phone-hud-scale)); }
   :where(html.layout-phone) #recList { gap: calc(4px * var(--phone-hud-scale)) !important; }
   :where(html.layout-phone) .recBtn { width: 100%; height: calc(32px * var(--phone-hud-scale)); min-height: calc(32px * var(--phone-hud-scale)); padding: calc(2px * var(--phone-hud-scale)) calc(6px * var(--phone-hud-scale)); border-radius: 10px; gap: calc(5px * var(--phone-hud-scale)); }
   :where(html.layout-phone) .recBtn .ric { font-size: calc(15px * var(--phone-hud-scale)); }
@@ -1209,10 +1210,10 @@
   :where(html.layout-tablet) .recBtn .rpr { font-size: 10.5px; }
   :where(html.layout-tablet) .recBtn .rtag { font-size: 10px; }
   :where(html.layout-tablet) #feed { top: calc(216px + var(--safe-top)); }
-  :where(html.layout-tablet) #minimap { width: 160px; height: 86px; }
-  :where(html.layout-tablet) #scoreChip { right: calc(186px + var(--safe-right)); font-size: 12px; padding: 5px 9px; }
-  :where(html.layout-tablet) #versionTag { right: calc(300px + var(--safe-right)); }
-  :where(html.layout-tablet) .train-quick-btn { top: calc(110px + var(--safe-top)); height: 34px; min-width: 88px; font-size: 12.5px; }
+  :where(html.layout-tablet) #minimap { width: 190px; height: 101px; }
+  :where(html.layout-tablet) #scoreChip { right: calc(216px + var(--safe-right)); font-size: 12px; padding: 5px 9px; }
+  :where(html.layout-tablet) #versionTag { right: calc(330px + var(--safe-right)); }
+  :where(html.layout-tablet) .train-quick-btn { top: calc(125px + var(--safe-top)); height: 34px; min-width: 88px; font-size: 12.5px; }
   :where(html.layout-tablet) #killBanner { top: calc(44px + var(--safe-top)); }
   :where(html.layout-tablet) #deathBanner { top: calc(46px + var(--safe-top)); }
   :where(html.layout-tablet) #joy { width: 156px; height: 156px; z-index: 12;

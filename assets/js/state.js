@@ -528,7 +528,7 @@ function makeMonster(camp) {
     name: spec.label,
     x: c.x, y: c.y, homeX: c.x, homeY: c.y, r: spec.r,
     hp: spec.hp, maxHp: spec.hp, ad: spec.ad, speed: spec.speed, atkCdBase: spec.atkCd,
-    goldValue: spec.gold, xpValue: spec.xp, healPct: spec.healPct,
+    goldValue: spec.gold, xpValue: spec.xp, healPct: spec.healPct, healFlat: spec.healFlat || 0,
     respawnDur: spec.respawn, buffType: spec.buff,
     alive: false, spawnedOnce: false, atkCd: 0, flash: 0,
     facing: c.d < 0 ? (LANE.angle + Math.PI / 2) : (LANE.angle - Math.PI / 2),
