@@ -557,6 +557,7 @@ function castFlicker(h, dirAngle) {
   h.peachDash = null;         // 瞬移取消碧姬 W 衝刺（不引爆）
   h.foxDash = null;           // 任務三十二：瞬移取消火狐 W 幻影突進
   h.sheikDash = null;         // 任務三十三：瞬移取消希克 W/R 突進移動（R 斬擊計時保留）
+  h.attackLockUntil = 0; h.attackLockDur = 0;   // v1.1-j：瞬移可取消普攻後搖
   if (!h.utilCdTotals) h.utilCdTotals = { heal: RECOVERY_CD, flicker: FLICKER_CD };
   h.utilCdTotals.flicker = FLICKER_CD * utilCdMul(h);
   h.utilCds.flicker = h.utilCdTotals.flicker;
@@ -1099,6 +1100,7 @@ function killUnit(target, source, opts) {
     target.meleeRWindup = null; target.yoneRWindup = null;
     target.brickEWindup = null; target.brickRChannel = null; target.brickHookActive = false;
     target.castLockTimer = 0; target.castLockTotal = 0;
+    target.attackLockUntil = 0; target.attackLockDur = 0;
     target.recallActive = false; target.recallTimer = 0;   // 任務二十四：死亡清回城/恢復，utilCds 不重置
     target.recoveryUntil = 0; target.recoveryRate = 0; target.recoveryMpRate = 0;
     target.recallActive = false; target.recallTimer = 0;   // 任務二十四：死亡清回城/恢復，utilCds 不重置
@@ -1626,7 +1628,12 @@ function basicAttack(h, aimAngle, targetMode) {
   var s = heroStats(h);
   var arch = ARCHETYPES[h.archetype];
   h.atkCd = 1 / s.atkSpd;
-  h.atkAnim = 0.26;
+  var atkLock = (typeof calcAttackLock === "function")
+    ? calcAttackLock(s.atkSpd)
+    : clamp(0.14 / Math.max(0.6, s.atkSpd), 0.055, 0.20);
+  h.attackLockUntil = G.time + atkLock;
+  h.attackLockDur = atkLock;
+  h.atkAnim = clamp(0.26 / Math.max(0.8, s.atkSpd), 0.12, 0.28);
   var crit = nextRand() < s.crit;   // 任務七十：所有英雄普攻統一物理傷害，皆可依暴擊率暴擊
   var dmg = basicDamageOf(h) * (h.empowered ? 1.30 : 1) * (crit ? s.critDmg : 1);   // 任務四十五：刺客 W 1.35->1.30、基礎暴傷 1.55
   // 任務十三森喜鋼重拳：放開 Q 後下次普攻 1.25~2.55 倍（任務四十三，命中才消耗，揮空保留）；
@@ -2111,6 +2118,7 @@ function castSkill(h, key, aim) {
   var freeMana = h.isPlayer && trainOn("infMana");
   if (!freeMana && h.mp < def.mana) { if (h.isPlayer) skillFail(key, "魔力不足"); return false; }
   interruptRecall(h);   // 任務二十四：施放技能中斷回城（冷卻/魔力檢查通過、確定施放才中斷）
+  h.attackLockUntil = 0; h.attackLockDur = 0;   // v1.1-j：施放技能取消普攻後搖（走 A / 技能取消）
   if (!freeMana) h.mp -= def.mana;
   var cdMul = (h.isPlayer && G.training) ? G.train.cdMul : 1;
   var arch = h.archetype;

@@ -394,6 +394,7 @@ function updateAI(h, dt) {
   var trading = foe.alive && distToPlayer <= aiRange + 40;
   if (wantMove && !atOwnFountain && ai.state !== "heal" && ai.state !== "retreat" &&
       !towerRetreat && !trading && !kongLocked(h) &&
+      G.time >= (h.attackLockUntil || 0) &&
       !hasTargetInRange && G.time >= ai.unstuckUntil) {
     if (movedDist < 6 * dt) ai.stuckT += dt; else ai.stuckT = 0;
     if (ai.stuckT >= 0.90) {
@@ -992,7 +993,7 @@ function updateAI(h, dt) {
     if (goalD > 38) ai.isMovingToGoal = true;
     else if (goalD < 18) ai.isMovingToGoal = false;
   }
-  if (kongLocked(h) || !ai.isMovingToGoal) h.moving = false;
+  if (kongLocked(h) || !ai.isMovingToGoal || G.time < (h.attackLockUntil || 0)) h.moving = false;
   else moveToward(h, ai.moveGoalX, ai.moveGoalY, dt, speed);
 
   // 普攻（含入門/標準難度偶發停頓不完美拉打）

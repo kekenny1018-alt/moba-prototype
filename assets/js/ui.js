@@ -1953,20 +1953,21 @@ function updateSkillButtons(archId) {
   });
   $("atkIcon").textContent = { ranged: "🏹", melee: "🗡️", mage: "✨", tank: "🪝", assassin: "⚔️", kong: "🦍", peach: "👑", samus: "🔫", fox: "🦊", sheik: "🥷" }[archId] || "⚔️";
 }
-function hideOverlays() {
+function hideOverlays(keepMenu) {
   ["menuOverlay", "homeHelpOverlay", "pauseOverlay", "shopOverlay", "endOverlay", "trainOverlay", "matchInfoOverlay", "vsOverlay"].forEach(function (id) {
-    if ($(id)) $(id).classList.remove("show", "vs-out");
+    if (keepMenu && id === "menuOverlay") return;
+    if ($(id)) $(id).classList.remove("show", "vs-in");
   });
 }
-/* v1.1-i：全模式通用 VS 陣容轉場（約 5 秒）。轉場期間 G.mode="vs"：單機 update 與線上 Lockstep 步進皆暫停（tick 停在 0），
-   結束後雙端各自切回 playing 並送出初始 Lockstep 回合，模擬狀態與 checksum 不受影響。 */
-var VS_DURATION_MS = 5000, VS_FADEOUT_MS = 350;
-var vsTimers = { fade: 0, done: 0, tick: 0 };
+/* v1.1-j：選角確認 → 轉場切入 VS 列陣（380ms 滑入淡入覆蓋選角）→ 列陣約 5 秒 → 直接乾淨進入戰鬥（移除離場多餘轉場）。
+   轉場期間 G.mode="vs"：單機 update 與線上 Lockstep 步進皆暫停（tick 停在 0），雙端結束後各自切回 playing 並送出初始 Lockstep 回合。 */
+var VS_DURATION_MS = 5000, VS_ENTER_MS = 380;
+var vsTimers = { enter: 0, done: 0, tick: 0 };
 function cancelVsTransition() {
-  clearTimeout(vsTimers.fade); clearTimeout(vsTimers.done); clearInterval(vsTimers.tick);
-  vsTimers.fade = vsTimers.done = vsTimers.tick = 0;
+  clearTimeout(vsTimers.enter); clearTimeout(vsTimers.done); clearInterval(vsTimers.tick);
+  vsTimers.enter = vsTimers.done = vsTimers.tick = 0;
   var ov = $("vsOverlay");
-  if (ov) ov.classList.remove("show", "vs-out");
+  if (ov) ov.classList.remove("show", "vs-in");
 }
 function buildVsCard(h) {
   var arch = ARCHETYPES[h.archetype];
@@ -2005,18 +2006,24 @@ function enterVsTransition(modeLabel, onReady) {
   var t0 = performance.now();
   fill.style.transition = "none"; fill.style.width = "0%";
   tag.textContent = modeLabel + " · " + Math.ceil(VS_DURATION_MS / 1000) + "s";
-  ov.classList.remove("vs-out");
+  ov.classList.remove("vs-in");
   ov.classList.add("show");
   void ov.offsetWidth;
+  ov.classList.add("vs-in");
   fill.style.transition = "width " + VS_DURATION_MS + "ms linear"; fill.style.width = "100%";
   beep(440, 0.12, "triangle", 0.05);
+  vsTimers.enter = setTimeout(function () {
+    var menuOv = $("menuOverlay");
+    if (menuOv) menuOv.classList.remove("show");
+  }, VS_ENTER_MS);
   vsTimers.tick = setInterval(function () {
     var rem = Math.max(0, Math.ceil((VS_DURATION_MS - (performance.now() - t0)) / 1000));
     tag.textContent = modeLabel + " · " + rem + "s";
   }, 200);
-  vsTimers.fade = setTimeout(function () { ov.classList.add("vs-out"); }, VS_DURATION_MS - VS_FADEOUT_MS);
   vsTimers.done = setTimeout(function () {
     cancelVsTransition();
+    var menuOv2 = $("menuOverlay");
+    if (menuOv2) menuOv2.classList.remove("show");
     if (!G || G.mode !== "vs") return;
     G.mode = "playing";
     lastTs = performance.now();
@@ -2036,7 +2043,7 @@ function startGame(diffKey, heroId, aiHeroId, modeKey) {
   G.train = G.training ? trainSettings : null;
   G.mode = "playing";
   lastTs = performance.now();
-  hideOverlays();
+  hideOverlays(true);
   closeMatchInfo();   // 任務十七：新局自動關閉戰況彈窗
   endAim(false);
   input.atkHeld = attackPressed = false;
@@ -2094,7 +2101,7 @@ function startOnlineGame(localTeam, blueArch, redArch, seed) {
   selectedHero = G.heroId;
   G.cam.x = G.player.x;
   G.cam.y = G.player.y;
-  hideOverlays();
+  hideOverlays(true);
   closeMatchInfo();
   endAim(false);
   input.atkHeld = attackPressed = false;
@@ -2910,7 +2917,7 @@ function readLocalMoveVector() {
 function updatePlayer(dt) {
   var p = G.player;
   if (!p.alive || isStunned(p) || isSleeping(p)) { input.moving = false; p.moving = false; return; }
-  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || p.yoneRWindup || p.brickEWindup || p.brickRChannel || p.brickHookActive || (p.castLockTimer || 0) > 0 || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }
+  if (kongLocked(p) || p.peachChannelR || p.samusBeam || p.meleeRWindup || p.yoneRWindup || p.brickEWindup || p.brickRChannel || p.brickHookActive || (p.castLockTimer || 0) > 0 || G.time < (p.attackLockUntil || 0) || G.time < (p.nirvanaUntil || 0)) { input.moving = false; p.moving = false; return; }
   var mv = readLocalMoveVector();
   input.moving = mv.moving;
   if (input.moving && p.recallActive) interruptRecall(p);   // 任務二十四：主動移動中斷回城
@@ -2991,7 +2998,7 @@ function stepHeroByTurn(h, frame, dt) {
     }
   }
   if (!h.alive || isStunned(h) || isSleeping(h) ||
-      kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || h.brickHookActive || (h.castLockTimer || 0) > 0 || G.time < (h.nirvanaUntil || 0)) {
+      kongLocked(h) || h.peachChannelR || h.samusBeam || h.meleeRWindup || h.yoneRWindup || h.brickEWindup || h.brickRChannel || h.brickHookActive || (h.castLockTimer || 0) > 0 || G.time < (h.attackLockUntil || 0) || G.time < (h.nirvanaUntil || 0)) {
     h.moving = false;
     return;
   }
@@ -3446,6 +3453,9 @@ window.MOBA_DEBUG = {
   towerMinionDmgMul: TOWER_MINION_DMG_MUL, towerNoMinionMul: TOWER_NO_MINION_MUL,
   jungleLeashHealRate: JUNGLE_LEASH_HEAL_RATE,
   jungleLeashGrace: (typeof JUNGLE_LEASH_GRACE === "number") ? JUNGLE_LEASH_GRACE : 1.1,
+  atkLockBase: (typeof ATK_LOCK_BASE === "number") ? ATK_LOCK_BASE : 0.14,
+  atkLockMin: (typeof ATK_LOCK_MIN === "number") ? ATK_LOCK_MIN : 0.055,
+  atkLockMax: (typeof ATK_LOCK_MAX === "number") ? ATK_LOCK_MAX : 0.20,
   epicConfig: (typeof EPIC_CONFIG !== "undefined") ? EPIC_CONFIG : null,
   epicPits: (typeof EPIC_PITS !== "undefined") ? EPIC_PITS : null,
   towerBaseDmg: TOWER_BASE_DMG, towerDmgPerMin: TOWER_DMG_PER_MIN,

@@ -184,3 +184,12 @@ var SKILL_CAST_LOCKS = {
   "fox:q":    0,    "fox:w":    0,    "fox:e":    0,    "fox:r":    0.28,
   "sheik:q":  0.12, "sheik:w":  0,    "sheik:e":  0.15, "sheik:r":  0.25
 };
+
+// v1.1-j：普攻硬直／後搖（秒；隨攻速提升按比例縮短，技能與瞬移可取消後搖做走 A）
+var ATK_LOCK_BASE = 0.14;
+var ATK_LOCK_MIN = 0.055;
+var ATK_LOCK_MAX = 0.20;
+function calcAttackLock(atkSpd) {
+  var spd = Math.max(0.6, atkSpd || 1);
+  return clamp(ATK_LOCK_BASE / spd, ATK_LOCK_MIN, ATK_LOCK_MAX);
+}

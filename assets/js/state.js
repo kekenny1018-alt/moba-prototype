@@ -344,6 +344,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     stealthed: false, sheikStealthUntil: 0,
     sheikArmorShredUntil: 0, sheikArmorShredPct: 0, meleeRWindup: null,
     castLockTimer: 0, castLockTotal: 0,
+    attackLockUntil: 0, attackLockDur: 0,
     yoneAtkCount: 0, yoneQStacks: 0, yoneQStackUntil: 0, yoneE: null, yoneRWindup: null,
     recoveryMpRate: 0, brickEWindup: null, brickRChannel: null, brickHookActive: false,
     magePermAp: 0, mageEShieldUntil: 0, mageEBacklashDmg: 0, mageECastId: 0, _skillCastSeq: 0,
@@ -495,6 +496,7 @@ function resetPassiveState(h) {
   h.stealthed = false; h.sheikStealthUntil = 0;   // 任務三十四：死亡/復活清隱匿與現形計時
   h.sheikArmorShredUntil = 0; h.sheikArmorShredPct = 0; h.meleeRWindup = null;
   h.castLockTimer = 0; h.castLockTotal = 0;
+  h.attackLockUntil = 0; h.attackLockDur = 0;
   h.yoneAtkCount = 0; h.yoneQStacks = 0; h.yoneQStackUntil = 0; h.yoneE = null; h.yoneRWindup = null;
   h.brickEWindup = null; h.brickRChannel = null; h.brickHookActive = false;
   h.mageEShieldUntil = 0; h.mageEBacklashDmg = 0;
