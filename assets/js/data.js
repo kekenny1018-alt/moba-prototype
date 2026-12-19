@@ -164,8 +164,8 @@ var ARCHETYPES = {
     atkSpd: 1.04, speed: 216, range: 90, armor: 0.09, armorGrowth: 0.008, mr: 0.07, mrGrowth: 0.007, dashDist: 165, basicType: "phys",
     passive: { name: "雙刃", icon: "⚔️", desc: "暴擊率 +10%；每第 2 次普攻附加 20 + 0.28 攻擊力額外魔法傷害（混合傷害）。" },
     skills: {
-      q: { name: "鋼鐵風暴", icon: "🌪️", cd: 2.8, mana: 20, aim: "line", aimLength: 150,
-           desc: "向前快速刺擊造成物理傷害，命中敵人（含小兵/野怪）獲得 1 層旋風（上限 2 層，持續 6 秒）；滿 2 層後下次 Q 改為向前突進 175 並揮出旋風（最遠 265），對路徑敵人造成物理傷害並擊飛 0.6 秒。" },
+      q: { name: "鋼鐵風暴", icon: "🌪️", cd: 2.8, mana: 20, aim: "line", aimLength: 194, aimWidth: 64,
+           desc: "向前快速刺擊造成物理傷害，命中敵人（含小兵/野怪）獲得 1 層旋風（上限 2 層，持續 6 秒）；滿 2 層後下次 Q 改為向前突進 175 並揮出旋風（最遠 305），對路徑敵人造成物理傷害並擊飛 0.6 秒。" },
       w: { name: "靈魂之斬", icon: "🌙", cd: 8.0, mana: 35, aim: "fan", aimRadius: 175,
            desc: "向前大扇形斬擊，造成物理傷害與目標最大生命 4%~6% 魔法傷害（對小兵/野怪上限 150）；命中敵人即獲得護盾 2 秒，命中敵方英雄護盾量大幅提升。" },
       e: { name: "靈魂解放", icon: "👻", cd: 11.5, mana: 45, aim: "dash",

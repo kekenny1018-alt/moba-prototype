@@ -235,6 +235,19 @@ function isPointVisibleToTeam(observerTeam, x, y) {
   return false;
 }
 
+function isAreaVisibleToTeam(observerTeam, x, y, r) {
+  if (!G || !isFinite(x) || !isFinite(y)) return true;
+  var rad = Math.max(0, r || 0);
+  var sources = getTeamVisionSources(observerTeam);
+  for (var i = 0; i < sources.length; i++) {
+    var s = sources[i];
+    var dx = x - s.x, dy = y - s.y;
+    var reach = s.r + rad;
+    if (dx * dx + dy * dy <= reach * reach) return true;
+  }
+  return false;
+}
+
 function canTeamSee(observerTeam, target) {
   if (!target || !G) return false;
   if (target.team === observerTeam) return true;
@@ -276,6 +289,68 @@ function isUnitHiddenInBush(u) {
   if (!u || !u.alive || !G) return false;
   if (!getBrushAt(u.x, u.y)) return false;
   return !canTeamSee(enemyOf(u.team), u);
+}
+
+function isBrushOccupiedByTeam(team, brush) {
+  if (!G || !brush) return false;
+  var heroes = G.heroes || [];
+  for (var i = 0; i < heroes.length; i++) {
+    var h = heroes[i];
+    if (h && h.alive && h.team === team && getBrushAt(h.x, h.y) === brush) return true;
+  }
+  var minions = G.minions || [];
+  for (var j = 0; j < minions.length; j++) {
+    var m = minions[j];
+    if (m && m.alive && m.team === team && getBrushAt(m.x, m.y) === brush) return true;
+  }
+  return false;
+}
+
+/* 純視覺點位可見度：草叢內未進草且無人暴露時視為不可見（隱藏強化/蓄力/位移特效） */
+function isPointOrBrushVisibleToTeam(observerTeam, x, y) {
+  if (!G || !isFinite(x) || !isFinite(y)) return true;
+  if (!isPointVisibleToTeam(observerTeam, x, y)) return false;
+  var b = getBrushAt(x, y);
+  if (!b) return true;
+  if (isBrushOccupiedByTeam(observerTeam, b)) return true;
+  var heroes = G.heroes || [];
+  for (var i = 0; i < heroes.length; i++) {
+    var h = heroes[i];
+    if (h && h.alive && h.team !== observerTeam && getBrushAt(h.x, h.y) === b && canTeamSee(observerTeam, h)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isAoeVisibleToTeam(observerTeam, a) {
+  if (!a || !G || a.team === observerTeam || a.team === "neutral") return true;
+  var k = a.kind;
+  // 純自身強化光環／瞬移與回城圈：僅在施法者可見或落點不在隱藏草叢內時顯示
+  if (k === "ring" && a.selfBuff) {
+    return a.source ? canTeamSee(observerTeam, a.source) : isPointOrBrushVisibleToTeam(observerTeam, a.x, a.y);
+  }
+  // 純位移殘影：起終點都在無視野或隱藏草叢內時不顯示
+  if (k === "heroAfterimage" || k === "foxAfterimage" || k === "sheikAfterimage") {
+    return isPointOrBrushVisibleToTeam(observerTeam, a.x, a.y);
+  }
+  // 攻擊性直線／矩形特效：以線段中點＋涵蓋半徑判斷是否進入敵方視野（與施法者是否隱形脫鉤）
+  if ((k === "yoneThrust" || k === "yoneRSlash" || k === "kongSlam" || k === "foxBombBlast") &&
+      typeof a.angle === "number" && isFinite(a.angle)) {
+    var segLen = a.len || ((a.seg1 != null && a.seg0 != null) ? (a.seg1 - a.seg0) : 160);
+    var segStart = a.seg0 || 0;
+    var midD = segStart + segLen * 0.5;
+    var mx = a.x + Math.cos(a.angle) * midD;
+    var my = a.y + Math.sin(a.angle) * midD;
+    return isAreaVisibleToTeam(observerTeam, mx, my, segLen * 0.5 + (a.halfW || 36));
+  }
+  // 所有其餘攻擊／揮擊／爆炸／控制擴散／預警圈／煙霧／非 selfBuff 環形衝擊：落點或範圍進入視野即繪製
+  return isAreaVisibleToTeam(observerTeam, a.x, a.y, a.r || a.len || 90);
+}
+
+function isParticleVisibleToTeam(observerTeam, pt) {
+  if (!pt || !G) return true;
+  return isPointOrBrushVisibleToTeam(observerTeam, pt.x, pt.y);
 }
 
 /* ---------- 視覺繪製：史詩野坑、草叢、1/4 解析度戰爭迷霧與小地圖 ---------- */
@@ -374,44 +449,58 @@ function drawBushes(c, now, localTeam) {
     c.rotate(LANE.angle);
 
     // 地面柔和投影
-    c.fillStyle = "rgba(4, 22, 12, 0.34)";
+    c.fillStyle = "rgba(2, 20, 10, 0.42)";
     c.beginPath();
     c.roundRect ? c.roundRect(-b.hs + 3, -b.hd + 6, b.hs * 2, b.hd * 2, b.hd)
                 : c.ellipse(3, 6, b.hs, b.hd, 0, 0, Math.PI * 2);
     c.fill();
 
-    // 草叢深底層
-    c.fillStyle = allyIn ? "rgba(16, 78, 46, 0.72)" : "rgba(14, 68, 40, 0.88)";
+    // 清晰戰術區域深外框（一眼區分一般背景裝飾）
+    c.strokeStyle = "rgba(4, 38, 20, 0.95)";
+    c.lineWidth = 5;
+    c.beginPath();
+    c.roundRect ? c.roundRect(-b.hs, -b.hd, b.hs * 2, b.hd * 2, b.hd)
+                : c.ellipse(0, 0, b.hs, b.hd, 0, 0, Math.PI * 2);
+    c.stroke();
+
+    // 高飽和深翠綠底層
+    c.fillStyle = allyIn ? "rgba(13, 92, 51, 0.72)" : "rgba(13, 92, 51, 0.94)";
     c.beginPath();
     c.roundRect ? c.roundRect(-b.hs, -b.hd, b.hs * 2, b.hd * 2, b.hd)
                 : c.ellipse(0, 0, b.hs, b.hd, 0, 0, Math.PI * 2);
     c.fill();
 
-    // 多層葉簇（深翠綠 -> 亮翡翠）
+    // 多層亮翠綠葉簇＋葉緣高光
     for (var i = 0; i < b.tufts.length; i++) {
       var t = b.tufts[i];
       var tx = t.ds + (t.tone - 0.5) * sway;
       var ty = t.dd;
-      c.fillStyle = t.tone < 0.35 ? "#125c36" : (t.tone < 0.7 ? "#197546" : "#228e54");
-      c.globalAlpha = allyIn ? 0.68 : 0.92;
+      c.fillStyle = t.tone < 0.32 ? "#15803d" : (t.tone < 0.68 ? "#16a34a" : "#22c55e");
+      c.globalAlpha = allyIn ? 0.66 : 0.95;
       c.beginPath();
-      c.arc(tx, ty, t.r, 0, Math.PI * 2);
+      c.arc(tx, ty, t.r * 1.05, 0, Math.PI * 2);
       c.fill();
-      c.fillStyle = "#34d399";
-      c.globalAlpha = allyIn ? 0.24 : 0.18;
+      c.fillStyle = t.tone > 0.5 ? "#86efac" : "#4ade80";
+      c.globalAlpha = allyIn ? 0.32 : 0.36;
       c.beginPath();
-      c.arc(tx - t.r * 0.22, ty - t.r * 0.26, t.r * 0.48, 0, Math.PI * 2);
+      c.arc(tx - t.r * 0.24, ty - t.r * 0.28, t.r * 0.46, 0, Math.PI * 2);
       c.fill();
     }
 
     c.globalAlpha = 1;
-    // 玩家／友軍位於草叢內時，外緣亮起翠綠提示輪廓
+    // 區域微發光邊界（常態亮綠細邊、友方進草強化發光）
+    c.strokeStyle = allyIn ? "rgba(134, 239, 172, 0.96)" : "rgba(74, 222, 128, 0.56)";
+    c.lineWidth = allyIn ? 2.8 : 1.8;
+    c.beginPath();
+    c.roundRect ? c.roundRect(-b.hs, -b.hd, b.hs * 2, b.hd * 2, b.hd)
+                : c.ellipse(0, 0, b.hs, b.hd, 0, 0, Math.PI * 2);
+    c.stroke();
     if (allyIn) {
-      c.strokeStyle = "rgba(110, 231, 183, 0.68)";
-      c.lineWidth = 2.5;
+      c.strokeStyle = "rgba(187, 247, 208, 0.35)";
+      c.lineWidth = 6;
       c.beginPath();
-      c.roundRect ? c.roundRect(-b.hs, -b.hd, b.hs * 2, b.hd * 2, b.hd)
-                  : c.ellipse(0, 0, b.hs, b.hd, 0, 0, Math.PI * 2);
+      c.roundRect ? c.roundRect(-b.hs + 3, -b.hd + 3, (b.hs - 3) * 2, (b.hd - 3) * 2, Math.max(8, b.hd - 3))
+                  : c.ellipse(0, 0, b.hs - 3, b.hd - 3, 0, 0, Math.PI * 2);
       c.stroke();
     }
     c.restore();
