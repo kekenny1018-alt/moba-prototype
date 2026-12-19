@@ -348,7 +348,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     atkChaseTarget: null, atkChaseMode: "auto", atkChaseAngle: null, atkChaseUntil: 0,
     yoneAtkCount: 0, yoneQStacks: 0, yoneQStackUntil: 0, yoneE: null, yoneRWindup: null,
     recoveryMpRate: 0, brickEWindup: null, brickRChannel: null, brickHookActive: false,
-    magePermAp: 0, mageEShieldUntil: 0, mageEBacklashDmg: 0, mageECastId: 0, _skillCastSeq: 0,
+    magePermAp: 0, magePassiveCdUntil: 0, mageEShieldUntil: 0, mageEBacklashDmg: 0, mageECastId: 0, _skillCastSeq: 0,
     sleepUntil: 0, sleepDur: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     levelUpFlashUntil: 0,
@@ -501,7 +501,7 @@ function resetPassiveState(h) {
   h.atkChaseTarget = null; h.atkChaseMode = "auto"; h.atkChaseAngle = null; h.atkChaseUntil = 0;
   h.yoneAtkCount = 0; h.yoneQStacks = 0; h.yoneQStackUntil = 0; h.yoneE = null; h.yoneRWindup = null;
   h.brickEWindup = null; h.brickRChannel = null; h.brickHookActive = false;
-  h.mageEShieldUntil = 0; h.mageEBacklashDmg = 0;
+  h.magePassiveCdUntil = 0; h.mageEShieldUntil = 0; h.mageEBacklashDmg = 0;
   if (h.archetype === "sheik") h.dashTime = 0;
   // 任務三十六：死亡/復活清裝備疊層與暫態；死神/涅槃冷卻與 reviveCount 跨死亡保留不清零
   h.steelStacks = 0; h.steelUntil = 0; h.omniArmed = false;

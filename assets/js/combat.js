@@ -798,15 +798,18 @@ function damage(target, amount, source, opts) {
         G.time >= (source.fountainHealCutUntil || 0))
       source.hp = Math.min(source.maxHp, source.hp + dealt * source.spellVamp);
   }
-  // 任務六十八莉安格被動秘法蓄積：技能命中敵方英雄永久 +2 AP（同發技能同目標最多 1 次）
+  // v1.1-o 莉安格被動秘法蓄積：技能命中敵方英雄永久 +2 AP（冷卻 4 秒，擊殺 +5 AP 不受此冷卻限制）
   if (opts.skill && !opts.isDot && !opts.onHit && source && source.kind === "hero" &&
       source.archetype === "mage" && target.kind === "hero" && source.team !== target.team) {
-    if (!source._mageCreditedCasts) source._mageCreditedCasts = {};
-    var mCid = opts.castId || (G.tick || Math.round(G.time * 30));
-    var mKey = mCid + ":" + sheikUidOf(target);
-    if (!source._mageCreditedCasts[mKey]) {
-      source._mageCreditedCasts[mKey] = true;
-      lianggeGrantAp(source, 2);
+    if (G.time >= (source.magePassiveCdUntil || 0)) {
+      if (!source._mageCreditedCasts) source._mageCreditedCasts = {};
+      var mCid = opts.castId || (G.tick || Math.round(G.time * 30));
+      var mKey = mCid + ":" + sheikUidOf(target);
+      if (!source._mageCreditedCasts[mKey]) {
+        source._mageCreditedCasts[mKey] = true;
+        source.magePassiveCdUntil = G.time + 4.0;
+        lianggeGrantAp(source, 2);
+      }
     }
   }
   // 布里克被動能量力場（任務六十七）：生命 <30% 時（冷卻 35s）自動獲得 100 + 18% maxHp 護盾（3.5s）
@@ -1680,11 +1683,6 @@ function basicAttack(h, aimAngle, targetMode, opts) {
   if (h.archetype === "ranged") {
     if (G.time < (h.overloadUntil || 0)) dmg *= 1.06;   // 任務四十五：R 普攻 1.08x -> 1.06x
     if (G.time < (h.rapidUntil || 0)) onHitDmg = (6 + 0.08 * s.ad) * skillRankMul(h, "q");   // 任務四十五附傷 6+0.10ad -> 6+0.08ad
-    if (G.time < (h.rollShotUntil || 0)) {
-      h.rollShotUntil = 0;
-      h.speedBuffFactor = 0.15; h.speedBuffUntil = G.time + 1.2;
-      addParticles(h.x, h.y, 8, "#86efac", 120, 0.3, 4);
-    }
   }
 
   if (isMeleeLike(h)) {
@@ -2628,7 +2626,6 @@ function castSkill(h, key, aim) {
     }
     else {
       h.dashTime = 0.15; h.dashVx = Math.cos(a) * 900; h.dashVy = Math.sin(a) * 900;
-      h.rollShotUntil = G.time + 2.5;   // 2.5s 內下次普攻附帶移速 +15%/1.2s
     }
     h.dashHitDone = false; h.dashAfterimageT = 0; h.dashAfterimageCount = 0;
     spawnDashAfterimage(h, h.x, h.y, a); h.dashAfterimageCount = 1; h.dashAfterimageT = 0.05;
@@ -2673,17 +2670,17 @@ function castSkill(h, key, aim) {
     if (h.isPlayer) sfx("cast");
   } else if (key === "r" && arch === "kong") {
     // 發射器空降（任務十；任務十一 castRange 1400->2600 全場支援）：落點夾制 castRange 與 WORLD 邊界；
-    // cast 0.75s 吟唱霸體（+0.85s）→ fly 0.45s 插值飛行（不吃碰撞/普攻鎖定）
-    // → 落地半徑 170 造成 180+1.20ad + 35% 緩速 1.5s（updateHeroCommon 結算）
+    // cast 1.15s 吟唱霸體（+1.25s）→ fly 0.45s 插值飛行（不吃碰撞/普攻鎖定）
+    // → 落地半徑 170 造成傷害 + 35% 緩速 1.5s（updateHeroCommon 結算）
     var ltx = clamp(aim.x, 46, WORLD.w - 46), lty = clamp(aim.y, 60, WORLD.h - 60);
     var ld = distXY(h.x, h.y, ltx, lty);
     if (ld > def.castRange) { ltx = h.x + (ltx - h.x) / ld * def.castRange; lty = h.y + (lty - h.y) / ld * def.castRange; }
     ltx = clamp(ltx, 46, WORLD.w - 46); lty = clamp(lty, 60, WORLD.h - 60);
     h.facing = Math.atan2(lty - h.y, ltx - h.x); h.moving = false;
-    h.kongLaunch = { phase: "cast", t: 0, castDur: 0.75, flyDur: 0.45,
+    h.kongLaunch = { phase: "cast", t: 0, castDur: 1.15, flyDur: 0.45,
                      startX: h.x, startY: h.y, targetX: ltx, targetY: lty };
-    h.kongSuperArmorUntil = Math.max(h.kongSuperArmorUntil || 0, G.time + 0.85);
-    h.kongSuperArmorDur = 1.2;
+    h.kongSuperArmorUntil = Math.max(h.kongSuperArmorUntil || 0, G.time + 1.25);
+    h.kongSuperArmorDur = 1.60;
     addParticles(h.x, h.y - 8, 30, "#fb923c", 220, 0.55, 5);
     if (h.isPlayer) sfx("cast");
   } else if (key === "r" && arch === "peach") {
