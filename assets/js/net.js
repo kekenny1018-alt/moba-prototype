@@ -12,6 +12,9 @@ var NET = window.NET = {
   connected: false,
   latency: -1,
   localTeam: "blue",        // "blue" (offline/host) | "red" (client)
+  hostName: "",
+  clientName: "",
+  clientReady: false,
   hostHero: "ranged",
   clientHero: "ranged",
   localLocked: false,
@@ -58,6 +61,16 @@ var NET = window.NET = {
   function makeEmptyFrame() {
     return { mx: 0, my: 0, f: null, ak: 0, aa: null, am: 0, ev: null };
   }
+
+  NET.sanitizeName = function (raw) {
+    var s = String(raw == null ? "" : raw)
+      .replace(/[\x00-\x1f\x7f]/g, "")
+      .replace(/[<>&"']/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!s) return "";
+    return Array.from(s).slice(0, 12).join("").trim();
+  };
 
   function sanitizeEvent(ev) {
     if (!Array.isArray(ev) || !ev.length) return null;
@@ -158,6 +171,9 @@ var NET = window.NET = {
     NET.roomCode = "";
     NET.latency = -1;
     NET.localTeam = "blue";
+    NET.hostName = "";
+    NET.clientName = "";
+    NET.clientReady = false;
     NET.localLocked = false;
     NET.remoteLocked = false;
     NET.pickDeadline = 0;
@@ -203,11 +219,11 @@ var NET = window.NET = {
   }
 
   function handleMatchDisconnect(reasonMsg) {
-    var wasActive = NET.status === "ingame" || NET.status === "picking";
+    var wasInRoomOrMatch = NET.status === "ingame" || NET.status === "picking" || NET.status === "connected";
     cleanupPeer();
     resetState(reasonMsg || "連線已中斷");
     notify();
-    if (wasActive && typeof NET.onDisconnect === "function") {
+    if (wasInRoomOrMatch && typeof NET.onDisconnect === "function") {
       NET.onDisconnect(reasonMsg || "對方已斷線，已返回主畫面");
     }
   }
@@ -237,6 +253,8 @@ var NET = window.NET = {
       t: "start",
       hostHero: NET.hostHero,
       clientHero: NET.clientHero,
+      hostName: NET.hostName,
+      clientName: NET.clientName,
       seed: NET.seed,
       hz: NET.lockstepHz,
       delay: NET.inputDelay
@@ -369,12 +387,37 @@ var NET = window.NET = {
     if (!msg || typeof msg !== "object") return;
     var t = msg.t;
     if (t === "hello" && NET.mode === "host") {
-      NET.send({ t: "lobby" });
-      NET.enterBlindPick(60);
+      NET.clientName = NET.sanitizeName(msg.name);
+      NET.clientReady = false;
+      NET.status = "connected";
+      NET.send({
+        t: "lobby",
+        hostName: NET.hostName,
+        clientName: NET.clientName,
+        clientReady: NET.clientReady
+      });
+      notify();
     } else if (t === "lobby" && NET.mode === "client") {
+      if (typeof msg.hostName === "string") NET.hostName = NET.sanitizeName(msg.hostName);
+      if (typeof msg.clientReady === "boolean") NET.clientReady = msg.clientReady;
+      notify();
+    } else if (t === "name" && NET.isOnline()) {
+      var syncedName = NET.sanitizeName(msg.name);
+      if (NET.mode === "host") NET.clientName = syncedName;
+      else if (NET.mode === "client") NET.hostName = syncedName;
+      notify();
+    } else if (t === "ready" && NET.mode === "host" && NET.status === "connected") {
+      NET.clientReady = !!msg.ready;
+      NET.send({
+        t: "lobby",
+        hostName: NET.hostName,
+        clientName: NET.clientName,
+        clientReady: NET.clientReady
+      });
       notify();
     } else if (t === "enterPick" && NET.mode === "client") {
       var dur = Math.max(10, Math.floor(Number(msg.dur) || 60));
+      if (typeof msg.hostName === "string") NET.hostName = NET.sanitizeName(msg.hostName);
       NET.status = "picking";
       NET.localLocked = false;
       NET.remoteLocked = false;
@@ -399,6 +442,8 @@ var NET = window.NET = {
     } else if (t === "start" && NET.mode === "client") {
       NET.hostHero = msg.hostHero || NET.hostHero;
       NET.clientHero = msg.clientHero || NET.clientHero;
+      if (typeof msg.hostName === "string") NET.hostName = NET.sanitizeName(msg.hostName);
+      if (typeof msg.clientName === "string") NET.clientName = NET.sanitizeName(msg.clientName);
       NET.status = "ingame";
       NET.resetLockstep(msg.seed, msg.hz, msg.delay);
       notify();
@@ -449,15 +494,21 @@ var NET = window.NET = {
       notify();
     } else if (t === "bye") {
       if (NET.mode === "host" && NET.status !== "ingame") {
-        clearTimers();
-        if (NET.conn) { try { NET.conn.close(); } catch (e) {} NET.conn = null; }
-        NET.connected = false;
-        NET.status = "waiting";
-        NET.latency = -1;
-        NET.errorMsg = "紅隊已離開房間，等待新玩家加入…";
-        notify();
+        if (NET.status === "picking") {
+          handleMatchDisconnect("紅隊已離開房間，已返回連線房間");
+        } else {
+          clearTimers();
+          if (NET.conn) { try { NET.conn.close(); } catch (e) {} NET.conn = null; }
+          NET.connected = false;
+          NET.status = "waiting";
+          NET.clientReady = false;
+          NET.clientName = "";
+          NET.latency = -1;
+          NET.errorMsg = "紅隊已離開房間，等待新玩家加入…";
+          notify();
+        }
       } else {
-        handleMatchDisconnect("對方已離開房間");
+        handleMatchDisconnect("房主已關閉房間");
       }
     }
   }
@@ -467,9 +518,15 @@ var NET = window.NET = {
     conn.on("open", function () {
       NET.connected = true;
       NET.status = "connected";
+      NET.clientReady = false;
       NET.errorMsg = "";
       startPingLoop();
-      NET.send({ t: "lobby" });
+      NET.send({
+        t: "lobby",
+        hostName: NET.hostName,
+        clientName: NET.clientName,
+        clientReady: NET.clientReady
+      });
       notify();
     });
     conn.on("data", handleData);
@@ -481,6 +538,8 @@ var NET = window.NET = {
         clearTimers();
         NET.conn = null;
         NET.connected = false;
+        NET.clientReady = false;
+        NET.clientName = "";
         NET.status = "waiting";
         NET.latency = -1;
         NET.errorMsg = "紅隊已離開房間，可等待重新加入";
@@ -493,7 +552,7 @@ var NET = window.NET = {
     });
   }
 
-  NET.createRoom = function (hostHeroId) {
+  NET.createRoom = function (hostHeroId, hostName) {
     if (typeof Peer === "undefined") {
       resetState("連線元件（PeerJS）載入失敗，請確認網路後重整頁面");
       notify();
@@ -501,9 +560,13 @@ var NET = window.NET = {
     }
     cleanupPeer();
     NET._hostRetryCount = 0;
+    var cleanHostName = NET.sanitizeName(hostName);
     function startHostPeer() {
       NET.mode = "host";
       NET.localTeam = "blue";
+      NET.hostName = cleanHostName;
+      NET.clientName = "";
+      NET.clientReady = false;
       NET.hostHero = hostHeroId || "ranged";
       NET.clientHero = "ranged";
       NET.status = "creating";
@@ -571,7 +634,7 @@ var NET = window.NET = {
     return true;
   };
 
-  NET.joinRoom = function (rawCode, clientHeroId) {
+  NET.joinRoom = function (rawCode, clientHeroId, clientName) {
     if (typeof Peer === "undefined") {
       resetState("連線元件（PeerJS）載入失敗，請確認網路後重整頁面");
       notify();
@@ -587,6 +650,9 @@ var NET = window.NET = {
     NET.mode = "client";
     NET.localTeam = "red";
     NET.roomCode = code;
+    NET.clientName = NET.sanitizeName(clientName);
+    NET.hostName = "";
+    NET.clientReady = false;
     NET.clientHero = clientHeroId || "ranged";
     NET.hostHero = "ranged";
     NET.status = "joining";
@@ -617,7 +683,7 @@ var NET = window.NET = {
         NET.connected = true;
         NET.status = "connected";
         NET.errorMsg = "";
-        NET.send({ t: "hello" });
+        NET.send({ t: "hello", name: NET.clientName });
         notify();
       });
       conn.on("data", handleData);
@@ -659,8 +725,27 @@ var NET = window.NET = {
     }
   };
 
+  NET.setPlayerName = function (rawName) {
+    var clean = NET.sanitizeName(rawName);
+    if (NET.mode === "host") NET.hostName = clean;
+    else if (NET.mode === "client") NET.clientName = clean;
+    if (NET.isOnline() && NET.connected) {
+      NET.send({ t: "name", name: clean });
+    }
+    notify();
+    return clean;
+  };
+
+  NET.setClientReady = function (ready) {
+    if (NET.mode !== "client" || !NET.connected || NET.status !== "connected") return false;
+    NET.clientReady = !!ready;
+    NET.send({ t: "ready", ready: NET.clientReady });
+    notify();
+    return true;
+  };
+
   NET.enterBlindPick = function (durSec) {
-    if (NET.mode !== "host" || !NET.connected) return false;
+    if (NET.mode !== "host" || !NET.connected || NET.status !== "connected" || !NET.clientReady) return false;
     var dur = Math.max(10, Math.floor(Number(durSec) || 60));
     NET.status = "picking";
     NET.localLocked = false;
@@ -669,7 +754,7 @@ var NET = window.NET = {
     NET._launchInProgress = false;
     NET.pickDuration = dur;
     NET.pickDeadline = Date.now() + dur * 1000;
-    NET.send({ t: "enterPick", dur: dur });
+    NET.send({ t: "enterPick", dur: dur, hostName: NET.hostName, clientName: NET.clientName });
     notify();
     if (typeof NET.onEnterPick === "function") NET.onEnterPick(dur);
     return true;

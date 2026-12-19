@@ -28,7 +28,7 @@
     String(mode === "phone" ? Math.max(0.85, Math.min(1, vh / 390)) : 1));
 })();
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=72" />
+<link rel="stylesheet" href="assets/css/style.css?v=73" />
 </head>
 <body>
 <div id="stage">
@@ -205,49 +205,80 @@
       </div>
     </section>
 
-    <!-- Page 2：專屬連線房間頁（建立房間 / 加入房間） -->
+    <!-- Page 2：專屬連線房間頁（建立／加入入口 ＋ 待機配對房間） -->
     <section id="viewOnlineRoom" class="menu-view hidden" aria-label="連線房間">
       <div class="room-top">
         <button type="button" class="aov-back-btn" id="btnRoomBack">← 返回主畫面</button>
-        <div class="room-title">🌐 線上 1v1 連線房間</div>
+        <div class="room-title">🌐 線上 1v1 配對房間</div>
         <span class="netStatusPill" id="netRoomStatus">尚未建立連線</span>
       </div>
       <div class="room-body">
-        <div class="room-cards">
-          <div class="room-card room-card-host">
-            <div class="rc-badge rc-blue">房主 · 藍隊</div>
-            <h3>建立房間</h3>
-            <p class="rc-desc">產生一組 5 碼房號分享給對手；對方加入後立即進入 60 秒盲選。</p>
-            <div id="roomHostIdle">
+        <!-- 入口：自訂暱稱 + 建立／加入房間 -->
+        <div id="roomEntryPane" class="room-entry-pane">
+          <div class="entry-name-bar">
+            <label for="entryNameInput">玩家暱稱</label>
+            <input id="entryNameInput" class="netCodeInput entry-name-input" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="輸入顯示名稱（1–12 字）" aria-label="玩家暱稱" />
+            <span class="entry-name-hint">自動記住於本機</span>
+          </div>
+          <div class="room-cards">
+            <div class="room-card room-card-host">
+              <div class="rc-badge rc-blue">房主 · 藍隊</div>
+              <h3>建立房間</h3>
+              <p class="rc-desc">產生 5 碼房號分享給對手。雙方進入配對房間準備完成後，由房主開始盲選。</p>
               <button type="button" class="netBtn netBtnBlue rc-main-btn" id="btnNetCreate">🔵 建立房間（藍隊）</button>
             </div>
-            <div id="roomHostActive" class="hidden">
-              <div class="rc-code-box">
-                <span class="rc-code-lbl">房間代碼</span>
-                <strong id="netRoomCode">-----</strong>
-                <button type="button" class="netBtn netBtnGhost" id="btnNetCopy">📋 複製房號</button>
-              </div>
-              <div class="rc-state-line" id="roomHostStateText">⏳ 等待紅隊加入…</div>
-              <div class="rc-btn-row">
-                <button type="button" class="netBtn netBtnStart" id="btnNetEnterPick" disabled>⚔️ 進入選角</button>
-                <button type="button" class="netBtn netBtnGhost" id="btnNetLeaveHost">✕ 關閉房間</button>
+            <div class="room-card room-card-join">
+              <div class="rc-badge rc-red">挑戰者 · 紅隊</div>
+              <h3>加入房間</h3>
+              <p class="rc-desc">輸入房主提供的 4–6 碼房號加入配對房間，修改暱稱並點擊準備。</p>
+              <div class="rc-join-form">
+                <input id="netCodeInput" class="netCodeInput rc-code-input" type="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="輸入房號" aria-label="輸入房號" />
+                <button type="button" class="netBtn netBtnRed rc-main-btn" id="btnNetJoin">🔴 加入房間</button>
               </div>
             </div>
           </div>
-          <div class="room-card room-card-join">
-            <div class="rc-badge rc-red">挑戰者 · 紅隊</div>
-            <h3>加入房間</h3>
-            <p class="rc-desc">輸入房主提供的 4–6 碼房號加入對戰，連線成功後自動同步進入選角。</p>
-            <div class="rc-join-form">
-              <input id="netCodeInput" class="netCodeInput rc-code-input" type="text" maxlength="6" autocomplete="off" spellcheck="false" placeholder="輸入房號" aria-label="輸入房號" />
-              <button type="button" class="netBtn netBtnRed rc-main-btn" id="btnNetJoin">🔴 加入房間</button>
-            </div>
-            <div class="rc-state-line hidden" id="roomJoinStateText">⏳ 連線至房主中…</div>
-            <div class="rc-btn-row hidden" id="roomJoinActive">
-              <button type="button" class="netBtn netBtnGhost" id="btnNetLeaveClient">✕ 取消連線</button>
-            </div>
+          <div class="entry-busy-bar hidden" id="roomEntryBusyBar">
+            <span id="roomEntryBusyText">⏳ 連線中…</span>
+            <button type="button" class="netBtn netBtnGhost" id="btnJoinCancel">✕ 取消</button>
           </div>
         </div>
+
+        <!-- 待機配對房間：房號 + 藍/紅雙欄位 + 準備/開始選角 -->
+        <div id="roomLobbyPane" class="lobby-pane hidden">
+          <div class="lobby-code-bar">
+            <span class="rc-code-lbl">房間代碼</span>
+            <strong id="lobbyRoomCode">-----</strong>
+            <button type="button" class="netBtn netBtnGhost" id="btnLobbyCopy">📋 複製房號</button>
+            <span class="lobby-ping-pill" id="lobbyPingPill">⏳ 等待紅方加入</span>
+          </div>
+          <div class="lobby-slots">
+            <div class="lobby-slot lobby-slot-blue">
+              <div class="lobby-slot-head">
+                <span class="rc-badge rc-blue">藍方 · 房主</span>
+                <span class="lobby-conn-pill" id="lobbyBlueConn">已加入</span>
+              </div>
+              <input id="lobbyNameBlueInput" class="netCodeInput lobby-name-input hidden" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="輸入藍方暱稱（1–12 字）" aria-label="藍方玩家名稱" />
+              <div id="lobbyNameBlueText" class="lobby-name-display">藍方玩家</div>
+              <div id="lobbyBlueState" class="lobby-ready-badge">👑 房主</div>
+            </div>
+            <div class="lobby-vs" aria-hidden="true">VS</div>
+            <div class="lobby-slot lobby-slot-red">
+              <div class="lobby-slot-head">
+                <span class="rc-badge rc-red">紅方 · 訪客</span>
+                <span class="lobby-conn-pill" id="lobbyRedConn">等待加入</span>
+              </div>
+              <input id="lobbyNameRedInput" class="netCodeInput lobby-name-input hidden" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="輸入紅方暱稱（1–12 字）" aria-label="紅方玩家名稱" />
+              <div id="lobbyNameRedText" class="lobby-name-display is-empty">等待加入…</div>
+              <div id="lobbyRedState" class="lobby-ready-badge">⏳ 等待對手連線</div>
+            </div>
+          </div>
+          <div class="lobby-actions">
+            <button type="button" class="netBtn netBtnStart lobby-act-btn hidden" id="btnLobbyStartPick" disabled>⚔️ 開始選角</button>
+            <button type="button" class="netBtn netBtnReady lobby-act-btn hidden" id="btnLobbyReady">✅ 準備</button>
+            <button type="button" class="netBtn netBtnGhost lobby-act-btn" id="btnLobbyLeave">✕ 離開房間</button>
+          </div>
+        </div>
+
         <div class="netMsg hidden" id="netMsg" role="status"></div>
       </div>
     </section>
@@ -510,6 +541,7 @@
   <div class="panel" style="text-align:center">
     <h1 id="endTitle">勝利！</h1>
     <p class="tagline" id="endText" style="text-align:center">敵方主堡已被摧毀。</p>
+    <div class="endMatchup" id="endMatchup"></div>
     <div class="endStats">
       <div class="cell"><div class="num" id="endTime">0:00</div><div class="lab">遊戲時間</div></div>
       <div class="cell"><div class="num" id="endKills">0</div><div class="lab">擊殺</div></div>
@@ -522,14 +554,15 @@
 </div>
 
 </div><!-- /#stage -->
-<script src="assets/js/config.js?v=72"></script>
-<script src="assets/js/data.js?v=72"></script>
-<script src="assets/js/state.js?v=72"></script>
-<script src="assets/js/combat.js?v=72"></script>
-<script src="assets/js/ai.js?v=72"></script>
-<script src="assets/js/render.js?v=72"></script>
+<script src="assets/js/config.js?v=73"></script>
+<script src="assets/js/data.js?v=73"></script>
+<script src="assets/js/state.js?v=73"></script>
+<script src="assets/js/combat.js?v=73"></script>
+<script src="assets/js/ai.js?v=73"></script>
+<script src="assets/js/render.js?v=73"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="assets/js/net.js?v=72"></script>
-<script src="assets/js/ui.js?v=72"></script>
+<script src="assets/js/net.js?v=73"></script>
+<script src="assets/js/lobby.js?v=73"></script>
+<script src="assets/js/ui.js?v=73"></script>
 </body>
 </html>

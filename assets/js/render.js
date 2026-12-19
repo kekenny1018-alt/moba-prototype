@@ -76,27 +76,32 @@ function hpBarColor(team, kind) {
    在護盾段與每 100 刻度之後繪製（刻度不被白閃蓋住）。 */
 function drawBar(x, y, w, h, ratio, color, now, noLowFlash) {
   var r = clamp(ratio, 0, 1);
-  ctx.fillStyle = "rgba(2,8,16,.88)";   // 深色高對比外框
-  roundRect(x - w / 2 - 1.5, y - 1.5, w + 3, h + 3, h / 2 + 1); ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,.18)";
-  roundRect(x - w / 2, y, w, h, h / 2); ctx.fill();
+  var bx = x - w / 2;
+  ctx.fillStyle = "rgba(4,10,18,.92)";   // 統一長方外框（對齊英雄血條）
+  ctx.fillRect(bx - 1.5, y - 1.5, w + 3, h + 3);
+  ctx.strokeStyle = "rgba(255,255,255,.16)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bx - 1.5, y - 1.5, w + 3, h + 3);
+  ctx.fillStyle = "rgba(15,23,42,.92)";   // 明確底槽
+  ctx.fillRect(bx, y, w, h);
   if (r > 0) {
     if (color && typeof color !== "string") {
-      var g = ctx.createLinearGradient(x - w / 2, y, x + w / 2, y);
+      var g = ctx.createLinearGradient(bx, y, bx + w, y);
       for (var i = 0; i < color.length; i++)
         g.addColorStop(color.length > 1 ? i / (color.length - 1) : 0, color[i]);
       ctx.fillStyle = g;
     } else ctx.fillStyle = color;
     var fw = Math.max(1, w * r);
-    var rad = Math.min(h / 2, fw / 2);
-    roundRect(x - w / 2, y, fw, h, rad); ctx.fill();
+    ctx.fillRect(bx, y, fw, h);
+    ctx.fillStyle = "rgba(255,255,255,.20)";
+    ctx.fillRect(bx, y, fw, Math.min(1.5, h * 0.28));
     if (now != null && !noLowFlash && r < 0.3) {
       var pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(now / 150);
       ctx.fillStyle = "rgba(255,255,255," + (0.08 + 0.16 * pulse) + ")";
-      roundRect(x - w / 2, y, fw, h, rad); ctx.fill();
+      ctx.fillRect(bx, y, fw, h);
       ctx.strokeStyle = "rgba(255,255,255," + (0.45 + 0.5 * pulse) + ")";
-      ctx.lineWidth = 1.6;
-      roundRect(x - w / 2 - 1.5, y - 1.5, w + 3, h + 3, h / 2 + 1); ctx.stroke();
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(bx - 1.5, y - 1.5, w + 3, h + 3);
     }
   }
 }
@@ -766,11 +771,13 @@ function drawMinion(m, now) {
   ctx.restore();
   var mBarW = m.type === "siege" ? 56 : 38;
   drawBar(m.x, m.y - m.r - 17, mBarW, 6, m.hp / m.maxHp, hpBarColor(m.team, "minion"), now);   // 任務十八：我方小兵綠 #16a34a、敵方紅 #dc2626
-  if (m.shield > 0 && G.time < (m.shieldUntil || 0)) {   // 任務二十六碧姬 E 護盾段
+  if (m.shield > 0 && G.time < (m.shieldUntil || 0)) {   // 任務二十六碧姬 E 護盾段（對齊長方條）
     ctx.fillStyle = "rgba(187,247,208,.95)";
-    var msw = mBarW * clamp(m.shield / Math.max(1, m.maxHp), 0, 1);
-    roundRect(m.x - mBarW / 2 + mBarW * clamp(m.hp / m.maxHp, 0, 1), m.y - m.r - 17,
-      Math.min(msw, mBarW), 6, 3); ctx.fill();
+    var mbx = m.x - mBarW / 2;
+    var mHpW = mBarW * clamp(m.hp / m.maxHp, 0, 1);
+    var msw = Math.min(mBarW, mBarW * clamp(m.shield / Math.max(1, m.maxHp), 0, 1));
+    var msx = (mHpW + msw <= mBarW) ? (mbx + mHpW) : (mbx + mBarW - msw);
+    ctx.fillRect(msx, m.y - m.r - 17, msw, 6);
   }
   drawUnitStatus(m, now, m.r + 30);
 }
@@ -2115,13 +2122,14 @@ function drawHero(h, now) {
       ctx.fillRect(barX, ccBarY, ccFillW, ccBarH);
     }
   } else {
+    var displayName = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(h, false) : h.name;
     ctx.font = "900 13.5px 'PingFang TC','Microsoft JhengHei',sans-serif";
     ctx.textAlign = "center";
     ctx.lineWidth = 3;
     ctx.strokeStyle = "rgba(4,10,18,.90)";
-    ctx.strokeText(h.name, barCx, hpY - 6);
+    ctx.strokeText(displayName, barCx, hpY - 6);
     ctx.fillStyle = h.isPlayer ? "#e0f2fe" : "#ffe4e6";
-    ctx.fillText(h.name, barCx, hpY - 6);
+    ctx.fillText(displayName, barCx, hpY - 6);
   }
 
   // 統一深色長方外框與底軌

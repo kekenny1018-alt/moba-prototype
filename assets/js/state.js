@@ -346,6 +346,7 @@ function makeHero(team, archetype, x, y, isPlayer) {
     sleepUntil: 0, sleepDur: 0, poisonUntil: 0, poisonDps: 0, poisonSource: null, poisonTickAt: 0,
     toadShieldUntil: 0, toadOwner: null, toadDps: 0,
     levelUpFlashUntil: 0,
+    playerName: "",
     alive: true, respawn: 0, flash: 0, flashCrit: false,
     dashAfterimageT: 0, dashAfterimageCount: 0,
     kills: 0, deaths: 0, goldEarned: 0, dmgDealt: 0, streak: 0,

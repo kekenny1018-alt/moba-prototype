@@ -1708,6 +1708,84 @@
   .rc-join-form { display: flex; gap: 8px; align-items: center; }
   .rc-code-input { flex: 1 1 auto; width: auto; height: 44px; font-size: 17px; }
 
+  /* v1.1-b：配對房間（Lobby）與自訂名稱樣式 */
+  .room-entry-pane { display: flex; flex-direction: column; gap: 12px; }
+  .entry-name-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 9px 14px; border-radius: 12px;
+    background: rgba(10, 24, 44, .82);
+    border: 1px solid rgba(125, 180, 235, .32);
+  }
+  .entry-name-bar label { font-size: 13px; font-weight: 800; color: #dbeafe; white-space: nowrap; }
+  .entry-name-input { flex: 1 1 180px; max-width: 260px; height: 36px; font-size: 14px; text-align: left; letter-spacing: .02em; text-transform: none; }
+  .entry-name-hint { font-size: 11.5px; color: #8fb4d8; font-weight: 600; }
+  .entry-busy-bar {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    padding: 10px 14px; border-radius: 12px;
+    background: rgba(12, 30, 56, .88); border: 1px solid rgba(56, 189, 248, .42);
+    font-size: 13px; font-weight: 800; color: #e0f2fe;
+  }
+  .lobby-pane { display: flex; flex-direction: column; gap: 14px; }
+  .lobby-code-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 16px; border-radius: 14px;
+    background: rgba(7, 16, 30, .88); border: 1.5px solid rgba(251, 191, 36, .45);
+  }
+  .lobby-code-bar strong {
+    font-size: 26px; font-weight: 900; letter-spacing: .16em; color: #ffd97a; margin-right: auto;
+  }
+  .lobby-ping-pill {
+    font-size: 12px; font-weight: 800; color: #bbf7d0;
+    padding: 4px 10px; border-radius: 999px;
+    background: rgba(20, 83, 45, .45); border: 1px solid rgba(74, 222, 128, .45);
+  }
+  .lobby-slots {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: stretch; gap: 14px;
+  }
+  .lobby-vs {
+    align-self: center; font-size: 22px; font-weight: 900; color: #fbbf24;
+    letter-spacing: .08em; text-shadow: 0 2px 10px rgba(251, 191, 36, .45);
+  }
+  .lobby-slot {
+    display: flex; flex-direction: column; gap: 12px; padding: 18px;
+    border-radius: 16px; background: rgba(14, 29, 52, .90);
+    border: 1.5px solid rgba(125, 180, 235, .35);
+  }
+  .lobby-slot-blue { border-color: rgba(56, 189, 248, .58); }
+  .lobby-slot-red { border-color: rgba(251, 113, 133, .58); }
+  .lobby-slot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .lobby-conn-pill {
+    font-size: 11.5px; font-weight: 800; color: #cbd5e1;
+    padding: 3px 9px; border-radius: 999px;
+    background: rgba(15, 23, 42, .8); border: 1px solid rgba(148, 163, 184, .35);
+  }
+  .lobby-name-input {
+    width: 100%; height: 42px; font-size: 16px; font-weight: 800;
+    text-align: left; letter-spacing: .02em; text-transform: none;
+  }
+  .lobby-name-display {
+    min-height: 42px; display: flex; align-items: center;
+    padding: 0 12px; border-radius: 10px;
+    background: rgba(6, 14, 26, .65); border: 1px solid rgba(148, 163, 184, .22);
+    font-size: 17px; font-weight: 900; color: #f8fafc;
+  }
+  .lobby-name-display.is-empty { color: #94a3b8; font-weight: 700; }
+  .lobby-ready-badge {
+    font-size: 13px; font-weight: 800; color: #dbeafe;
+    padding: 6px 10px; border-radius: 10px;
+    background: rgba(15, 23, 42, .65); border: 1px solid rgba(148, 163, 184, .24);
+  }
+  .lobby-ready-badge.is-ready {
+    color: #bbf7d0; background: rgba(20, 83, 45, .45); border-color: rgba(74, 222, 128, .55);
+  }
+  .lobby-actions { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  .lobby-act-btn { min-height: 44px; padding: 0 22px; font-size: 15px; }
+  .netBtnReady { background: linear-gradient(160deg, #16a34a, #15803d); border-color: #86efac; }
+  .netBtnReady.is-ready { background: rgba(71, 85, 105, .85); border-color: rgba(203, 213, 225, .6); color: #f1f5f9; }
+  .mi-hero-sub { font-size: .86em; font-weight: 700; color: #9fc6e8; }
+  .endMatchup { margin-top: 6px; font-size: 14px; font-weight: 800; color: #e2e8f0; letter-spacing: .03em; }
+
   /* Page 3：三欄式英雄選擇 */
   #viewHeroSelect { padding: 12px 16px; gap: 10px; }
   .hs-top {
@@ -2038,6 +2116,19 @@
   :where(html.layout-phone) .rc-code-box strong { font-size: 18px; }
   :where(html.layout-phone) .rc-main-btn { min-height: 36px; font-size: 13px; padding: 0 12px; }
   :where(html.layout-phone) .rc-code-input { height: 36px; font-size: 14px; }
+  :where(html.layout-phone) .entry-name-bar { padding: 6px 10px; gap: 6px; }
+  :where(html.layout-phone) .entry-name-input { height: 30px; font-size: 12.5px; }
+  :where(html.layout-phone) .entry-name-hint { display: none; }
+  :where(html.layout-phone) .lobby-pane { gap: 8px; }
+  :where(html.layout-phone) .lobby-code-bar { padding: 6px 10px; gap: 6px; }
+  :where(html.layout-phone) .lobby-code-bar strong { font-size: 18px; }
+  :where(html.layout-phone) .lobby-slots { gap: 8px; }
+  :where(html.layout-phone) .lobby-vs { font-size: 15px; }
+  :where(html.layout-phone) .lobby-slot { padding: 10px; gap: 7px; }
+  :where(html.layout-phone) .lobby-name-input { height: 34px; font-size: 13.5px; }
+  :where(html.layout-phone) .lobby-name-display { min-height: 34px; font-size: 14px; }
+  :where(html.layout-phone) .lobby-ready-badge { font-size: 11px; padding: 4px 8px; }
+  :where(html.layout-phone) .lobby-act-btn { min-height: 34px; padding: 0 14px; font-size: 12.5px; }
 
   :where(html.layout-phone) #viewHeroSelect { padding: 8px 10px; gap: 6px; }
   :where(html.layout-phone) .hs-top { padding-bottom: 5px; }

@@ -332,8 +332,14 @@ function matchRowHtml(h, label, cls, isPlayer) {
       : '<div class="mi-slot empty"><span class="mi-ic">·</span>' +
         '<span class="mi-full">空欄</span><span class="mi-tag">&nbsp;</span></div>';
   }
+  var safeEsc = typeof escapeHtml === "function" ? escapeHtml : function (s) { return String(s || ""); };
+  var heroShort = (typeof shortHeroName === "function" && arch) ? shortHeroName(arch) : h.name;
+  var customName = h.playerName || ((typeof G !== "undefined" && G && G.online) ? (typeof getTeamDefaultName === "function" ? getTeamDefaultName(h.team) : "") : "");
+  var nameHtml = customName
+    ? safeEsc(customName) + ' <span class="mi-hero-sub">（' + safeEsc(heroShort) + "）</span>"
+    : safeEsc(h.name);
   return '<div class="mi-row ' + cls + '">' +
-    '<div class="mi-head"><span class="mi-name">' + arch.icon + " " + h.name + "</span>" +
+    '<div class="mi-head"><span class="mi-name">' + arch.icon + " " + nameHtml + "</span>" +
     '<span class="mi-lv">Lv.' + h.level + "</span>" +
     '<span class="mi-kd">' + h.kills + "/" + h.deaths + " K/D</span></div>" +
     '<div class="mi-meta">' + label + " · HP " + Math.max(0, Math.ceil(h.hp)) + "/" + Math.round(st.maxHp) +
@@ -1665,10 +1671,12 @@ function renderHsRight() {
   if (isOnline) {
     var netLocLock = !!(typeof NET !== "undefined" && NET.localLocked);
     var netRemLock = !!(typeof NET !== "undefined" && NET.remoteLocked);
+    var blueDisp = (typeof NET !== "undefined" && NET.hostName) ? NET.hostName : "藍方玩家";
+    var redDisp = (typeof NET !== "undefined" && NET.clientName) ? NET.clientName : "紅方玩家";
     fillSlot("blue", blueId, myTeam === "blue" ? netLocLock : netRemLock,
-      myTeam === "blue" ? "我方（藍隊）" : "對手（藍隊）", myTeam !== "blue");
+      blueDisp + (myTeam === "blue" ? "（你）" : "（對手）"), myTeam !== "blue");
     fillSlot("red", redId, myTeam === "red" ? netLocLock : netRemLock,
-      myTeam === "red" ? "我方（紅隊）" : "對手（紅隊）", myTeam !== "red");
+      redDisp + (myTeam === "red" ? "（你）" : "（對手）"), myTeam !== "red");
   } else {
     fillSlot("blue", blueId, hsState.step === 2, "我方出戰", false);
     fillSlot("red", redId, false, hsState.step === 2 ? "電腦出戰" : "待挑選對手", false);
@@ -1838,6 +1846,7 @@ function startGame(diffKey, heroId, aiHeroId, modeKey) {
   // "random" 每局重抽、指定角色含鏡像固定生成）
   setupWorld(diffKey || selectedDiff, heroId || selectedHero, aiHeroId || selectedAiHeroId);
   selectedHero = G.heroId;
+  if (G.player && typeof getSavedPlayerName === "function") G.player.playerName = getSavedPlayerName();
   G.training = (modeKey || selectedMode) === "training";
   G.train = G.training ? trainSettings : null;
   G.mode = "playing";
@@ -1882,6 +1891,8 @@ function startOnlineGame(localTeam, blueArch, redArch, seed) {
   var blueH = G.heroes[0], redH = G.heroes[1];
   blueH.isPlayer = (myTeam === "blue");
   redH.isPlayer = (myTeam === "red");
+  blueH.playerName = (typeof NET !== "undefined" && NET.hostName) ? NET.hostName : "";
+  redH.playerName = (typeof NET !== "undefined" && NET.clientName) ? NET.clientName : "";
   G.player = myTeam === "blue" ? blueH : redH;
   G.aiHero = myTeam === "blue" ? redH : blueH;
   // 幀同步模式：雙方皆由玩家自行點 1 等技能（確保雙端初始 skillRanks/skillPoints 一致）
@@ -1905,8 +1916,9 @@ function startOnlineGame(localTeam, blueArch, redArch, seed) {
   resetCdVisualCache();
   updateSkillButtons(G.heroId);
   if (typeof NET !== "undefined" && NET.isOnline()) emitLocalLockstepTurn(NET.inputDelay);
-  announce("🌐 線上 1v1 開始",
-    (myTeam === "blue" ? "你是藍隊 " : "你是紅隊 ") + G.player.name + " vs " + G.aiHero.name);
+  var myDisp = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(G.player, false) : G.player.name;
+  var foeDisp = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(G.aiHero, false) : G.aiHero.name;
+  announce("🌐 線上 1v1 開始", myDisp + " vs " + foeDisp);
   feed("🌐 線上 1v1 幀同步（" + (typeof NET !== "undefined" ? NET.lockstepHz : 30) + "Hz Lockstep）已啟動");
   feed(myTeam === "blue" ? "🔵 你是房主（藍隊）" : "🔴 你是挑戰者（紅隊）");
   beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
@@ -1985,6 +1997,17 @@ function endGame(winner) {
     $("endTitle").style.color = win ? "#ffd97a" : "#ff8fa0";
     $("endText").textContent = (win ? "敵方主堡已被摧毀，漂亮的一局！" : "我方主堡已被摧毀，再挑戰一次吧。") +
       (G.online ? "（線上 1v1）" : "（難度：" + G.diff.label + "）");
+    if ($("endMatchup")) {
+      var pDisp = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(G.player, false) : G.player.name;
+      var pArch = ARCHETYPES[G.player.archetype];
+      var pHero = (typeof shortHeroName === "function" && pArch) ? shortHeroName(pArch) : G.player.name;
+      var pLbl = G.player.playerName ? (pDisp + "（" + pHero + "）") : pHero;
+      var eArch = G.aiHero ? ARCHETYPES[G.aiHero.archetype] : null;
+      var eHero = (G.aiHero && typeof shortHeroName === "function" && eArch) ? shortHeroName(eArch) : (G.aiHero ? G.aiHero.name : "");
+      var eDisp = (G.aiHero && typeof getHeroDisplayName === "function") ? getHeroDisplayName(G.aiHero, false) : eHero;
+      var eLbl = (G.aiHero && (G.aiHero.playerName || G.online)) ? (eDisp + "（" + eHero + "）") : eHero;
+      $("endMatchup").textContent = pLbl + "  VS  " + eLbl;
+    }
     $("endTime").textContent = fmtTime(G.time);
     $("endKills").textContent = G.player.kills;
     $("endDeaths").textContent = G.player.deaths;
@@ -3067,115 +3090,7 @@ function startPickCountdown() {
   tickTimer();
   pickCountdownTimer = setInterval(tickTimer, 200);
 }
-function renderOnlineRoom() {
-  if (typeof NET === "undefined" || !$("viewOnlineRoom")) return;
-  var isHost = NET.isHost();
-  var isClient = NET.isClient();
-  if ($("roomHostIdle")) $("roomHostIdle").classList.toggle("hidden", isHost);
-  if ($("roomHostActive")) $("roomHostActive").classList.toggle("hidden", !isHost);
-  if ($("roomJoinStateText")) $("roomJoinStateText").classList.toggle("hidden", !isClient);
-  if ($("roomJoinActive")) $("roomJoinActive").classList.toggle("hidden", !isClient);
-  if ($("btnNetJoin")) $("btnNetJoin").disabled = isHost || isClient;
-  if ($("netCodeInput")) $("netCodeInput").disabled = isHost || isClient;
-
-  var stTxt = "尚未建立連線";
-  if (NET.status === "creating") stTxt = "⏳ 建立房間中…";
-  else if (NET.status === "waiting") stTxt = "⏳ 等待紅隊加入…";
-  else if (NET.status === "joining") stTxt = "⏳ 連線至房主中…";
-  else if (NET.status === "connected" || NET.status === "picking" || NET.status === "ingame") {
-    stTxt = "🟢 已連線" + (NET.latency >= 0 ? "（" + NET.latency + "ms）" : "");
-  }
-  if ($("netRoomStatus")) $("netRoomStatus").textContent = stTxt;
-  if (isHost) {
-    if ($("netRoomCode")) $("netRoomCode").textContent = NET.roomCode || "-----";
-    if ($("roomHostStateText")) $("roomHostStateText").textContent = stTxt;
-    if ($("btnNetEnterPick")) $("btnNetEnterPick").disabled = !NET.connected;
-  }
-  if (isClient && $("roomJoinStateText")) $("roomJoinStateText").textContent = stTxt;
-
-  var msgEl = $("netMsg");
-  if (msgEl) {
-    if (NET.errorMsg) {
-      msgEl.textContent = NET.errorMsg;
-      msgEl.classList.remove("hidden");
-    } else {
-      msgEl.textContent = "";
-      msgEl.classList.add("hidden");
-    }
-  }
-}
-(function initOnlineRoomAndPick() {
-  if (typeof NET === "undefined" || !$("viewOnlineRoom")) return;
-  NET.onStateChange = function () {
-    if (menuView === "room") renderOnlineRoom();
-    else if (menuView === "select" && hsState.mode === "online") renderHsRight();
-  };
-  NET.onEnterPick = function () {
-    openHeroSelect("online");
-    startPickCountdown();
-  };
-  NET.onPickUpdate = function () {
-    if (menuView === "select" && hsState.mode === "online") renderHsRight();
-  };
-  NET.onStartMatch = function (team, hostHero, clientHero, seed) {
-    stopPickCountdown();
-    startOnlineGame(team, hostHero, clientHero, seed);
-  };
-  NET.onDesync = function (tick) {
-    toast("⚠️ 偵測到同步偏差（tick " + tick + "）");
-  };
-  NET.onDisconnect = function (msg) {
-    stopPickCountdown();
-    if (G && G.online) {
-      toMenu(true);
-      toast(msg || "連線已中斷");
-    } else if (G && G.mode === "menu") {
-      showMenuView("room");
-      toast(msg || "連線已中斷");
-    }
-    renderOnlineRoom();
-  };
-  if ($("btnRoomBack")) {
-    $("btnRoomBack").addEventListener("click", function () {
-      if (NET.isOnline()) NET.leaveRoom("", true);
-      showMenuView("home");
-    });
-  }
-  if ($("btnNetCreate")) {
-    $("btnNetCreate").addEventListener("click", function () { NET.createRoom(selectedHero); });
-  }
-  if ($("btnNetJoin")) {
-    $("btnNetJoin").addEventListener("click", function () { NET.joinRoom($("netCodeInput").value, selectedHero); });
-  }
-  if ($("netCodeInput")) {
-    $("netCodeInput").addEventListener("keydown", function (e) {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        NET.joinRoom($("netCodeInput").value, selectedHero);
-      }
-    });
-  }
-  if ($("btnNetCopy")) {
-    $("btnNetCopy").addEventListener("click", function () {
-      var code = NET.roomCode;
-      if (!code) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(code).then(function () { toast("已複製房號：" + code); })
-          .catch(function () { toast("房號：" + code); });
-      } else toast("房號：" + code);
-    });
-  }
-  if ($("btnNetEnterPick")) {
-    $("btnNetEnterPick").addEventListener("click", function () { NET.enterBlindPick(60); });
-  }
-  if ($("btnNetLeaveHost")) {
-    $("btnNetLeaveHost").addEventListener("click", function () { NET.leaveRoom("", true); renderOnlineRoom(); });
-  }
-  if ($("btnNetLeaveClient")) {
-    $("btnNetLeaveClient").addEventListener("click", function () { NET.leaveRoom("", true); renderOnlineRoom(); });
-  }
-  renderOnlineRoom();
-})();
+if (typeof initOnlineLobby === "function") initOnlineLobby();
 initKillBanner();
 setupWorld("normal", "ranged", selectedAiHeroId);
 G.mode = "menu";

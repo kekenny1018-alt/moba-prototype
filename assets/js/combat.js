@@ -1102,7 +1102,9 @@ function killUnit(target, source, opts) {
     var isFirstBlood = !G.firstBlood;
     if (isFirstBlood) G.firstBlood = true;
     var vArchObj = ARCHETYPES[target.archetype];
-    var vShortName = (typeof shortHeroName === "function" && vArchObj) ? shortHeroName(vArchObj) : target.name;
+    var vShortName = (typeof getHeroDisplayName === "function")
+      ? getHeroDisplayName(target, true)
+      : ((typeof shortHeroName === "function" && vArchObj) ? shortHeroName(vArchObj) : target.name);
     if (!killer) {
       // 非英雄擊殺（防禦塔/主堡/泉水/小兵/野怪）：處決播報
       var execName = source ? (source.name || TEAM[source.team].name + "小兵") : "戰場";
@@ -1124,7 +1126,9 @@ function killUnit(target, source, opts) {
     } else {
       killer.streak = (killer.streak || 0) + 1;
       var kArchObj = ARCHETYPES[killer.archetype];
-      var kShortName = (typeof shortHeroName === "function" && kArchObj) ? shortHeroName(kArchObj) : killer.name;
+      var kShortName = (typeof getHeroDisplayName === "function")
+        ? getHeroDisplayName(killer, true)
+        : ((typeof shortHeroName === "function" && kArchObj) ? shortHeroName(kArchObj) : killer.name);
       var isBlueKiller = killer.team === "blue";
       var kbTag = "";
       if (isFirstBlood) {
@@ -1142,7 +1146,7 @@ function killUnit(target, source, opts) {
         durMs: 2500
       });
     }
-    feed((killer ? killer.name : TEAM[killerTeam].name + "方") + " 擊倒了 " + target.name);
+    feed((killer ? ((typeof getHeroDisplayName === "function") ? getHeroDisplayName(killer, false) : killer.name) : TEAM[killerTeam].name + "方") + " 擊倒了 " + ((typeof getHeroDisplayName === "function") ? getHeroDisplayName(target, false) : target.name));
     sfx("death");
     if (!reducedMotion) G.cam.shake = Math.max(G.cam.shake, 4.5);
   } else if (target.kind === "tower") {
