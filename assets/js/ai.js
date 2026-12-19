@@ -1,6 +1,9 @@
 "use strict";
 /* assets/js/ai.js — 任務二十三純搬家拆分（原 index.html 單檔逐字搬移，零數值/邏輯修改）
    職責：getEnemyTowerThreat/aiBuy/aiSpendSkillPoints/updateAI/updateMinion（純宣告） */
+function aiRand() {
+  return (typeof nextRand === "function" && typeof G !== "undefined" && G) ? nextRand() : Math.random();
+}
 function aiSpendSkillPoints(h) {
   if (!h || !h.skillRanks) return;
   var order = AI_SKILL_ORDER[h.archetype] || AI_SKILL_ORDER.ranged;
@@ -151,14 +154,16 @@ function getEnemyTowerThreat(h) {
   return targeting || nearestTower || nearestNexus;
 }
 function pickAiEnemyHero(h) {
-  var best = null, bd = 1e9;
+  var best = null, bd = 1e9, fallback = null;
   for (var i = 0; i < G.heroes.length; i++) {
     var o = G.heroes[i];
-    if (!o.alive || o.team === h.team) continue;
+    if (o.team === h.team) continue;
+    if (!fallback) fallback = o;
+    if (!o.alive) continue;
     var d = dist(h, o);
     if (d < bd) { bd = d; best = o; }
   }
-  return best || G.player;
+  return best || fallback || h;
 }
 function findEnemyWarningThreat(h) {
   var enemyTeam = enemyOf(h.team);
@@ -266,7 +271,7 @@ function updateAI(h, dt) {
     if (G.time >= ai.samusReleaseAt) {
       var relAng = (foe.alive && dist(h, knownFoe) <= 440)
         ? Math.atan2(knownFoe.y - h.y, knownFoe.x - h.x) +
-          (Math.random() * 2 - 1) * (diff.aimErr || 0.15)
+          (aiRand() * 2 - 1) * (diff.aimErr || 0.15)
         : null;
       samusReleaseCharge(h, relAng);
       ai.samusReleaseAt = 0;
@@ -343,7 +348,7 @@ function updateAI(h, dt) {
              distXY(a.x, a.y, h.x, h.y) < a.r;
     });
     if ((hpRatio < 0.28 && foe.alive && distToPlayer <= 240) ||
-        (utilDanger && Math.random() < (diff.dodgeChance || 0))) {
+        (utilDanger && aiRand() < (diff.dodgeChance || 0))) {
       var toFountain = Math.atan2(myFountain.y - h.y, myFountain.x - h.x);
       var flickAngles = [toFountain, toFountain + 0.6, toFountain - 0.6,
                          toFountain + 1.2, toFountain - 1.2];
@@ -419,7 +424,7 @@ function updateAI(h, dt) {
   if (ai.think <= 0) {
     var rMin = diff.reactMin || diff.react || 0.35;
     var rMax = diff.reactMax || rMin;
-    ai.think = rMin + Math.random() * Math.max(0, rMax - rMin);
+    ai.think = rMin + aiRand() * Math.max(0, rMax - rMin);
     aiBuy(h);
     // 塔傷疊層危險：被敵塔連打疊到 3 層以上就撤出塔範圍
     var stackDanger = foeTower &&
@@ -541,7 +546,7 @@ function updateAI(h, dt) {
           }
           if (sc > bestMonScore) { bestMonScore = sc; bestMon = cand; }
         });
-        if (bestMon && Math.random() < (bestMon.isEpic ? ((diff.kiteChance || 0) >= 0.50 ? 0.90 : 0.65) : 0.45)) {
+        if (bestMon && aiRand() < (bestMon.isEpic ? ((diff.kiteChance || 0) >= 0.50 ? 0.90 : 0.65) : 0.45)) {
           ai.state = "jungle";
           ai.jungleTarget = bestMon;
           ai.stateLockUntil = G.time + 0.5;
@@ -674,17 +679,17 @@ function updateAI(h, dt) {
       ai.ty = clamp(ai.ty, 80, WORLD.h - 80);
     }
     ai.strafeT -= rMin;
-    if (ai.strafeT <= 0) { ai.strafeDir *= -1; ai.strafeT = 1.6 + Math.random() * 1.6; }
+    if (ai.strafeT <= 0) { ai.strafeDir *= -1; ai.strafeT = 1.6 + aiRand() * 1.6; }
 
     // 施放技能（依定位與難度 comboDelay 節奏；草叢/迷霧不可見時不主動施放）
     if ((ai.state === "push" || ai.state === "chase") && foe.alive && !foeStealthed) {
       var dP = dist(h, knownFoe);
-      var err = function () { return (Math.random() * 2 - 1) * (diff.aimErr || 0.15); };
+      var err = function () { return (aiRand() * 2 - 1) * (diff.aimErr || 0.15); };
       var aimAtPlayer = function () {
         var a = Math.atan2(knownFoe.y - h.y, knownFoe.x - h.x) + err();
         var spread = foeStealthed ? 120 : 70;
-        return { angle: a, x: knownFoe.x + (Math.random() * spread - spread / 2),
-                 y: knownFoe.y + (Math.random() * spread - spread / 2) };
+        return { angle: a, x: knownFoe.x + (aiRand() * spread - spread / 2),
+                 y: knownFoe.y + (aiRand() * spread - spread / 2) };
       };
       var towerDanger = foeTowerDanger;
       if (!noHeroAggro && arch === "melee") {
@@ -700,7 +705,7 @@ function updateAI(h, dt) {
           tryAiCast("w", aimAtPlayer());
         if (dP > 150 && dP < 330 && hpRatio > 0.5 && !towerDanger &&
             G.time >= (h.comboBoostUntil || 0) &&
-            h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && Math.random() < 0.8)
+            h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && aiRand() < 0.8)
           tryAiCast("e", aimAtPlayer());
       } else if (!noHeroAggro && arch === "ranged") {
         if (dP < 270 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
@@ -708,18 +713,18 @@ function updateAI(h, dt) {
           tryAiCast("r", aimAtPlayer());
         else if (dP < 290 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana)
           tryAiCast("q", aimAtPlayer());
-        if (dP < 340 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.85)
+        if (dP < 340 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && aiRand() < 0.85)
           tryAiCast("w", aimAtPlayer());
-        if (dP < 150 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && Math.random() < 0.8)
+        if (dP < 150 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && aiRand() < 0.8)
           tryAiCast("e", { angle: Math.atan2(h.y - knownFoe.y, h.x - knownFoe.x), x: h.x, y: h.y });
       } else if (!noHeroAggro && arch === "mage") {
         // 任務六十八/六十九莉安格 AI：R 遠距轟炸(420) -> W 暈眩法球 -> Q 星芒法陣(280) -> E 護盾反噬
         if (dP <= 415 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana &&
             (foe.hp / foe.maxHp < 0.65 || isStunned(foe) || (dP <= 340 && hpRatio > 0.50)))
           tryAiCast("r", aimAtPlayer());
-        else if (dP <= 335 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.88)
+        else if (dP <= 335 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && aiRand() < 0.88)
           tryAiCast("w", aimAtPlayer());
-        else if (dP <= 275 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.90)
+        else if (dP <= 275 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && aiRand() < 0.90)
           tryAiCast("q", aimAtPlayer());
         if ((dP < 240 || hpRatio < 0.72) && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
           tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
@@ -735,20 +740,20 @@ function updateAI(h, dt) {
         if (dP <= 170 && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana)
           tryAiCast("w", aimAtPlayer());
         var yqRange = (h.yoneQStacks || 0) >= 2 ? 260 : 150;
-        if (dP <= yqRange && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.9)
+        if (dP <= yqRange && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && aiRand() < 0.9)
           tryAiCast("q", aimAtPlayer());
       } else if (!noHeroAggro && arch === "kong") {
         if (dP >= 350 && dP <= 1550 && hpRatio > 0.55 && !towerDanger &&
-            h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana && Math.random() < 0.45)
+            h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana && aiRand() < 0.45)
           tryAiCast("r", aimAtPlayer());
-        else if (dP <= 126 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && Math.random() < 0.85)
+        else if (dP <= 126 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && aiRand() < 0.85)
           tryAiCast("e", aimAtPlayer());
         if (!h.kongChargingQ && !h.kongWindup && !h.kongLaunch &&
-            dP < 240 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.8) {
+            dP < 240 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && aiRand() < 0.8) {
           if (tryAiCast("q", aimAtPlayer())) ai.kongReleaseAt = G.time + 0.4;
         }
         if (dP > 150 && dP < 300 && hpRatio > 0.45 && !towerDanger &&
-            !h.kongChargingQ && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && Math.random() < 0.75)
+            !h.kongChargingQ && h.cds.w <= 0 && h.mp >= skillDef(h,'w').mana && aiRand() < 0.75)
           tryAiCast("w", aimAtPlayer());
       } else if (!noHeroAggro && arch === "peach") {
         if (dP <= 220 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana)
@@ -757,7 +762,7 @@ function updateAI(h, dt) {
           tryAiCast("w", aimAtPlayer());
         if ((dP <= 230 || hpRatio < 0.85) && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
           tryAiCast("e", { angle: h.facing, x: h.x, y: h.y });
-        if (dP <= 400 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && Math.random() < 0.88)
+        if (dP <= 400 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana && aiRand() < 0.88)
           tryAiCast("q", aimAtPlayer());
         else if (h.cds.q <= 0 && h.mp >= Math.max(skillDef(h,'q').mana, 120)) {
           var healTarget = null, healScore = 1e9;
@@ -779,7 +784,7 @@ function updateAI(h, dt) {
         else if (dP <= 390 && dP > 140 && h.cds.r <= 0 && h.mp >= skillDef(h,'r').mana)
           tryAiCast("r", aimAtPlayer());
         else if (dP <= 410 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
-                 Math.random() < 0.88) {
+                 aiRand() < 0.88) {
           if (tryAiCast("q", aimAtPlayer())) {
             var chargeDur = diff.samusCharge || 0.75;
             if (hpRatio < 0.45) chargeDur *= 0.7;
@@ -787,7 +792,7 @@ function updateAI(h, dt) {
           }
         }
         if (!h.samusChargingQ && !h.samusBeam && dP <= 380 &&
-            h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && Math.random() < 0.85)
+            h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana && aiRand() < 0.85)
           tryAiCast("e", aimAtPlayer());
       } else if (!noHeroAggro && arch === "fox") {
         if (dP <= 170 && hpRatio < 0.55 &&
@@ -816,7 +821,7 @@ function updateAI(h, dt) {
         if (dP <= 355 && h.cds.e <= 0 && h.mp >= skillDef(h,'e').mana)
           tryAiCast("e", aimAtPlayer());
         if (dP <= 320 && h.cds.q <= 0 && h.mp >= skillDef(h,'q').mana &&
-            Math.random() < 0.9)
+            aiRand() < 0.9)
           tryAiCast("q", aimAtPlayer());
       } else if (!noHeroAggro && arch === "tank") {
         // 任務六十七/六十八/六十九布里克 AI：無小兵擋線出 Q 飛爪(312) -> E 近身暈眩 -> R 60°磁力漩渦(175) -> W 超頻加速護盾
@@ -875,7 +880,7 @@ function updateAI(h, dt) {
       var warnThreat = findEnemyWarningThreat(h);
       if (warnThreat && G.time >= (ai.dodgeCheckAt || 0)) {
         ai.dodgeCheckAt = G.time + 0.85;
-        if (Math.random() < (diff.dodgeChance || 0)) {
+        if (aiRand() < (diff.dodgeChance || 0)) {
           var awayWarn = Math.atan2(h.y - warnThreat.y, h.x - warnThreat.x);
           var escKey = (arch === "kong" || arch === "samus" || arch === "fox" || arch === "sheik" || arch === "tank") ? "w" : "e";
           if (arch === "assassin" && h.yoneE) {
@@ -999,8 +1004,8 @@ function updateAI(h, dt) {
   // 普攻（含入門/標準難度偶發停頓不完美拉打）
   if ((ai.state === "push" || ai.state === "chase" || ai.state === "jungle") && h.atkCd <= 0) {
     if (G.time < (ai.aaPauseUntil || 0)) return;
-    if ((diff.aaHesitate || 0) > 0 && Math.random() < diff.aaHesitate) {
-      ai.aaPauseUntil = G.time + 0.18 + Math.random() * 0.16;
+    if ((diff.aaHesitate || 0) > 0 && aiRand() < diff.aaHesitate) {
+      ai.aaPauseUntil = G.time + 0.18 + aiRand() * 0.16;
       return;
     }
     var s = heroStats(h);
@@ -1026,7 +1031,7 @@ function updateAI(h, dt) {
         if (score < bd) { bd = score; target = m; }
       });
       if (!noHeroAggro && !foeStealthed && foe.alive && dist(h, foe) - foe.r <= s.range &&
-          (ai.state === "chase" || foe.hp / foe.maxHp < 0.6 || (!target && !tankingTower) || Math.random() < 0.4))
+          (ai.state === "chase" || foe.hp / foe.maxHp < 0.6 || (!target && !tankingTower) || aiRand() < 0.4))
         target = foe;
       if (!target && tankingTower) target = foeTower;
     }

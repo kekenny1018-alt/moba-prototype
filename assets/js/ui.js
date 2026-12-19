@@ -357,11 +357,16 @@ function matchRowHtml(h, label, cls, isPlayer) {
 }
 function renderMatchInfoModal() {
   if (!G || !G.heroes || G.heroes.length < 2) return;
-  var blueH = G.heroes[0], redH = G.heroes[1];
-  var blueIsMe = blueH === G.player, redIsMe = redH === G.player;
-  $("matchInfoBody").innerHTML =
-    matchRowHtml(blueH, blueIsMe ? "藍方我方" : "藍方對手", "blue", blueIsMe) +
-    matchRowHtml(redH, redIsMe ? "紅方我方" : "紅方對手", "red", redIsMe);
+  var html = "";
+  ["blue", "red"].forEach(function (team) {
+    G.heroes.forEach(function (h) {
+      if (h.team !== team) return;
+      var isMe = h === G.player;
+      var lbl = (team === "blue" ? "藍方" : "紅方") + (isMe ? "（我方）" : (h.isBot ? "（標準電腦）" : (h.team === (G.player ? G.player.team : "blue") ? "（隊友）" : "（對手）")));
+      html += matchRowHtml(h, lbl, team, isMe);
+    });
+  });
+  $("matchInfoBody").innerHTML = html;
 }
 function openMatchInfo() {
   if (matchInfoOpen || !G || G.mode !== "playing") return;
@@ -617,7 +622,9 @@ function updateNetHudBadge() {
   var show = !!(G && G.online && typeof NET !== "undefined" && NET.isOnline() && G.mode !== "menu" && G.mode !== "ended");
   var txt = "";
   if (show) {
-    if (!NET.connected) txt = "🔴 斷線重連中";
+    if (!NET.connected) {
+      txt = (NET.isHost() && NET.humanSlotIds && NET.humanSlotIds.length <= 1) ? "🌐 自訂對戰" : "🔴 斷線重連中";
+    }
     else if (NET.desyncCount > 0) txt = "⚠️ 同步偏差";
     else if (NET.waitingSince && Date.now() - NET.waitingSince > 350) txt = "⏳ 等待同步…";
     else if (NET.latency >= 0) {
@@ -1749,8 +1756,8 @@ function renderHsCenter() {
     });
   }
   renderHsSkillTip();
-  var previewTeam = (hsState.mode === "online" && typeof NET !== "undefined" && NET.isClient())
-    ? "red" : (hsState.step === 2 ? "red" : "blue");
+  var previewTeam = (hsState.mode === "online" && typeof NET !== "undefined")
+    ? (NET.localTeam || "blue") : (hsState.step === 2 ? "red" : "blue");
   if (typeof drawHeroPreviewCanvas === "function" && $("hsPreviewCanvas")) {
     drawHeroPreviewCanvas($("hsPreviewCanvas"), id, previewTeam, performance.now());
   }
@@ -1758,7 +1765,7 @@ function renderHsCenter() {
 
 function renderHsRight() {
   var isOnline = hsState.mode === "online";
-  var myTeam = (isOnline && typeof NET !== "undefined" && NET.isClient()) ? "red" : "blue";
+  var myTeam = (isOnline && typeof NET !== "undefined") ? (NET.localTeam || "blue") : "blue";
   var blueId = isOnline ? (myTeam === "blue" ? hsState.previewId : null) : hsState.blueHero;
   var redId = isOnline ? (myTeam === "red" ? hsState.previewId : null) : (hsState.step === 2 ? hsState.redHero : null);
 
@@ -1792,13 +1799,15 @@ function renderHsRight() {
 
   if (isOnline) {
     var netLocLock = !!(typeof NET !== "undefined" && NET.localLocked);
-    var netRemLock = !!(typeof NET !== "undefined" && NET.remoteLocked);
-    var blueDisp = (typeof NET !== "undefined" && NET.hostName) ? NET.hostName : "藍方玩家";
-    var redDisp = (typeof NET !== "undefined" && NET.clientName) ? NET.clientName : "紅方玩家";
-    fillSlot("blue", blueId, myTeam === "blue" ? netLocLock : netRemLock,
-      blueDisp + (myTeam === "blue" ? "（你）" : "（對手）"), myTeam !== "blue");
-    fillSlot("red", redId, myTeam === "red" ? netLocLock : netRemLock,
-      redDisp + (myTeam === "red" ? "（你）" : "（對手）"), myTeam !== "red");
+    var prog = (typeof NET !== "undefined" && typeof NET.getLockProgress === "function")
+      ? NET.getLockProgress() : { locked: netLocLock ? 1 : 0, total: 2 };
+    var counts = (typeof NET !== "undefined" && typeof NET.getSlotCounts === "function")
+      ? NET.getSlotCounts() : { blue: 1, red: 1, bots: 0, modeLabel: "1v1" };
+    var myDisp = (typeof NET !== "undefined" && NET.localName) ? NET.localName : (myTeam === "blue" ? "藍方玩家" : "紅方玩家");
+    var allySub = myDisp + "（你 · " + (typeof NET !== "undefined" && NET.localSlotId ? NET.localSlotId : "") + "）";
+    var foeSub = "盲選進度 " + prog.locked + "/" + prog.total + (counts.bots > 0 ? " · 含電腦 " + counts.bots : "");
+    fillSlot(myTeam, myTeam === "blue" ? blueId : redId, netLocLock, allySub, false);
+    fillSlot(myTeam === "blue" ? "red" : "blue", null, prog.locked >= prog.total, foeSub, true);
   } else {
     fillSlot("blue", blueId, hsState.step === 2, "我方出戰", false);
     fillSlot("red", redId, false, hsState.step === 2 ? "電腦出戰" : "待挑選對手", false);
@@ -1814,9 +1823,11 @@ function renderHsRight() {
   if (!btn) return;
   if (isOnline) {
     var lockedNow = !!(typeof NET !== "undefined" && NET.localLocked);
+    var progBtn = (typeof NET !== "undefined" && typeof NET.getLockProgress === "function")
+      ? NET.getLockProgress() : { locked: lockedNow ? 1 : 0, total: 2 };
     if (lockedNow) {
       btn.disabled = true;
-      btn.textContent = (typeof NET !== "undefined" && NET.remoteLocked) ? "⚔️ 即將進入戰場…" : "✔ 已鎖定（等待對手）";
+      btn.textContent = (progBtn.locked >= progBtn.total) ? "⚔️ 即將進入戰場…" : ("✔ 已鎖定（" + progBtn.locked + "/" + progBtn.total + "）");
     } else if (!hsState.previewId) {
       btn.disabled = true;
       btn.textContent = "請先選擇英雄";
@@ -1961,18 +1972,18 @@ function updateSkillButtons(archId) {
 function hideOverlays(keepMenu) {
   ["menuOverlay", "homeHelpOverlay", "pauseOverlay", "shopOverlay", "endOverlay", "trainOverlay", "matchInfoOverlay", "vsOverlay"].forEach(function (id) {
     if (keepMenu && id === "menuOverlay") return;
-    if ($(id)) $(id).classList.remove("show", "vs-in");
+    if ($(id)) $(id).classList.remove("show", "vs-in", "vs-out");
   });
 }
-/* v1.1-j：選角確認 → 轉場切入 VS 列陣（380ms 滑入淡入覆蓋選角）→ 列陣約 5 秒 → 直接乾淨進入戰鬥（移除離場多餘轉場）。
-   轉場期間 G.mode="vs"：單機 update 與線上 Lockstep 步進皆暫停（tick 停在 0），雙端結束後各自切回 playing 並送出初始 Lockstep 回合。 */
-var VS_DURATION_MS = 5000, VS_ENTER_MS = 380;
-var vsTimers = { enter: 0, done: 0, tick: 0 };
+/* v1.1-m：選角確認 → 轉場切入 VS 列陣（380ms 滑入淡入覆蓋選角）→ 列陣約 5 秒 →
+   立即切為 playing（Lockstep 同步起算點）並播放 380ms 單次平滑淡出離場（.vs-out，不閃兩次）。 */
+var VS_DURATION_MS = 5000, VS_ENTER_MS = 380, VS_EXIT_MS = 380;
+var vsTimers = { enter: 0, done: 0, exit: 0, tick: 0 };
 function cancelVsTransition() {
-  clearTimeout(vsTimers.enter); clearTimeout(vsTimers.done); clearInterval(vsTimers.tick);
-  vsTimers.enter = vsTimers.done = vsTimers.tick = 0;
+  clearTimeout(vsTimers.enter); clearTimeout(vsTimers.done); clearTimeout(vsTimers.exit); clearInterval(vsTimers.tick);
+  vsTimers.enter = vsTimers.done = vsTimers.exit = vsTimers.tick = 0;
   var ov = $("vsOverlay");
-  if (ov) ov.classList.remove("show", "vs-in");
+  if (ov) ov.classList.remove("show", "vs-in", "vs-out");
 }
 function buildVsCard(h) {
   var arch = ARCHETYPES[h.archetype];
@@ -1984,7 +1995,7 @@ function buildVsCard(h) {
   var heroName = (typeof shortHeroName === "function" && arch) ? shortHeroName(arch) : h.name;
   var player;
   if (G.online) {
-    player = h.playerName || (h.team === "blue" ? "藍方玩家" : "紅方玩家");
+    player = h.isBot ? (h.playerName || "標準電腦") : (h.playerName || (h.team === "blue" ? "藍方玩家" : "紅方玩家"));
   } else {
     player = h.isPlayer ? (h.playerName || "玩家") : ("電腦 AI" + (G.training ? "" : " · " + G.diff.label));
   }
@@ -2011,7 +2022,7 @@ function enterVsTransition(modeLabel, onReady) {
   var t0 = performance.now();
   fill.style.transition = "none"; fill.style.width = "0%";
   tag.textContent = modeLabel + " · " + Math.ceil(VS_DURATION_MS / 1000) + "s";
-  ov.classList.remove("vs-in");
+  ov.classList.remove("vs-in", "vs-out");
   ov.classList.add("show");
   void ov.offsetWidth;
   ov.classList.add("vs-in");
@@ -2026,14 +2037,22 @@ function enterVsTransition(modeLabel, onReady) {
     tag.textContent = modeLabel + " · " + rem + "s";
   }, 200);
   vsTimers.done = setTimeout(function () {
-    cancelVsTransition();
+    clearTimeout(vsTimers.enter); clearInterval(vsTimers.tick);
+    vsTimers.enter = vsTimers.tick = vsTimers.done = 0;
     var menuOv2 = $("menuOverlay");
     if (menuOv2) menuOv2.classList.remove("show");
-    if (!G || G.mode !== "vs") return;
+    if (!G || G.mode !== "vs") { cancelVsTransition(); return; }
     G.mode = "playing";
     lastTs = performance.now();
     lockstepAccum = 0;
     if (onReady) onReady();
+    // 單次平滑淡出切入戰鬥（pointer-events: none 不擋操作，不影響雙端同步起算點）
+    ov.classList.remove("vs-in");
+    ov.classList.add("vs-out");
+    vsTimers.exit = setTimeout(function () {
+      vsTimers.exit = 0;
+      ov.classList.remove("show", "vs-out");
+    }, VS_EXIT_MS);
   }, VS_DURATION_MS);
 }
 function startGame(diffKey, heroId, aiHeroId, modeKey) {
@@ -2075,10 +2094,31 @@ function startGame(diffKey, heroId, aiHeroId, modeKey) {
     updateHUD();
   });
 }
-function startOnlineGame(localTeam, blueArch, redArch, seed) {
-  var myTeam = localTeam === "red" ? "red" : "blue";
-  setupWorld("normal", blueArch || "ranged", redArch || "ranged");
-  initGameRng(seed || (typeof NET !== "undefined" ? NET.seed : 0x12345678));
+function startOnlineGame(matchConfigOrTeam, blueArch, redArch, seed) {
+  var cfg = null;
+  if (matchConfigOrTeam && typeof matchConfigOrTeam === "object" && Array.isArray(matchConfigOrTeam.slots)) {
+    cfg = matchConfigOrTeam;
+  } else {
+    var legacyMyTeam = matchConfigOrTeam === "red" ? "red" : "blue";
+    cfg = {
+      seed: seed || (typeof NET !== "undefined" ? NET.seed : 0x12345678),
+      hz: (typeof NET !== "undefined" ? NET.lockstepHz : 30),
+      delay: (typeof NET !== "undefined" ? NET.inputDelay : 3),
+      diffKey: "normal",
+      slots: [
+        { slotId: "B1", team: "blue", heroId: blueArch || "ranged", isBot: false, peerId: legacyMyTeam === "blue" ? "me" : "other", name: (typeof NET !== "undefined" && NET.hostName) ? NET.hostName : "藍方玩家" },
+        { slotId: "R1", team: "red", heroId: redArch || "ranged", isBot: false, peerId: legacyMyTeam === "red" ? "me" : "other", name: (typeof NET !== "undefined" && NET.clientName) ? NET.clientName : "紅方玩家" }
+      ]
+    };
+  }
+  var myPid = (matchConfigOrTeam && typeof matchConfigOrTeam === "object")
+    ? (typeof NET !== "undefined" ? NET.localPeerId : "host") : "me";
+  if (typeof setupCustomWorld === "function") {
+    setupCustomWorld(cfg, myPid);
+  } else {
+    setupWorld("normal", blueArch || "ranged", redArch || "ranged");
+  }
+  initGameRng(cfg.seed || (typeof NET !== "undefined" ? NET.seed : 0x12345678));
   if (typeof initEpicMatch === "function") initEpicMatch();
   G.tick = 0;
   G.time = 0;
@@ -2086,22 +2126,13 @@ function startOnlineGame(localTeam, blueArch, redArch, seed) {
   lockstepAccum = 0;
   lastTs = performance.now();
   G.online = true;
-  G.onlineRole = myTeam === "blue" ? "host" : "client";
+  G.onlineRole = (typeof NET !== "undefined" && NET.isClient()) ? "client" : "host";
   G.training = false;
   G.train = null;
   G.mode = "playing";
-  var blueH = G.heroes[0], redH = G.heroes[1];
-  blueH.isPlayer = (myTeam === "blue");
-  redH.isPlayer = (myTeam === "red");
-  blueH.playerName = (typeof NET !== "undefined" && NET.hostName) ? NET.hostName : "";
-  redH.playerName = (typeof NET !== "undefined" && NET.clientName) ? NET.clientName : "";
-  G.player = myTeam === "blue" ? blueH : redH;
-  G.aiHero = myTeam === "blue" ? redH : blueH;
-  // 幀同步模式：雙方皆由玩家自行點 1 等技能（確保雙端初始 skillRanks/skillPoints 一致）
-  blueH.skillRanks = { q: 0, w: 0, e: 0, r: 0 };
-  blueH.skillPoints = 1;
-  redH.skillRanks = { q: 0, w: 0, e: 0, r: 0 };
-  redH.skillPoints = 1;
+  var blueCount = G.heroes.filter(function (h) { return h.team === "blue"; }).length;
+  var redCount = G.heroes.filter(function (h) { return h.team === "red"; }).length;
+  var modeText = blueCount + "v" + redCount;
   G.heroId = G.player.archetype;
   selectedHero = G.heroId;
   G.cam.x = G.player.x;
@@ -2119,13 +2150,11 @@ function startOnlineGame(localTeam, blueArch, redArch, seed) {
   resetCdVisualCache();
   updateSkillButtons(G.heroId);
   updateHUD();
-  enterVsTransition("線上 1v1", function () {
+  enterVsTransition("線上自訂 " + modeText, function () {
     if (typeof NET !== "undefined" && NET.isOnline()) emitLocalLockstepTurn(NET.inputDelay);
-    var myDisp = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(G.player, false) : G.player.name;
-    var foeDisp = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(G.aiHero, false) : G.aiHero.name;
-    announce("🌐 線上 1v1 開始", myDisp + " vs " + foeDisp);
-    feed("🌐 線上 1v1 幀同步（" + (typeof NET !== "undefined" ? NET.lockstepHz : 30) + "Hz Lockstep）已啟動");
-    feed(myTeam === "blue" ? "🔵 你是房主（藍隊）" : "🔴 你是挑戰者（紅隊）");
+    announce("🌐 線上自訂 " + modeText + " 開始", "摧毀敵方主堡，奪取勝利！");
+    feed("🌐 連線自訂對戰 " + modeText + "（" + (typeof NET !== "undefined" ? NET.lockstepHz : 30) + "Hz Lockstep）已啟動");
+    feed(G.player.team === "blue" ? "🔵 你目前位於藍方陣營" : "🔴 你目前位於紅方陣營");
     beep(523, 0.15, "triangle", 0.07); setTimeout(function () { beep(784, 0.2, "triangle", 0.07); }, 120);
     updateHUD();
   });
@@ -2219,18 +2248,20 @@ function endGame(winner) {
     if (G.mode !== "ended") return;
     $("endTitle").textContent = win ? "🏆 勝利！" : "💀 敗北";
     $("endTitle").style.color = win ? "#ffd97a" : "#ff8fa0";
+    var blueN = G.heroes.filter(function (h) { return h.team === "blue"; }).length;
+    var redN = G.heroes.filter(function (h) { return h.team === "red"; }).length;
     $("endText").textContent = (win ? "敵方主堡已被摧毀，漂亮的一局！" : "我方主堡已被摧毀，再挑戰一次吧。") +
-      (G.online ? "（線上 1v1）" : "（難度：" + G.diff.label + "）");
+      (G.online ? ("（線上自訂 " + blueN + "v" + redN + "）") : "（難度：" + G.diff.label + "）");
     if ($("endMatchup")) {
-      var pDisp = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(G.player, false) : G.player.name;
-      var pArch = ARCHETYPES[G.player.archetype];
-      var pHero = (typeof shortHeroName === "function" && pArch) ? shortHeroName(pArch) : G.player.name;
-      var pLbl = G.player.playerName ? (pDisp + "（" + pHero + "）") : pHero;
-      var eArch = G.aiHero ? ARCHETYPES[G.aiHero.archetype] : null;
-      var eHero = (G.aiHero && typeof shortHeroName === "function" && eArch) ? shortHeroName(eArch) : (G.aiHero ? G.aiHero.name : "");
-      var eDisp = (G.aiHero && typeof getHeroDisplayName === "function") ? getHeroDisplayName(G.aiHero, false) : eHero;
-      var eLbl = (G.aiHero && (G.aiHero.playerName || G.online)) ? (eDisp + "（" + eHero + "）") : eHero;
-      $("endMatchup").textContent = pLbl + "  VS  " + eLbl;
+      var fmtSide = function (team) {
+        return G.heroes.filter(function (h) { return h.team === team; }).map(function (h) {
+          var a = ARCHETYPES[h.archetype];
+          var hn = (typeof shortHeroName === "function" && a) ? shortHeroName(a) : h.name;
+          var dn = (typeof getHeroDisplayName === "function") ? getHeroDisplayName(h, false) : hn;
+          return (h.playerName || G.online || h.isBot) ? (dn + "（" + hn + "）") : hn;
+        }).join(" / ");
+      };
+      $("endMatchup").textContent = fmtSide("blue") + "  VS  " + fmtSide("red");
     }
     $("endTime").textContent = fmtTime(G.time);
     $("endKills").textContent = G.player.kills;
@@ -3082,6 +3113,7 @@ function computeLockstepChecksum(gameState) {
   mix(gameState.minions ? gameState.minions.length : 0);
   mix(gameState.epic ? gameState.epic.pitIndex : 0);
   mix(gameState.epic ? gameState.epic.kills : 0);
+  mix(gameState.heroes ? gameState.heroes.length : 0);
   var diagH = [];
   for (var i = 0; i < (gameState.heroes || []).length; i++) {
     var u = gameState.heroes[i];
@@ -3110,8 +3142,15 @@ function updateLockstepTick(turnPair, stepDt) {
     spawnWave();
     G.waveTimer = G.time > FINALE_TIME ? 15 : 21;
   }
-  stepHeroByTurn(G.heroes[0], turnPair.blue, stepDt);
-  stepHeroByTurn(G.heroes[1], turnPair.red, stepDt);
+  for (var hi = 0; hi < G.heroes.length; hi++) {
+    var hh = G.heroes[hi];
+    if (hh.isBot) {
+      updateAI(hh, stepDt);
+    } else {
+      var hFrame = (hh.slotId && turnPair[hh.slotId]) ? turnPair[hh.slotId] : turnPair[hh.team];
+      if (hFrame) stepHeroByTurn(hh, hFrame, stepDt);
+    }
+  }
   G.heroes.forEach(function (h) { updateHeroCommon(h, stepDt); });
   G.minions.forEach(function (m) { updateMinion(m, stepDt); });
   (G.monsters || []).forEach(function (mon) { updateMonster(mon, stepDt); });
@@ -3353,8 +3392,8 @@ function loop(ts) {
   render(ts);
   if (G.mode === "menu" && menuView === "select" && hsState.previewId && hsState.previewId !== "random" &&
       typeof drawHeroPreviewCanvas === "function" && $("hsPreviewCanvas")) {
-    var pvTeam = (hsState.mode === "online" && typeof NET !== "undefined" && NET.isClient())
-      ? "red" : (hsState.step === 2 ? "red" : "blue");
+    var pvTeam = (hsState.mode === "online" && typeof NET !== "undefined")
+      ? (NET.localTeam || "blue") : (hsState.step === 2 ? "red" : "blue");
     drawHeroPreviewCanvas($("hsPreviewCanvas"), hsState.previewId, pvTeam, ts);
   }
   if (frameCount % 3 === 0) drawMinimap();

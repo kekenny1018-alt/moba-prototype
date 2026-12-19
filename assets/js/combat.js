@@ -1389,8 +1389,12 @@ function updateTower(t, dt) {
       if (d < bd) { bd = d; target = m; }
     });
     if (!target) {
-      var foe = G.heroes.filter(function (h) { return h.alive && h.team !== t.team && !isKongFlying(h) && !sheikIsStealthed(h); })[0];
-      if (foe && dist(t, foe) <= RANGE) target = foe;
+      var foeBd = RANGE + 1;
+      G.heroes.forEach(function (h) {
+        if (!h.alive || h.team === t.team || isKongFlying(h) || sheikIsStealthed(h)) return;
+        var hd = dist(t, h);
+        if (hd <= RANGE && hd < foeBd) { foeBd = hd; target = h; }
+      });
     }
   }
   t.currentTarget = target;
@@ -3523,8 +3527,9 @@ function updateHeroCommon(h, dt) {
         var midP = lanePoint(LANE.midS, 0);   // 任務十四：木樁回兵線中點站好
         h.x = midP.x; h.y = midP.y; h.facing = LANE.angle + Math.PI;
       } else {
-        // 復活在自家泉水中心（藍 200,1400 / 紅 2800,200）；facing 沿主軸朝敵方
-        h.x = FOUNTAIN_POS[h.team].x; h.y = FOUNTAIN_POS[h.team].y;
+        // 復活在自家出生點（多英雄自訂局使用非重疊 spawnX/spawnY）；facing 沿主軸朝敵方
+        h.x = (typeof h.spawnX === "number" && isFinite(h.spawnX)) ? h.spawnX : FOUNTAIN_POS[h.team].x;
+        h.y = (typeof h.spawnY === "number" && isFinite(h.spawnY)) ? h.spawnY : FOUNTAIN_POS[h.team].y;
         h.facing = h.team === "blue" ? LANE.angle : LANE.angle + Math.PI;
       }
       h.atkFaceTimer = 0; h.atkFaceAngle = h.facing;

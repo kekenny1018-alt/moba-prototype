@@ -581,6 +581,74 @@ function setupWorld(diffKey, heroId, aiHeroId) {
   aiSpendSkillPoints(ai);   // 任務二十：AI 開局自動點第一招（玩家保留 1 點自選）
   G.cam.x = player.x; G.cam.y = player.y;
 }
+function getHeroSpawnPos(team, indexInTeam, teamCount) {
+  var base = FOUNTAIN_POS[team] || FOUNTAIN_POS.blue;
+  if (!teamCount || teamCount <= 1) return { x: base.x, y: base.y };
+  var step = 72;
+  var offset = (indexInTeam - (teamCount - 1) * 0.5) * step;
+  return {
+    x: clamp(base.x + LANE.nx * offset, 46, WORLD.w - 46),
+    y: clamp(base.y + LANE.ny * offset, 60, WORLD.h - 60)
+  };
+}
+function setupCustomWorld(matchConfig, localPeerId) {
+  var slots = (matchConfig && Array.isArray(matchConfig.slots)) ? matchConfig.slots : [];
+  var mySlot = slots.filter(function (s) { return !s.isBot && s.peerId === localPeerId; })[0] || slots[0];
+  var diffKey = (matchConfig && matchConfig.diffKey) || "normal";
+  G = newGameState(diffKey, (mySlot && mySlot.heroId) || "ranged");
+  G.matchConfig = matchConfig || null;
+  G.monsters = JUNGLE_CAMPS.map(makeMonster);
+  if (typeof makeEpicMonster === "function") {
+    var epicMon = makeEpicMonster();
+    G.epicMonster = epicMon;
+    G.monsters.push(epicMon);
+  }
+  G.monster = G.monsters[0] || null;
+  var teamTotals = { blue: 0, red: 0 };
+  var teamSeen = { blue: 0, red: 0 };
+  slots.forEach(function (sl) { if (sl && (sl.team === "blue" || sl.team === "red")) teamTotals[sl.team]++; });
+  G.heroes = [];
+  var localHero = null, firstEnemy = null;
+  slots.forEach(function (sl) {
+    if (!sl || !sl.heroId || !ARCHETYPES[sl.heroId]) return;
+    var team = sl.team === "red" ? "red" : "blue";
+    var idx = teamSeen[team]++;
+    var sp = getHeroSpawnPos(team, idx, teamTotals[team]);
+    var isMe = !sl.isBot && sl.peerId === localPeerId;
+    var h = makeHero(team, sl.heroId, sp.x, sp.y, isMe);
+    h.slotId = sl.slotId;
+    h.peerId = sl.peerId || null;
+    h.isBot = !!sl.isBot;
+    h.playerName = sl.name || (sl.isBot ? "標準電腦" : "");
+    h.spawnX = sp.x;
+    h.spawnY = sp.y;
+    h.facing = team === "blue" ? LANE.angle : LANE.angle + Math.PI;
+    if (h.isBot) {
+      aiSpendSkillPoints(h);
+    } else {
+      h.skillRanks = { q: 0, w: 0, e: 0, r: 0 };
+      h.skillPoints = 1;
+    }
+    G.heroes.push(h);
+    if (isMe) localHero = h;
+  });
+  if (!localHero) localHero = G.heroes[0];
+  firstEnemy = G.heroes.filter(function (h) { return localHero && h.team !== localHero.team; })[0] || G.heroes[1] || localHero;
+  G.player = localHero;
+  G.aiHero = firstEnemy;
+  G.aiHeroId = firstEnemy ? firstEnemy.archetype : G.heroId;
+  G.heroId = localHero ? localHero.archetype : G.heroId;
+  G.structures = [
+    makeStructure("blue", "nexus", 260, 2),
+    makeStructure("blue", "tower", 695, 1),
+    makeStructure("blue", "tower", 1270, 0),
+    makeStructure("red", "tower", LANE.len - 1270, 0),
+    makeStructure("red", "tower", LANE.len - 695, 1),
+    makeStructure("red", "nexus", LANE.len - 260, 2)
+  ];
+  G.heroes.forEach(function (h) { refreshHero(h, false); h.hp = h.maxHp; h.mp = h.maxMp; });
+  if (localHero) { G.cam.x = localHero.x; G.cam.y = localHero.y; }
+}
 function nexusOf(team) { return G.structures.filter(function (s) { return s.team === team && s.kind === "nexus"; })[0]; }
 function towersOf(team) { return G.structures.filter(function (s) { return s.team === team && s.kind === "tower" && s.alive; }); }
 function structureInvulnerable(s) {

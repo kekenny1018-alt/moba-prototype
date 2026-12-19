@@ -1,8 +1,8 @@
 "use strict";
-/* assets/js/lobby.js — v1.1-b：線上配對房間（Lobby）UI 與自訂玩家名稱管理
-   職責：localStorage 暱稱保存、HTML 跳脫與長度過濾、待機雙欄位配對房間、
-         準備/取消準備、開始選角觸發、斷線與離開房間重置；
-         僅管理 UI 與純顯示名稱，絕不介入遊戲模擬、PRNG 或 Lockstep checksum。 */
+/* assets/js/lobby.js — v1.1-m：連線自訂對戰（首版 2v2：B1/B2/R1/R2）等待房間 UI
+   職責：入口頁 localStorage 暱稱保存（進房後唯讀顯示）、4 格座位渲染、
+         點擊換位互換、房主加/刪標準電腦、開戰門檻與非對稱提示、
+         多端盲選/斷線通知；絕不介入遊戲模擬、PRNG 或 Lockstep checksum。 */
 
 var PLAYER_NAME_STORAGE_KEY = "moba_player_name_v1";
 
@@ -52,6 +52,7 @@ function getTeamDefaultName(team) {
 function getHeroDisplayName(h, preferShortHero) {
   if (!h) return "";
   if (h.playerName) return h.playerName;
+  if (h.isBot) return "標準電腦";
   if (typeof G !== "undefined" && G && G.online) {
     return getTeamDefaultName(h.team);
   }
@@ -61,6 +62,100 @@ function getHeroDisplayName(h, preferShortHero) {
   return h.name || "";
 }
 
+function buildSeatCard(slot, isHost, roomLocked) {
+  var slotId = slot.slotId;
+  var isMe = slot.type === "human" && slot.peerId === NET.localPeerId;
+  var isBot = slot.type === "bot";
+  var isEmpty = slot.type === "empty";
+  var isSlotHost = slot.type === "human" && slot.peerId === "host";
+  var canSwap = !roomLocked && !isMe;
+
+  var card = document.createElement("div");
+  card.className = "lobby-seat-card" +
+    (slot.team === "blue" ? " seat-blue" : " seat-red") +
+    (isMe ? " is-me" : "") +
+    (isBot ? " is-bot" : "") +
+    (isEmpty ? " is-empty" : "") +
+    (canSwap ? " is-swap-target" : "");
+  card.setAttribute("data-slot", slotId);
+  if (canSwap) {
+    card.setAttribute("role", "button");
+    card.setAttribute("tabindex", "0");
+    card.title = isEmpty ? ("移動至 " + slotId) : ("與 " + slotId + " 互換位置");
+  }
+
+  var head = document.createElement("div");
+  head.className = "lobby-seat-head";
+  var idBadge = document.createElement("span");
+  idBadge.className = "lobby-seat-id";
+  idBadge.textContent = slotId;
+  var roleBadge = document.createElement("span");
+  roleBadge.className = "lobby-seat-role";
+  if (isSlotHost) roleBadge.textContent = isMe ? "👑 房主（你）" : "👑 房主";
+  else if (slot.type === "human") roleBadge.textContent = isMe ? "🧑 你" : (slot.online === false ? "⚠️ 離線" : "🧑 玩家");
+  else if (isBot) roleBadge.textContent = "🤖 標準電腦";
+  else roleBadge.textContent = "空位";
+  head.appendChild(idBadge);
+  head.appendChild(roleBadge);
+
+  var body = document.createElement("div");
+  body.className = "lobby-seat-body";
+  var nameEl = document.createElement("div");
+  nameEl.className = "lobby-seat-name" + (isEmpty ? " is-muted" : "");
+  if (isEmpty) nameEl.textContent = "可加入 / 可換位";
+  else if (isBot) nameEl.textContent = "標準電腦（開戰隨機英雄）";
+  else nameEl.textContent = slot.name || getTeamDefaultName(slot.team);
+  body.appendChild(nameEl);
+
+  var foot = document.createElement("div");
+  foot.className = "lobby-seat-foot";
+  if (canSwap) {
+    var hint = document.createElement("span");
+    hint.className = "lobby-swap-hint";
+    hint.textContent = isEmpty ? "點擊移動" : "點擊互換";
+    foot.appendChild(hint);
+  }
+  if (isHost && !roomLocked) {
+    if (isEmpty) {
+      var addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "lobby-seat-btn is-add";
+      addBtn.textContent = "＋ 加電腦";
+      addBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        NET.addBotToSlot(slotId);
+      });
+      foot.appendChild(addBtn);
+    } else if (isBot) {
+      var rmBtn = document.createElement("button");
+      rmBtn.type = "button";
+      rmBtn.className = "lobby-seat-btn is-rm";
+      rmBtn.textContent = "✕ 移除";
+      rmBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        NET.removeBotFromSlot(slotId);
+      });
+      foot.appendChild(rmBtn);
+    }
+  }
+
+  if (canSwap) {
+    var onSwap = function () { NET.requestSwapSlot(slotId); };
+    card.addEventListener("click", onSwap);
+    card.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        onSwap();
+      }
+    });
+  }
+
+  card.appendChild(head);
+  card.appendChild(body);
+  card.appendChild(foot);
+  return card;
+}
+
 function renderOnlineRoom() {
   if (typeof NET === "undefined" || !$("viewOnlineRoom")) return;
   var inLobby = NET.status === "waiting" || NET.status === "connected";
@@ -68,21 +163,20 @@ function renderOnlineRoom() {
   var isJoining = NET.status === "joining";
   var isBusy = isCreating || isJoining;
   var isHost = NET.isHost();
-  var isClient = NET.isClient();
 
   if ($("roomEntryPane")) $("roomEntryPane").classList.toggle("hidden", inLobby);
   if ($("roomLobbyPane")) $("roomLobbyPane").classList.toggle("hidden", !inLobby);
 
   var stTxt = "尚未建立連線";
   if (isCreating) stTxt = "⏳ 建立房間中…";
-  else if (NET.status === "waiting") stTxt = "⏳ 等待對手加入…";
+  else if (NET.status === "waiting") stTxt = "⏳ 可直接開戰或分享房號";
   else if (isJoining) stTxt = "⏳ 連線至房主中…";
   else if (NET.status === "connected" || NET.status === "picking" || NET.status === "ingame") {
     stTxt = "🟢 已連線" + (NET.latency >= 0 ? "（" + NET.latency + "ms）" : "");
   }
   if ($("netRoomStatus")) $("netRoomStatus").textContent = stTxt;
 
-  // 入口畫面（建立／加入）
+  // 入口頁（改暱稱、建房、輸入房號）
   if (!inLobby) {
     var entryNameEl = $("entryNameInput");
     if (entryNameEl && document.activeElement !== entryNameEl) {
@@ -94,76 +188,56 @@ function renderOnlineRoom() {
     if ($("roomEntryBusyBar")) $("roomEntryBusyBar").classList.toggle("hidden", !isBusy);
     if ($("roomEntryBusyText")) $("roomEntryBusyText").textContent = stTxt;
   } else {
-    // 待機配對房間畫面
+    // 4 格自訂等待房間（B1/B2 vs R1/R2，暱稱唯讀）
+    var counts = NET.getSlotCounts();
     if ($("lobbyRoomCode")) $("lobbyRoomCode").textContent = NET.roomCode || "-----";
+    if ($("lobbyModePill")) $("lobbyModePill").textContent = counts.modeLabel;
     if ($("lobbyPingPill")) {
-      $("lobbyPingPill").textContent = NET.connected
-        ? ("🟢 " + (NET.latency >= 0 ? NET.latency + "ms" : "已連線"))
-        : "⏳ 等待紅方加入";
+      if (NET.connected) {
+        $("lobbyPingPill").textContent = "🟢 " + (NET.latency >= 0 ? NET.latency + "ms" : "已連線") + " · 真人 " + counts.onlineHumans + "/4";
+      } else {
+        $("lobbyPingPill").textContent = "⏳ 等待玩家加入 · 真人 " + counts.onlineHumans + "/4";
+      }
     }
 
-    var blueInput = $("lobbyNameBlueInput");
-    var blueText = $("lobbyNameBlueText");
-    var redInput = $("lobbyNameRedInput");
-    var redText = $("lobbyNameRedText");
+    var blueBox = $("lobbyBlueSeats");
+    var redBox = $("lobbyRedSeats");
+    if (blueBox) {
+      blueBox.innerHTML = "";
+      ["B1", "B2"].forEach(function (id) {
+        if (NET.slots[id]) blueBox.appendChild(buildSeatCard(NET.slots[id], isHost, NET.roomLocked));
+      });
+    }
+    if (redBox) {
+      redBox.innerHTML = "";
+      ["R1", "R2"].forEach(function (id) {
+        if (NET.slots[id]) redBox.appendChild(buildSeatCard(NET.slots[id], isHost, NET.roomLocked));
+      });
+    }
 
-    if (isHost) {
-      if (blueInput) {
-        blueInput.classList.remove("hidden");
-        if (document.activeElement !== blueInput) blueInput.value = NET.hostName || getSavedPlayerName();
-      }
-      if (blueText) blueText.classList.add("hidden");
-      if ($("lobbyBlueConn")) $("lobbyBlueConn").textContent = "已加入（你）";
-      if ($("lobbyBlueState")) {
-        $("lobbyBlueState").textContent = NET.connected
-          ? (NET.clientReady ? "👑 對手已準備，可開始選角" : "👑 等待對手點擊準備")
-          : "👑 等待紅方輸入房號加入…";
-      }
-
-      if (redInput) redInput.classList.add("hidden");
-      if (redText) {
-        redText.classList.remove("hidden");
-        redText.textContent = NET.connected ? (NET.clientName || "紅方玩家") : "等待加入…";
-        redText.classList.toggle("is-empty", !NET.connected);
-      }
-      if ($("lobbyRedConn")) $("lobbyRedConn").textContent = NET.connected ? "已加入" : "等待加入";
-      if ($("lobbyRedState")) {
-        $("lobbyRedState").textContent = !NET.connected
-          ? "⏳ 等待對手連線"
-          : (NET.clientReady ? "✅ 已準備" : "⚪ 未準備");
-        $("lobbyRedState").classList.toggle("is-ready", !!(NET.connected && NET.clientReady));
-      }
-    } else if (isClient) {
-      if (blueInput) blueInput.classList.add("hidden");
-      if (blueText) {
-        blueText.classList.remove("hidden");
-        blueText.textContent = NET.hostName || "藍方玩家";
-        blueText.classList.remove("is-empty");
-      }
-      if ($("lobbyBlueConn")) $("lobbyBlueConn").textContent = "已加入";
-      if ($("lobbyBlueState")) $("lobbyBlueState").textContent = "👑 房主";
-
-      if (redInput) {
-        redInput.classList.remove("hidden");
-        if (document.activeElement !== redInput) redInput.value = NET.clientName || getSavedPlayerName();
-      }
-      if (redText) redText.classList.add("hidden");
-      if ($("lobbyRedConn")) $("lobbyRedConn").textContent = "已加入（你）";
-      if ($("lobbyRedState")) {
-        $("lobbyRedState").textContent = NET.clientReady ? "✅ 已準備" : "⚪ 未準備";
-        $("lobbyRedState").classList.toggle("is-ready", !!NET.clientReady);
+    var warnEl = $("lobbyWarnBar");
+    if (warnEl) {
+      if (NET.roomLocked) {
+        warnEl.textContent = "🔒 已進入開戰流程，座位與電腦已鎖定";
+        warnEl.className = "lobby-warn-bar is-warn";
+      } else if (!counts.canStart) {
+        warnEl.textContent = "⚠️ 藍方與紅方各自至少需要 1 個單位（真人或電腦）才能開始";
+        warnEl.className = "lobby-warn-bar is-err";
+      } else if (counts.isAsymmetric) {
+        warnEl.textContent = "ℹ️ 目前為非對稱局（" + counts.modeLabel + "），仍可直接開戰；點擊座位可換位或互換";
+        warnEl.className = "lobby-warn-bar is-warn";
+      } else {
+        warnEl.textContent = isHost
+          ? "✅ 陣容已就緒（" + counts.modeLabel + "）· 點擊其他格子可換位／互換，開戰時電腦將統一隨機抽角"
+          : "⏳ 等待房主開始選角（" + counts.modeLabel + "）· 點擊其他格子可換位／互換";
+        warnEl.className = "lobby-warn-bar is-ok";
       }
     }
 
     if ($("btnLobbyStartPick")) {
       $("btnLobbyStartPick").classList.toggle("hidden", !isHost);
-      $("btnLobbyStartPick").disabled = !(NET.connected && NET.clientReady);
-    }
-    if ($("btnLobbyReady")) {
-      $("btnLobbyReady").classList.toggle("hidden", !isClient);
-      $("btnLobbyReady").disabled = !NET.connected;
-      $("btnLobbyReady").textContent = NET.clientReady ? "↩️ 取消準備" : "✅ 準備";
-      $("btnLobbyReady").classList.toggle("is-ready", !!NET.clientReady);
+      $("btnLobbyStartPick").disabled = !counts.canStart || !!NET.roomLocked;
+      $("btnLobbyStartPick").textContent = NET.roomLocked ? "🔒 進入選角中…" : "⚔️ 開始選角（" + counts.modeLabel + "）";
     }
   }
 
@@ -193,12 +267,15 @@ function initOnlineLobby() {
   NET.onPickUpdate = function () {
     if (menuView === "select" && hsState.mode === "online") renderHsRight();
   };
-  NET.onStartMatch = function (team, hostHero, clientHero, seed) {
+  NET.onStartMatch = function (matchConfig) {
     stopPickCountdown();
-    startOnlineGame(team, hostHero, clientHero, seed);
+    startOnlineGame(matchConfig);
   };
   NET.onDesync = function (tick) {
     toast("⚠️ 偵測到同步偏差（tick " + tick + "）");
+  };
+  NET.onPeerNotice = function (msg) {
+    if (msg) toast(msg);
   };
   NET.onDisconnect = function (msg) {
     stopPickCountdown();
@@ -212,13 +289,6 @@ function initOnlineLobby() {
     renderOnlineRoom();
   };
 
-  function handleNameInput(raw) {
-    var saved = savePlayerName(raw);
-    if (typeof NET !== "undefined" && typeof NET.setPlayerName === "function") {
-      NET.setPlayerName(saved);
-    }
-  }
-
   if ($("entryNameInput")) {
     $("entryNameInput").value = getSavedPlayerName();
     $("entryNameInput").addEventListener("input", function (e) {
@@ -226,26 +296,6 @@ function initOnlineLobby() {
     });
     $("entryNameInput").addEventListener("change", function (e) {
       e.target.value = savePlayerName(e.target.value);
-    });
-  }
-  if ($("lobbyNameBlueInput")) {
-    $("lobbyNameBlueInput").addEventListener("input", function (e) {
-      handleNameInput(e.target.value);
-    });
-    $("lobbyNameBlueInput").addEventListener("change", function (e) {
-      var clean = savePlayerName(e.target.value);
-      e.target.value = clean;
-      if (NET.isHost()) NET.setPlayerName(clean);
-    });
-  }
-  if ($("lobbyNameRedInput")) {
-    $("lobbyNameRedInput").addEventListener("input", function (e) {
-      handleNameInput(e.target.value);
-    });
-    $("lobbyNameRedInput").addEventListener("change", function (e) {
-      var clean = savePlayerName(e.target.value);
-      e.target.value = clean;
-      if (NET.isClient()) NET.setPlayerName(clean);
     });
   }
 
@@ -292,15 +342,9 @@ function initOnlineLobby() {
       } else toast("房號：" + code);
     });
   }
-  if ($("btnLobbyReady")) {
-    $("btnLobbyReady").addEventListener("click", function () {
-      if (!NET.isClient() || !NET.connected) return;
-      NET.setClientReady(!NET.clientReady);
-    });
-  }
   if ($("btnLobbyStartPick")) {
     $("btnLobbyStartPick").addEventListener("click", function () {
-      if (!NET.isHost() || !NET.connected || !NET.clientReady) return;
+      if (!NET.isHost() || NET.roomLocked || !NET.getSlotCounts().canStart) return;
       NET.enterBlindPick(60);
     });
   }
