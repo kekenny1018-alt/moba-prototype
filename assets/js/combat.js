@@ -233,13 +233,12 @@ function foxFireTripleShot(h) {
   return true;
 }
 
-/* 任務三十三希克被動影針印記：sheikMarks 以目標 uid 記錄
-   {stacks, until, target}（上限 4 層、持續 4.5s、Q 命中刷新）；
-   單次 Q 對同一目標最多疊 2 層（castCounts 由同次 Q 三針共用）。
-   普攻/W/R 命中帶印記者引爆（任務三十四移除百分比真傷）：消耗 n 層
-   造成 n*(20+0.22ad)*Q等級倍率額外魔法傷害；滿 4 層額外多 1 倍層數
-   （即 5 倍單層），W 以 fullBonus:false 只引爆基礎層數、R 最後一斬
-   以 mul:1.35 引爆；引爆後移速 +25%/1.5s。
+/* 任務三十三希克被動影針印記（v1.1-l 重調）：sheikMarks 以目標 uid 記錄
+   {stacks, until, target}（上限 6 層、持續 4.5s、Q 命中刷新；單次 Q 最多疊 3 層）。
+   普攻命中每次只消耗 1 層（consume: 1, mul: 1.0），剩餘層數保留；
+   W 瞬身踢全引爆消耗全部剩餘層數（consume: "all", mul: 1.15, fullBonus: false）；
+   R 最後一斬全引爆消耗全部剩餘層數（consume: "all", mul: 1.22, fullBonus: true，滿 6 層額外 +1 層）；
+   單層基準傷害 (16+0.14*AD)*skillRankMul(Q)，引爆後移速 +25%/1.5s。
    目標死亡由 killUnit 清除、希克死亡由 resetPassiveState 清空。 */
 var sheikUidSeq = 0;
 function sheikUidOf(u) {
@@ -278,21 +277,29 @@ function sheikAddMark(h, target, castCounts) {
 function sheikDetonate(h, target, opts) {
   var m = sheikMarkOf(h, target);
   if (!m || m.stacks <= 0) return 0;
-  var n = m.stacks;
-  delete h.sheikMarks[sheikUidOf(target)];
   opts = opts || {};
-  var layers = n + ((n >= 6 && opts.fullBonus !== false) ? 1 : 0);
-  var dmg = layers * (16 + 0.14 * heroStats(h).ad) * skillRankMul(h, "q") *   // 任務四十五希克印記下修
+  var uid = sheikUidOf(target);
+  var consumeAll = opts.consume !== 1;
+  var n = consumeAll ? m.stacks : 1;
+  if (consumeAll || m.stacks <= 1) {
+    delete h.sheikMarks[uid];
+  } else {
+    m.stacks -= 1;
+  }
+  var isFullSix = consumeAll && n >= 6 && opts.fullBonus !== false;
+  var layers = n + (isFullSix ? 1 : 0);
+  var dmg = layers * (16 + 0.14 * heroStats(h).ad) * skillRankMul(h, "q") *
     (opts.mul || 1);
   damage(target, dmg, h, { skill: true, dmgType: "magic", onHit: true });
   h.speedBuffFactor = Math.max(
     G.time < (h.speedBuffUntil || 0) ? (h.speedBuffFactor || 0) : 0, 0.25);
   h.speedBuffUntil = G.time + 1.5;
-  addParticles(target.x, target.y - 14, n >= 6 ? 26 : 16,
-    n >= 6 ? "#f59e0b" : "#a855f7", 230, 0.5, 5);
-  addParticles(target.x, target.y - 14, 10, "#2dd4bf", 170, 0.45, 4);
+  var pCount = consumeAll ? (n >= 6 ? 26 : 16) : 10;
+  var pCol = isFullSix ? "#f59e0b" : "#a855f7";
+  addParticles(target.x, target.y - 14, pCount, pCol, consumeAll ? 230 : 175, consumeAll ? 0.5 : 0.38, consumeAll ? 5 : 4);
+  addParticles(target.x, target.y - 14, consumeAll ? 10 : 6, "#2dd4bf", consumeAll ? 170 : 135, consumeAll ? 0.45 : 0.35, consumeAll ? 4 : 3.2);
   if (h.isPlayer)
-    addText(target.x, target.y, "🥷 影針引爆 x" + n, n >= 6 ? "#fbbf24" : "#d8b4fe", true);
+    addText(target.x, target.y, "🥷 影針引爆 x" + n, isFullSix ? "#fbbf24" : "#d8b4fe", consumeAll);
   return n;
 }
 /* 任務三十四希克 E 草叢式煙霧：自身煙霧區（G.aoes sheikSmoke、半徑 160、
@@ -855,7 +862,7 @@ function damage(target, amount, source, opts) {
   // 主傷害擊殺目標時印記已由 killUnit 清除，不引爆）
   if (opts.basic && !opts.onHit && source && source.kind === "hero" &&
       source.archetype === "sheik" && target.alive && target.team !== source.team)
-    sheikDetonate(source, target);
+    sheikDetonate(source, target, { consume: 1, mul: 1.0, fullBonus: false });
   /* 任務二十八薩姆斯強化普攻：命中敵方單位（英雄/小兵/野怪/建築）消耗，
      附加 20+0.25ap 魔法傷害（onHit 防遞迴）；非建築目標縮短 Q 冷卻 0.8s，
      建築不減。主傷害已結算（護盾全吸收亦算命中），目標被主傷害擊殺仍消耗。 */
@@ -2719,7 +2726,7 @@ function castSkill(h, key, aim) {
     // 影舞瞬殺（任務三十四）：朝方向突刺最遠 290，優先範圍內敵方英雄
     // （投影 -20..290、垂直距 <=95 取最近投影；隱匿英雄不作指向目標），
     // 其次其他敵方單位；無目標突刺滿 290。0.32 秒內 3 斬，最後一斬
-    // 1.35 倍引爆印記；突進移動受建築阻擋（sheikDash 小步進）
+    // 1.22 倍引爆印記；突進移動受建築阻擋（sheikDash 小步進）
     h.facing = aim.angle;
     var rCos = Math.cos(aim.angle), rSin = Math.sin(aim.angle);
     var rushTarget = null, rushProj = 1e9;
@@ -3850,7 +3857,7 @@ function updateHeroCommon(h, dt) {
           addParticles(slashTarget.x, slashTarget.y - 10, 14, "#a855f7", 220, 0.4, 5);
           addParticles(slashTarget.x, slashTarget.y - 10, 8, "#2dd4bf", 170, 0.35, 4);
           if (rush.slashes >= 3 && slashTarget.alive)
-            sheikDetonate(h, slashTarget, { mul: 1.35 });   // 最後一斬 1.35 倍引爆
+            sheikDetonate(h, slashTarget, { consume: "all", mul: 1.22, fullBonus: true });   // 最後一斬全引爆 1.22 倍（滿 6 層額外 +1 層）
         }
         if (h.isPlayer) beep(980 + rush.slashes * 140, 0.07, "triangle", 0.035, 620);
       }
@@ -4035,7 +4042,7 @@ function updateHeroCommon(h, dt) {
                 { skill: true, dmgType: "phys" });
               addParticles(u.x, u.y - 10, 12, "#a855f7", 200, 0.4, 4.5);
               addParticles(u.x, u.y - 10, 7, "#2dd4bf", 150, 0.35, 4);
-              if (u.alive) sheikDetonate(h, u, { fullBonus: false });   // W 不吃滿層加成
+              if (u.alive) sheikDetonate(h, u, { consume: "all", mul: 1.15, fullBonus: false });   // W 全引爆 1.15 倍，不吃滿 6 層額外層
             }
           });
         }
